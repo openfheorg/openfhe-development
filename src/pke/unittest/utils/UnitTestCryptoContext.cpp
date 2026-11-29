@@ -50,10 +50,8 @@ static void setCryptoContextParametersFromUnitTestCCParams(const UnitTestCCParam
     if (!isDefaultValue(params.multiplicativeDepth)) {
         parameters.SetMultiplicativeDepth(static_cast<uint32_t>(std::round(params.multiplicativeDepth)));
     }
-    if constexpr (std::is_same_v<U, CCParams<CryptoContextBGVRNS>> == false) {
-        if (!isDefaultValue(params.scalingModSize)) {
-            parameters.SetScalingModSize(static_cast<uint32_t>(std::round(params.scalingModSize)));
-        }
+    if (!isDefaultValue(params.scalingModSize)) {
+        parameters.SetScalingModSize(static_cast<uint32_t>(std::round(params.scalingModSize)));
     }
     if (!isDefaultValue(params.digitSize)) {
         parameters.SetDigitSize(static_cast<uint32_t>(std::round(params.digitSize)));
