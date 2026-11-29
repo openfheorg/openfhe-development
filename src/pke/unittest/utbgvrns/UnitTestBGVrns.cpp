@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <iostream>
 #include <memory>
+#include <random>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -57,6 +58,8 @@ enum TEST_CASE_TYPE : int {
     METADATA_UTBGVRNS,
     CRYPTOPARAMS_VALIDATION_UTBGVRNS,
     MULT_PLAINTEXT_AT_LEVEL_UTBGVRNS,
+    LARGE_PTM_UTBGVRNS,
+    LARGE_PTM_MODULI_UTBGVRNS,
 };
 
 static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
@@ -94,6 +97,12 @@ static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
             break;
         case MULT_PLAINTEXT_AT_LEVEL_UTBGVRNS:
             typeName = "MULT_PLAINTEXT_AT_LEVEL_UTBGVRNS";
+            break;
+        case LARGE_PTM_UTBGVRNS:
+            typeName = "LARGE_PTM_UTBGVRNS";
+            break;
+        case LARGE_PTM_MODULI_UTBGVRNS:
+            typeName = "LARGE_PTM_MODULI_UTBGVRNS";
             break;
         default:
             typeName = "UNKNOWN_UTBGVRNS";
@@ -150,6 +159,15 @@ constexpr uint32_t PTM = 65537;
 constexpr uint32_t BATCH = 16;
 constexpr uint32_t FIRST_MOD_SIZE = 0;
 constexpr SecurityLevel SEC_LVL = HEStd_NotSet;
+
+// plaintext moduli t >= 2^32 and the parameters used with them
+constexpr uint32_t LARGE_PTM_RING_DIM = 4096;
+constexpr uint32_t LARGE_PTM_MULT_DEPTH = 2;
+// primes = 1 mod 2^17: the first below 2^32 (control) and the first above 2^32
+constexpr uint64_t PTM_BELOW_2_32 = 4293918721ULL;
+constexpr uint64_t PTM_ABOVE_2_32 = 4296540161ULL;
+// 0 modulo 2^32
+constexpr uint64_t PTM_2_33 = uint64_t(1) << 33;
 
 // clang-format off
 static std::vector<TEST_CASE_UTBGVRNS> testCasesUTBGVRNS = {
@@ -250,6 +268,19 @@ static std::vector<TEST_CASE_UTBGVRNS> testCasesUTBGVRNS = {
     { CRYPTOPARAMS_VALIDATION_UTBGVRNS, "01", {BGVRNS_SCHEME, 3,        MULT_DEPTH, DFLT,       BV_DSIZE, BATCH,   DFLT,       MAX_RELIN_DEG, DFLT,           SEC_LVL, BV,     FLEXIBLEAUTO,    DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
     { CRYPTOPARAMS_VALIDATION_UTBGVRNS, "02", {BGVRNS_SCHEME, RING_DIM, MULT_DEPTH, DFLT,       BV_DSIZE, BATCH,   DFLT,       MAX_RELIN_DEG, 60,             SEC_LVL, BV,     FIXEDAUTO,       DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
     { CRYPTOPARAMS_VALIDATION_UTBGVRNS, "03", {BGVRNS_SCHEME, RING_DIM, MULT_DEPTH, DFLT,       BV_DSIZE, BATCH,   DFLT,       MAX_RELIN_DEG, DFLT,           SEC_LVL, BV,     NORESCALE,       DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    // With FIXEDMANUAL no modulus of scalingModSize bits is 1 mod t when t has more bits than that. The prime
+    // search must not be started with such a step: for NATIVE_SIZE = 32 the step does not fit in NativeInteger.
+    { CRYPTOPARAMS_VALIDATION_UTBGVRNS, "04", {BGVRNS_SCHEME, LARGE_PTM_RING_DIM, LARGE_PTM_MULT_DEPTH, 30,   DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           SEC_LVL, DFLT,   FIXEDMANUAL,     DFLT,    PTM_ABOVE_2_32, DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    // ==========================================
+    // TestType,          Descr, Scheme,        RDim,               MultDepth,            SModSize, DSize,    BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize,       SecLvl,  KSTech, ScalTech,        LDigits, PtMod,          StdDev, EvalAddCt, KSCt, MultTech, EncTech, PREMode
+    { LARGE_PTM_UTBGVRNS, "01", {BGVRNS_SCHEME, LARGE_PTM_RING_DIM, LARGE_PTM_MULT_DEPTH, DFLT, DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           SEC_LVL, DFLT,   FIXEDMANUAL,     DFLT,    PTM_BELOW_2_32, DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    { LARGE_PTM_UTBGVRNS, "02", {BGVRNS_SCHEME, LARGE_PTM_RING_DIM, LARGE_PTM_MULT_DEPTH, DFLT, DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           SEC_LVL, DFLT,   FIXEDMANUAL,     DFLT,    PTM_ABOVE_2_32, DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    { LARGE_PTM_UTBGVRNS, "03", {BGVRNS_SCHEME, LARGE_PTM_RING_DIM, LARGE_PTM_MULT_DEPTH, DFLT, DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           SEC_LVL, DFLT,   FIXEDAUTO,       DFLT,    PTM_ABOVE_2_32, DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    { LARGE_PTM_UTBGVRNS, "04", {BGVRNS_SCHEME, LARGE_PTM_RING_DIM, LARGE_PTM_MULT_DEPTH, DFLT, DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           SEC_LVL, DFLT,   FLEXIBLEAUTO,    DFLT,    PTM_ABOVE_2_32, DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    // ==========================================
+    // TestType,                 Descr, Scheme,        RDim,               MultDepth,            SModSize, DSize,    BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize,       SecLvl,  KSTech, ScalTech,        LDigits, PtMod,          StdDev, EvalAddCt, KSCt, MultTech, EncTech, PREMode
+    { LARGE_PTM_MODULI_UTBGVRNS, "01", {BGVRNS_SCHEME, LARGE_PTM_RING_DIM, LARGE_PTM_MULT_DEPTH, DFLT, DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           SEC_LVL, HYBRID, FIXEDMANUAL,     DFLT,    PTM_2_33,       DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    { LARGE_PTM_MODULI_UTBGVRNS, "02", {BGVRNS_SCHEME, LARGE_PTM_RING_DIM, LARGE_PTM_MULT_DEPTH, DFLT, DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           SEC_LVL, HYBRID, FIXEDAUTO,       DFLT,    PTM_2_33,       DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
     // ==========================================
     // TestType,                        Descr,  Scheme,        RDim,     MultDepth,  SModSize,   DSize,    BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize,       SecLvl,  KSTech, ScalTech,        LDigits, PtMod, StdDev,   EvalAddCt, KSCt, MultTech, EncTech, PREMode
     { MULT_PLAINTEXT_AT_LEVEL_UTBGVRNS, "01", {BGVRNS_SCHEME, RING_DIM, MULT_DEPTH, DFLT,       BV_DSIZE, BATCH,   DFLT,       MAX_RELIN_DEG, DFLT,           SEC_LVL, BV,     FLEXIBLEAUTO,    DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
@@ -259,6 +290,13 @@ static std::vector<TEST_CASE_UTBGVRNS> testCasesUTBGVRNS = {
 };
 // clang-format on
 //===========================================================================================================
+
+static int64_t CenteredMod(__int128 x, int64_t t) {
+    int64_t r = static_cast<int64_t>(x % t);
+    if (r < 0)
+        r += t;
+    return (r > t / 2) ? r - t : r;
+}
 
 class UTBGVRNS : public ::testing::TestWithParam<TEST_CASE_UTBGVRNS> {
     using Element = DCRTPoly;
@@ -1158,6 +1196,85 @@ class UTBGVRNS : public ::testing::TestWithParam<TEST_CASE_UTBGVRNS> {
             UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
         }
     }
+
+    // With FIXEDMANUAL and FIXEDAUTO every ciphertext modulus must be 1 mod t (the scaling factor is kept at 1)
+    void CheckModuliOneModPtm(const CryptoContext<Element>& cc, const std::string& failmsg) {
+        const uint64_t t = cc->GetCryptoParameters()->GetPlaintextModulus();
+        for (const auto& p : cc->GetElementParams()->GetParams())
+            EXPECT_EQ(p->GetModulus().ConvertToInt<uint64_t>() % t, 1u) << failmsg << " modulus " << p->GetModulus();
+    }
+
+    // Plaintext modulus t >= 2^32: parameter generation must not truncate t
+    void UnitTest_LargePtm(const TEST_CASE_UTBGVRNS& testData, const std::string& failmsg = std::string()) {
+        try {
+            CryptoContext<Element> cc(UnitTestGenerateContext(testData.params));
+
+            const bool fixedManual = (testData.params.scalTech == FIXEDMANUAL);
+            if (fixedManual || testData.params.scalTech == FIXEDAUTO)
+                CheckModuliOneModPtm(cc, failmsg);
+
+            KeyPair<Element> kp = cc->KeyGen();
+            cc->EvalMultKeyGen(kp.secretKey);
+            cc->EvalRotateKeyGen(kp.secretKey, {1});
+
+            const uint64_t t = cc->GetCryptoParameters()->GetPlaintextModulus();
+            const int64_t ti = static_cast<int64_t>(t);
+            const size_t n = cc->GetRingDimension();
+            const size_t half = n / 2;
+            std::mt19937_64 rng(1);
+            std::vector<int64_t> a(n), b(n), prod(n), rot(n);
+            for (size_t i = 0; i < n; ++i) {
+                a[i] = static_cast<int64_t>(rng() % t) - ti / 2;
+                b[i] = static_cast<int64_t>(rng() % t) - ti / 2;
+                prod[i] = CenteredMod(static_cast<__int128>(a[i]) * b[i], ti);
+            }
+            // EvalRotate by 1 rotates each of the two rows of n/2 slots
+            for (size_t i = 0; i < n; ++i)
+                rot[i] = a[(i / half) * half + (i % half + 1) % half];
+
+            Ciphertext<Element> ca = cc->Encrypt(kp.publicKey, cc->MakePackedPlaintext(a));
+            Ciphertext<Element> cb = cc->Encrypt(kp.publicKey, cc->MakePackedPlaintext(b));
+            Plaintext results;
+
+            cc->Decrypt(kp.secretKey, ca, &results);
+            results->SetLength(n);
+            checkEquality(a, results->GetPackedValue(), eps, failmsg + " Decrypt(Encrypt(a)) fails");
+
+            Ciphertext<Element> cab = cc->EvalMult(ca, cb);
+            if (fixedManual)
+                cc->ModReduceInPlace(cab);
+            cc->Decrypt(kp.secretKey, cab, &results);
+            results->SetLength(n);
+            checkEquality(prod, results->GetPackedValue(), eps, failmsg + " EvalMult fails");
+
+            cc->Decrypt(kp.secretKey, cc->EvalRotate(ca, 1), &results);
+            results->SetLength(n);
+            checkEquality(rot, results->GetPackedValue(), eps, failmsg + " EvalRotate fails");
+        } catch (std::exception& e) {
+            std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
+            // make it fail
+            EXPECT_TRUE(0 == 1) << failmsg;
+        } catch (...) {
+            UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
+        }
+    }
+
+    // Parameter generation only, for a plaintext modulus that does not support packed encoding. t = 2^33 is
+    // 0 modulo 2^32: it must neither be rejected as zero nor make the removal of the factors of 2 loop forever
+    // (HYBRID key switching also derives the step of the special primes from t)
+    void UnitTest_LargePtmModuli(const TEST_CASE_UTBGVRNS& testData, const std::string& failmsg = std::string()) {
+        try {
+            CryptoContext<Element> cc(UnitTestGenerateContext(testData.params));
+
+            CheckModuliOneModPtm(cc, failmsg);
+        } catch (std::exception& e) {
+            std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
+            // make it fail
+            EXPECT_TRUE(0 == 1) << failmsg;
+        } catch (...) {
+            UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
+        }
+    }
 };
 //===========================================================================================================
 TEST_P(UTBGVRNS, BGVRNS) {
@@ -1197,6 +1314,12 @@ TEST_P(UTBGVRNS, BGVRNS) {
             break;
         case MULT_PLAINTEXT_AT_LEVEL_UTBGVRNS:
             UnitTest_Mult_PlaintextAtLevel(test, test.buildTestName());
+            break;
+        case LARGE_PTM_UTBGVRNS:
+            UnitTest_LargePtm(test, test.buildTestName());
+            break;
+        case LARGE_PTM_MODULI_UTBGVRNS:
+            UnitTest_LargePtmModuli(test, test.buildTestName());
             break;
         default:
             break;
