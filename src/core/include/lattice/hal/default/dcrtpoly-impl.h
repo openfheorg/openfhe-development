@@ -1147,7 +1147,7 @@ DCRTPolyImpl<VecType> DCRTPolyImpl<VecType>::ApproxSwitchCRTBasis(
     const uint32_t threads =
             OpenFHEParallelControls.InParallelRegion() ?
                     1 :
-                    OpenFHEParallelControls.GetThreadLimit(ApproxSwitchCRTBasisThreads(ringDim, sizeQ, sizeP));
+                    OpenFHEParallelControls.ClampToThreadLimit(ApproxSwitchCRTBasisThreads(ringDim, sizeQ, sizeP));
     if (threads > 2 || sizeQ > towerPathMaxQ[threads - 1]) {
         // the shift by h_i is applied to x_i, before the multiplication by QHatInvModq[i]
         std::vector<uint64_t> shift(sizeQ);
