@@ -611,6 +611,13 @@ MatrixStrassen<Poly> SplitInt32AltIntoPolyElements(MatrixStrassen<int32_t> const
 
 template <class Element>
 MatrixStrassen<Element> MatrixStrassen<Element>::Mult(MatrixStrassen<Element> const& other, int nrec, int pad) const {
+    if (rows != cols || other.rows != other.cols || rows != other.rows) {
+        OPENFHE_THROW("Supported only for square matrices of the same dimension");
+    }
+    if (rows < 1) {
+        OPENFHE_THROW("Dimension should be at least one");
+    }
+
     int allrows = rows;
 
     NUM_THREADS = OpenFHEParallelControls.GetNumThreads();
