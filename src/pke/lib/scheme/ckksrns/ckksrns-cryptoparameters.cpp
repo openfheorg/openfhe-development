@@ -576,8 +576,10 @@ void CryptoParametersCKKSRNS::ConfigureCompositeDegree(uint32_t scalingModSize) 
         uint32_t registerWordSize = GetRegisterWordSize();
         if (registerWordSize <= 64) {
             if (registerWordSize < scalingModSize) {
+                // a prime is limited by MAX_MODULUS_SIZE as well as by the register word size
+                const uint32_t maxPrimeBits = std::min(registerWordSize, static_cast<uint32_t>(MAX_MODULUS_SIZE));
                 uint32_t compositeDegree =
-                        static_cast<uint32_t>(std::ceil(static_cast<float>(scalingModSize) / registerWordSize));
+                        static_cast<uint32_t>(std::ceil(static_cast<float>(scalingModSize) / maxPrimeBits));
                 // Assert minimum allowed moduli size on composite scaling mode
                 // @fdiasmor TODO: make it more robust for a range of multiplicative depth
                 if (static_cast<float>(scalingModSize) / compositeDegree < 19) {
