@@ -149,13 +149,11 @@ class StdLatticeParm {
 
     using TableKey = std::pair<DistributionType, SecurityLevel>;
     using Table = std::map<uint32_t, StdLatticeParm*>;
-    static inline std::map<TableKey, Table> byRing;
-    static inline std::map<TableKey, Table> byLogQ;
+    static std::map<TableKey, Table> byRing;
+    static std::map<TableKey, Table> byLogQ;
 
-    // builds the table of all parameter sets; defined in the .cpp so that the table is compiled only once
-    static std::vector<StdLatticeParm> MakeStandardLatticeParmSets();
-    static inline std::vector<StdLatticeParm> StandardLatticeParmSets = MakeStandardLatticeParmSets();
-    static inline bool initialized{false};
+    static std::vector<StdLatticeParm> StandardLatticeParmSets;
+    static bool initialized;
 
   public:
     /**
