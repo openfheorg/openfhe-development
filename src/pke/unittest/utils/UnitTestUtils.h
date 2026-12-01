@@ -51,7 +51,6 @@
 //===========================================================================================================
 // simple macro for in cases with exceptions
 #define UT_EXPECT_THROW_SIMPLE(func)    \
-    PackedEncoding::Destroy();          \
     try {                               \
         func;                           \
         EXPECT_EQ(0, 1);                \
