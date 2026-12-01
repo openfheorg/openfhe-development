@@ -180,9 +180,9 @@ class CryptoParametersCKKSRNS : public CryptoParametersRNS {
 
     /**
      * Sets the composite degree for COMPOSITESCALINGAUTO: the smallest number of primes of at most the register
-     * word size whose product reaches the scaling modulus size (1 if the scaling modulus fits in the register word).
-     * Each prime must have at least 19 bits; register word sizes above 64 bits are not supported. Has no effect for
-     * the other scaling techniques.
+     * word size, and at most MAX_MODULUS_SIZE bits, whose product reaches the scaling modulus size (1 if the scaling
+     * modulus fits in the register word). Each prime must have at least 19 bits; register word sizes above 64 bits
+     * are not supported. Has no effect for the other scaling techniques.
      *
      * @param scalingModSize size of the scaling modulus in bits
      */
