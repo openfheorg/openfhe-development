@@ -64,12 +64,12 @@ struct RNSExtensionTables {
 
 Ciphertext<DCRTPoly> MultipartyCKKSRNS::MultipartyDecryptMain(ConstCiphertext<DCRTPoly> ciphertext,
                                                               const PrivateKey<DCRTPoly> privateKey) const {
-    return MultipartyRNS::MultipartyDecryptMain(detail::RescaleForFloodingDecryptCKKSRNS(ciphertext), privateKey);
+    return MultipartyRNS::MultipartyDecryptMain(detail::RescaleToDegreeOneCKKSRNS(ciphertext), privateKey);
 }
 
 Ciphertext<DCRTPoly> MultipartyCKKSRNS::MultipartyDecryptLead(ConstCiphertext<DCRTPoly> ciphertext,
                                                               const PrivateKey<DCRTPoly> privateKey) const {
-    return MultipartyRNS::MultipartyDecryptLead(detail::RescaleForFloodingDecryptCKKSRNS(ciphertext), privateKey);
+    return MultipartyRNS::MultipartyDecryptLead(detail::RescaleToDegreeOneCKKSRNS(ciphertext), privateKey);
 }
 
 DecryptResult MultipartyCKKSRNS::MultipartyDecryptFusion(const std::vector<Ciphertext<DCRTPoly>>& ciphertextVec,

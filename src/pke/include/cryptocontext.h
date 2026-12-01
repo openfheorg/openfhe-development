@@ -3381,10 +3381,11 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Performs partial decryption as the lead decryption party (Threshold FHE).
      *
-     * In CKKS with NOISE_FLOODING_DECRYPT, a ciphertext with pending rescales (noise scaling degree > 1) is
-     * first rescaled to noise scaling degree 1, which consumes one level per pending rescale (compositeDegree
-     * RNS limbs each for composite scaling). The partial decryption has the level, scaling factor and noise
-     * scaling degree of the rescaled ciphertext.
+     * In CKKS, a ciphertext with pending rescales (noise scaling degree > 1) is first rescaled to noise scaling
+     * degree 1 in every decryption noise mode, because the noise added to each share is calibrated for that
+     * degree. This consumes one level per pending rescale (compositeDegree RNS limbs each for composite
+     * scaling). The partial decryption has the level, scaling factor and noise scaling degree of the rescaled
+     * ciphertext.
      *
      * @param ciphertextVec  Vector of ciphertexts to decrypt.
      * @param privateKey     Secret key share of the lead party.

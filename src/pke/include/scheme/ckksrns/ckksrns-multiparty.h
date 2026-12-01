@@ -56,10 +56,12 @@ class MultipartyCKKSRNS : public MultipartyRNS {
 
     /**
      * Threshold FHE: "Partial" decryption computed by all parties except for the lead one, as in
-     * MultipartyRNS::MultipartyDecryptMain(). In NOISE_FLOODING_DECRYPT mode a ciphertext with pending rescales
-     * (noise scaling degree > 1) is first rescaled to noise scaling degree 1, which consumes one level per
-     * pending rescale (compositeDegree towers each for composite scaling); the partial decryption then has the
-     * level, scaling factor and noise scaling degree of the rescaled ciphertext.
+     * MultipartyRNS::MultipartyDecryptMain(). A ciphertext with pending rescales (noise scaling degree > 1) is
+     * first rescaled to noise scaling degree 1 in every decryption noise mode, because the noise each share
+     * carries (the flooding noise of NOISE_FLOODING_DECRYPT or the fixed smudging noise otherwise) is calibrated
+     * for that degree. This consumes one level per pending rescale (compositeDegree towers each for composite
+     * scaling); the partial decryption then has the level, scaling factor and noise scaling degree of the
+     * rescaled ciphertext.
      *
      * @param ciphertext ciphertext that is being decrypted.
      * @param privateKey secret key share used for decryption.

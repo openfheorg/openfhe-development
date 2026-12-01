@@ -204,6 +204,12 @@ static std::vector<TEST_CASE_UTCKKSRNS_NOISE_FLOODING> testCases = {
 #if NATIVEINT != 128
     { MULTIPARTY_FLOODING_VARIANCE, "02", {CKKSRNS_SCHEME, RDIM, 1,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FLEXIBLEAUTOEXT, DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           NOISE_FLOODING_DECRYPT, EXEC_EVALUATION, MP_NOISE_ESTIMATE_FLEX_AUTO_EXT}},
 #endif
+    // the fixed smudging noise of threshold decryption in FIXED_NOISE_DECRYPT mode is calibrated for noise scaling degree 1 as well
+    { MULTIPARTY_FLOODING_VARIANCE, "03", {CKKSRNS_SCHEME, RDIM, 1,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FIXEDAUTO,       DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           FIXED_NOISE_DECRYPT,    EXEC_EVALUATION, DFLT}},
+    { MULTIPARTY_FLOODING_VARIANCE, "04", {CKKSRNS_SCHEME, RDIM, 1,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FIXEDMANUAL,     DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           FIXED_NOISE_DECRYPT,    EXEC_EVALUATION, DFLT}},
+#if NATIVEINT != 128
+    { MULTIPARTY_FLOODING_VARIANCE, "05", {CKKSRNS_SCHEME, RDIM, 1,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FLEXIBLEAUTOEXT, DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           FIXED_NOISE_DECRYPT,    EXEC_EVALUATION, DFLT}},
+#endif
     // the noise estimate of a ciphertext with a pending rescale has to include the rescale done by decryption
     { ESTIMATION_WITH_RESCALE, "01", {CKKSRNS_SCHEME, RDIM, 1,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FIXEDAUTO,       DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           NOISE_FLOODING_DECRYPT, EXEC_NOISE_ESTIMATION, DFLT}},
 #if NATIVEINT != 128
@@ -220,6 +226,10 @@ static std::vector<TEST_CASE_UTCKKSRNS_NOISE_FLOODING> testCases = {
     // failure paths: no tower left for the rescale (multiplicative depth 0), and a direct scheme-level Decrypt
     { TOO_FEW_LIMBS, "01", {CKKSRNS_SCHEME, RDIM, 0,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FIXEDMANUAL,     DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           NOISE_FLOODING_DECRYPT, EXEC_EVALUATION, NOISE_ESTIMATE}},
     { DEGREE_GUARD, "01", {CKKSRNS_SCHEME, RDIM, 1,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FIXEDMANUAL,     DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           NOISE_FLOODING_DECRYPT, EXEC_EVALUATION, NOISE_ESTIMATE}},
+    // without the guard, a scheme-level Decrypt would report a noise estimate that misses the rescale
+    { DEGREE_GUARD, "02", {CKKSRNS_SCHEME, RDIM, 1,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FIXEDMANUAL,     DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           NOISE_FLOODING_DECRYPT, EXEC_NOISE_ESTIMATION, NOISE_ESTIMATE}},
+    // threshold decryption in FIXED_NOISE_DECRYPT mode also needs a tower for the rescale
+    { TOO_FEW_LIMBS, "02", {CKKSRNS_SCHEME, RDIM, 0,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FIXEDMANUAL,     DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           FIXED_NOISE_DECRYPT,    EXEC_EVALUATION, DFLT}},
 };
 // clang-format on
 //===========================================================================================================
@@ -303,10 +313,13 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
 
     // Predicted deviation of a decrypted slot: the flooding noise of floodingStd per coefficient spreads over the
     // ring dimension in the slot domain and is divided by one scaling factor during decoding. Every party of a
-    // threshold decryption adds its own flooding noise.
+    // threshold decryption adds its own flooding noise, which is the fixed smudging noise of standard deviation
+    // MP_SD outside NOISE_FLOODING_DECRYPT mode.
     static double ExpectedFloodingStd(const CryptoContext<DCRTPoly>& cc, uint32_t numParties = 1) {
         const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersRNS>(cc->GetCryptoParameters());
-        double floodingStd = cryptoParams->GetFloodingDistributionParameter();
+        double floodingStd = (cryptoParams->GetDecryptionNoiseMode() == NOISE_FLOODING_DECRYPT) ?
+                                     cryptoParams->GetFloodingDistributionParameter() :
+                                     static_cast<double>(NoiseFlooding::MP_SD);
         double scalingFactor = std::pow(2.0, static_cast<double>(cc->GetEncodingParams()->GetPlaintextModulus()));
         return std::sqrt(static_cast<double>(numParties)) * floodingStd *
                std::sqrt(static_cast<double>(cc->GetRingDimension())) / scalingFactor;
@@ -639,8 +652,11 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
                 }
             };
 
-            Plaintext result;
-            expectTooFewLimbs([&]() { cc->Decrypt(kp1.secretKey, ciphertext, &result); }, "Decrypt");
+            // single-party decryption adds no noise in FIXED_NOISE_DECRYPT mode, so it does not rescale
+            if (testData.params.decryptionNoiseMode == NOISE_FLOODING_DECRYPT) {
+                Plaintext result;
+                expectTooFewLimbs([&]() { cc->Decrypt(kp1.secretKey, ciphertext, &result); }, "Decrypt");
+            }
 
             Ciphertext<DCRTPoly> ciphertextJoint = cc->Encrypt(kp2.publicKey, ptxt);
             expectTooFewLimbs([&]() { cc->MultipartyDecryptLead({ciphertextJoint}, kp1.secretKey); },

@@ -84,7 +84,9 @@ pending rescales must leave that many levels available for decryption; otherwise
 decryption throws.
 The decrypted plaintext reports the level, scaling factor and noise scaling degree
 of the rescaled ciphertext. Threshold decryption does the same for every decryption
-share.
+share, also in $\mathsf{FIXED}\textunderscore\mathsf{NOISE}\textunderscore\mathsf{DECRYPT}$
+mode, where each share carries a fixed smudging noise that is likewise calibrated
+for noise scaling degree 1.
 
 The rescale adds a rounding error that depends on the secret key, so it has to be
 covered by the flooding noise as well. For this reason the same rescale is applied in

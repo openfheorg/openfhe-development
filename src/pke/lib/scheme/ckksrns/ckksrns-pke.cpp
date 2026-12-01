@@ -49,21 +49,24 @@ namespace lbcrypto {
 namespace {
 // The flooding distribution is calibrated for a ciphertext decoded at noise scaling degree 1. Decoding at a
 // higher degree divides by a larger scaling factor and suppresses the flooding noise below the decryption
-// noise, so the caller has to rescale first (see detail::RescaleForFloodingDecryptCKKSRNS).
-void CheckDegreeForFlooding(ConstCiphertext<DCRTPoly>& ciphertext) {
-    if (ciphertext->GetNoiseScaleDeg() > 1)
+// noise, so the caller has to rescale first (see detail::RescaleForFloodingDecryptCKKSRNS). The check also
+// applies in EXEC_NOISE_ESTIMATION mode: the estimate taken there sets the flooding noise, so it has to be
+// measured for the rescaled ciphertext that is flooded in EXEC_EVALUATION mode.
+void CheckDegreeForFlooding(const std::shared_ptr<CryptoParametersCKKSRNS>& cryptoParams,
+                            ConstCiphertext<DCRTPoly>& ciphertext) {
+    if (cryptoParams->GetDecryptionNoiseMode() == NOISE_FLOODING_DECRYPT && ciphertext->GetNoiseScaleDeg() > 1)
         OPENFHE_THROW(
                 "Decryption in NOISE_FLOODING_DECRYPT mode requires a ciphertext with noise scaling degree 1. "
                 "Rescale the ciphertext before decryption.");
 }
 }  // namespace
 
-ConstCiphertext<DCRTPoly> detail::RescaleForFloodingDecryptCKKSRNS(ConstCiphertext<DCRTPoly> ciphertext) {
+ConstCiphertext<DCRTPoly> detail::RescaleToDegreeOneCKKSRNS(ConstCiphertext<DCRTPoly> ciphertext) {
     if (ciphertext->GetEncodingType() != CKKS_PACKED_ENCODING || ciphertext->GetNoiseScaleDeg() <= 1)
         return ciphertext;
 
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(ciphertext->GetCryptoParameters());
-    if (!cryptoParams || cryptoParams->GetDecryptionNoiseMode() != NOISE_FLOODING_DECRYPT)
+    if (!cryptoParams)
         return ciphertext;
 
     const size_t compositeDegree = cryptoParams->GetCompositeDegree();
@@ -71,20 +74,27 @@ ConstCiphertext<DCRTPoly> detail::RescaleForFloodingDecryptCKKSRNS(ConstCipherte
     while (rescaled->GetNoiseScaleDeg() > 1) {
         if (rescaled->GetElements()[0].GetNumOfElements() <= compositeDegree)
             OPENFHE_THROW(
-                    "Decryption in NOISE_FLOODING_DECRYPT mode requires rescaling a ciphertext with noise scaling "
-                    "degree > 1, but not enough RNS limbs remain. Leave enough levels for the pending rescales.");
+                    "Decryption adds its noise at noise scaling degree 1, which requires rescaling a ciphertext with "
+                    "noise scaling degree > 1, but not enough RNS limbs remain. Leave enough levels for the pending "
+                    "rescales.");
         ModReduceInternalInPlaceCKKSRNS(rescaled, compositeDegree);
     }
     return rescaled;
 }
 
+ConstCiphertext<DCRTPoly> detail::RescaleForFloodingDecryptCKKSRNS(ConstCiphertext<DCRTPoly> ciphertext) {
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(ciphertext->GetCryptoParameters());
+    if (!cryptoParams || cryptoParams->GetDecryptionNoiseMode() != NOISE_FLOODING_DECRYPT)
+        return ciphertext;
+    return RescaleToDegreeOneCKKSRNS(ciphertext);
+}
+
 DecryptResult PKECKKSRNS::Decrypt(ConstCiphertext<DCRTPoly> ciphertext, const PrivateKey<DCRTPoly> privateKey,
                                   NativePoly* plaintext) const {
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(ciphertext->GetCryptoParameters());
+    CheckDegreeForFlooding(cryptoParams, ciphertext);
     const bool flooding = cryptoParams->GetDecryptionNoiseMode() == NOISE_FLOODING_DECRYPT &&
                           cryptoParams->GetExecutionMode() == EXEC_EVALUATION;
-    if (flooding)
-        CheckDegreeForFlooding(ciphertext);
 
     const std::vector<DCRTPoly>& cv = ciphertext->GetElements();
     DCRTPoly b = DecryptCore(cv, privateKey);
@@ -111,10 +121,9 @@ DecryptResult PKECKKSRNS::Decrypt(ConstCiphertext<DCRTPoly> ciphertext, const Pr
 DecryptResult PKECKKSRNS::Decrypt(ConstCiphertext<DCRTPoly> ciphertext, const PrivateKey<DCRTPoly> privateKey,
                                   Poly* plaintext) const {
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(ciphertext->GetCryptoParameters());
+    CheckDegreeForFlooding(cryptoParams, ciphertext);
     const bool flooding = cryptoParams->GetDecryptionNoiseMode() == NOISE_FLOODING_DECRYPT &&
                           cryptoParams->GetExecutionMode() == EXEC_EVALUATION;
-    if (flooding)
-        CheckDegreeForFlooding(ciphertext);
 
     const std::vector<DCRTPoly>& cv = ciphertext->GetElements();
     DCRTPoly b = DecryptCore(cv, privateKey);

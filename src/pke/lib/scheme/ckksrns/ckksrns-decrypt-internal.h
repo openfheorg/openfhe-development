@@ -55,13 +55,27 @@ namespace detail {
 void ModReduceInternalInPlaceCKKSRNS(Ciphertext<DCRTPoly>& ciphertext, size_t levels);
 
 /**
- * Rescales a CKKS ciphertext with pending rescales (noise scaling degree > 1) to noise scaling degree 1 when
- * its context uses NOISE_FLOODING_DECRYPT. One rescale is done per degree above 1.
+ * Rescales a CKKS ciphertext with pending rescales (noise scaling degree > 1) to noise scaling degree 1, one
+ * rescale per degree above 1 (compositeDegree towers each for composite scaling).
  *
- * The flooding noise is calibrated for a ciphertext that is decoded by dividing by a single scaling factor.
- * Decoding at a higher degree divides by a larger factor and suppresses the flooding noise, so decryption
- * rescales first. The rescale is done in both EXEC_NOISE_ESTIMATION and EXEC_EVALUATION, so the noise is
- * estimated for the ciphertext that gets flooded, including the rounding error of the rescale.
+ * Decryption noise (the flooding noise of NOISE_FLOODING_DECRYPT and the smudging noise of threshold
+ * decryption) is calibrated for a ciphertext that is decoded by dividing by a single scaling factor. Decoding at
+ * a higher degree divides by a larger factor and suppresses that noise, so the ciphertext is rescaled first.
+ * Threshold decryption calls this in every decryption noise mode, as each share carries smudging noise.
+ *
+ * Any other ciphertext (another scheme, degree 1) is returned unchanged.
+ *
+ * @param ciphertext the ciphertext to be decrypted.
+ * @return the input ciphertext if no rescale is needed, otherwise a rescaled copy.
+ * @throws OpenFHEException if too few towers are left for the pending rescales.
+ */
+ConstCiphertext<DCRTPoly> RescaleToDegreeOneCKKSRNS(ConstCiphertext<DCRTPoly> ciphertext);
+
+/**
+ * Applies RescaleToDegreeOneCKKSRNS when the context of the ciphertext uses NOISE_FLOODING_DECRYPT; this is the
+ * single-party decryption path, which adds no noise in the other decryption noise modes. The rescale is done in
+ * both EXEC_NOISE_ESTIMATION and EXEC_EVALUATION, so the noise is estimated for the ciphertext that gets flooded,
+ * including the rounding error of the rescale.
  *
  * Any other ciphertext (another scheme, another decryption noise mode, degree 1) is returned unchanged.
  *
