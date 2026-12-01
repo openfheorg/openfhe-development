@@ -38,6 +38,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 
@@ -47,6 +48,7 @@
 
 namespace lbcrypto {
 class EncodingParamsImpl;
+struct PackedEncodingPrecomp;
 
 /// shared pointer to the encoding parameters
 typedef std::shared_ptr<EncodingParamsImpl> EncodingParams;
@@ -231,6 +233,24 @@ class EncodingParamsImpl : public lbcrypto::Serializable {
         m_batchSize = batchSize;
     }
 
+    /**
+     * @brief Getter for the values precomputed by PackedEncoding for these parameters.
+     * @return The precomputed values (null if not computed yet).
+     */
+    std::shared_ptr<const PackedEncodingPrecomp> GetPackedEncodingPrecomp() const {
+        std::lock_guard<std::mutex> lock(m_packedEncodingPrecompMutex);
+        return m_packedEncodingPrecomp;
+    }
+
+    /**
+     * @brief Setter for the values precomputed by PackedEncoding for these parameters.
+     * @param precomp the precomputed values.
+     */
+    void SetPackedEncodingPrecomp(std::shared_ptr<const PackedEncodingPrecomp> precomp) {
+        std::lock_guard<std::mutex> lock(m_packedEncodingPrecompMutex);
+        m_packedEncodingPrecomp.swap(precomp);
+    }
+
     // Operators
     /**
      * @brief output stream operator.
@@ -322,6 +342,9 @@ class EncodingParamsImpl : public lbcrypto::Serializable {
     uint32_t m_plaintextGenerator;
     // maximum batch size used by EvalSumKeyGen for packed encoding
     uint32_t m_batchSize;
+    // values precomputed by PackedEncoding (not serialized)
+    std::shared_ptr<const PackedEncodingPrecomp> m_packedEncodingPrecomp;
+    mutable std::mutex m_packedEncodingPrecompMutex;
 };
 
 /**
