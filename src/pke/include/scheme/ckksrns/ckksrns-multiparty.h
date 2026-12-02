@@ -54,37 +54,6 @@ class MultipartyCKKSRNS : public MultipartyRNS {
   public:
     virtual ~MultipartyCKKSRNS() = default;
 
-    /**
-     * Threshold FHE: "Partial" decryption computed by all parties except for the lead one, as in
-     * MultipartyRNS::MultipartyDecryptMain(). For a ciphertext with pending rescales (noise scaling degree > 1),
-     * the share is computed at the towers of the ciphertext and rescaled to noise scaling degree 1 before its
-     * noise is added, in every decryption noise mode, because that noise (the flooding noise of
-     * NOISE_FLOODING_DECRYPT or the fixed smudging noise otherwise) is calibrated for degree 1. This needs one more
-     * tower than the rescale drops (compositeDegree towers per pending rescale for composite scaling); the partial
-     * decryption then has the level, scaling factor and noise scaling degree of the rescaled share.
-     *
-     * @param ciphertext ciphertext that is being decrypted.
-     * @param privateKey secret key share used for decryption.
-     * @return the partial decryption.
-     * @throws OpenFHEException if too few towers are left for the pending rescales.
-     */
-    Ciphertext<DCRTPoly> MultipartyDecryptMain(ConstCiphertext<DCRTPoly> ciphertext,
-                                               const PrivateKey<DCRTPoly> privateKey) const override;
-
-    /**
-     * Threshold FHE: Method for decryption operation run by the lead decryption client, as in
-     * MultipartyRNS::MultipartyDecryptLead(). A ciphertext with pending rescales is handled as in
-     * MultipartyDecryptMain(); every party rounds its own share, which changes the sum of the shares by at most
-     * half the number of parties per coefficient.
-     *
-     * @param ciphertext ciphertext that is being decrypted.
-     * @param privateKey secret key share used for decryption.
-     * @return the partial decryption.
-     * @throws OpenFHEException if too few towers are left for the pending rescales.
-     */
-    Ciphertext<DCRTPoly> MultipartyDecryptLead(ConstCiphertext<DCRTPoly> ciphertext,
-                                               const PrivateKey<DCRTPoly> privateKey) const override;
-
     DecryptResult MultipartyDecryptFusion(const std::vector<Ciphertext<DCRTPoly>>& ciphertextVec,
                                           Poly* plaintext) const override;
 
@@ -121,6 +90,17 @@ class MultipartyCKKSRNS : public MultipartyRNS {
                                           ConstCiphertext<DCRTPoly> a,
                                           ConstCiphertext<DCRTPoly> ciphertext) const override;
 
+  protected:
+    /**
+     * Threshold FHE: rescales the share of a ciphertext with pending rescales (noise scaling degree > 1) to noise
+     * scaling degree 1, for which the decryption noise is calibrated, by PKECKKSRNS::PendingRescaleTowers() towers.
+     *
+     * @param share the partial decryption without noise.
+     * @throws OpenFHEException if too few towers are left for the pending rescales.
+     */
+    void AdjustDecryptionShareInPlace(Ciphertext<DCRTPoly>& share) const override;
+
+  public:
     /////////////////////////////////////
     // SERIALIZATION
     /////////////////////////////////////

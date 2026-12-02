@@ -144,9 +144,7 @@ constexpr uint32_t COMPOSITE_SMODSIZE = 59;
 constexpr uint32_t COMPOSITE_FMODSIZE = 60;
 constexpr uint32_t COMPOSITE_REGWORDSIZE = 32;
 #endif
-// Noise estimates (log2) of the test circuits, measured in EXEC_NOISE_ESTIMATION mode with the parameters above,
-// for the result that decryption rescales when the ciphertext has a pending rescale. The threshold estimates are
-// measured by decrypting the threshold circuit with the joint secret key.
+// noise estimates (log2) of the test circuits, measured in EXEC_NOISE_ESTIMATION mode with the parameters above
 constexpr double NOISE_ESTIMATE_FLEX_AUTO_EXT = 2;
 constexpr double NOISE_ESTIMATE = 5.8;
 #if NATIVEINT != 128
@@ -291,8 +289,7 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
         cryptoContext->InsertEvalMultKey({evalMultFinal});
     }
 
-    // Sample mean and standard deviation of slot 0 over repeated decryptions of the same ciphertext;
-    // decrypt() returns the decrypted plaintext.
+    // mean and standard deviation of slot 0 over repeated calls of decrypt()
     template <typename DecryptFn>
     static void SlotZeroStats(DecryptFn&& decrypt, double& mean, double& stddev) {
         const size_t reps = 100;
@@ -313,10 +310,7 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
         stddev = std::sqrt(var / (reps - 1));
     }
 
-    // Predicted deviation of a decrypted slot: the flooding noise of floodingStd per coefficient spreads over the
-    // ring dimension in the slot domain and is divided by one scaling factor during decoding. Every party of a
-    // threshold decryption adds its own flooding noise, which is the fixed smudging noise of standard deviation
-    // MP_SD outside NOISE_FLOODING_DECRYPT mode.
+    // predicted standard deviation of a decrypted slot: sqrt(numParties * N) * floodingStd / scaling factor
     static double ExpectedFloodingStd(const CryptoContext<DCRTPoly>& cc, uint32_t numParties = 1) {
         const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersRNS>(cc->GetCryptoParameters());
         double floodingStd = (cryptoParams->GetDecryptionNoiseMode() == NOISE_FLOODING_DECRYPT) ?
@@ -327,8 +321,7 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
                std::sqrt(static_cast<double>(cc->GetRingDimension())) / scalingFactor;
     }
 
-    // log2 of the error estimate of a ciphertext decoded at its own noise scaling degree, without any rescale:
-    // c0 + c1 * s is decoded in EXEC_NOISE_ESTIMATION mode, which reports the estimate and adds no noise
+    // log2 of the error estimate of c0 + c1 * s decoded at the noise scaling degree of the ciphertext
     static double UnrescaledLogError(const CryptoContext<DCRTPoly>& cc, ConstCiphertext<DCRTPoly> ciphertext,
                                      const PrivateKey<DCRTPoly>& secretKey) {
         DCRTPoly b = cc->GetScheme()->DecryptCore(ciphertext, secretKey);
@@ -343,15 +336,13 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
         return pt->GetLogError();
     }
 
-    // A plaintext that encrypts to a ciphertext with noise scaling degree 2. A fresh FLEXIBLEAUTOEXT plaintext
-    // already has degree 2; for the other scaling techniques the degree is requested explicitly.
+    // a plaintext that encrypts to a ciphertext with noise scaling degree 2
     static Plaintext MakeDegree2Plaintext(const CryptoContext<DCRTPoly>& cc, const std::vector<double>& vec,
                                           ScalingTechnique scalTech) {
         return (scalTech == FLEXIBLEAUTOEXT) ? cc->MakeCKKSPackedPlaintext(vec) : cc->MakeCKKSPackedPlaintext(vec, 2);
     }
 
-    // Generates the context of a test case without enabling any feature. UnitTestGenerateContext enables all of
-    // them, which hides a decryption path that depends on a feature the application did not enable.
+    // the context of a test case without any enabled feature
     static CryptoContext<DCRTPoly> GenerateContextWithoutFeatures(const UnitTestCCParams& params) {
         CCParams<CryptoContextCKKSRNS> parameters;
         parameters.SetRingDim(static_cast<uint32_t>(params.ringDimension));
@@ -438,9 +429,7 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
             auto keyPair = cc->KeyGen();
             cc->EvalMultKeyGen(keyPair.secretKey);
 
-            // a circuit whose output carries a pending rescale (noise scaling degree 2) under every
-            // scaling technique; the flooding noise of such an output is suppressed during decoding
-            // unless the decryption result is rescaled before the noise is added
+            // a circuit whose output has noise scaling degree 2 under every scaling technique
             std::vector<double> vec1 = {0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8};
             std::vector<double> vec2 = {1, 1, 0, 0, 1, 0, 0, 1};
             Ciphertext<DCRTPoly> ciph1 = cc->Encrypt(keyPair.publicKey, cc->MakeCKKSPackedPlaintext(vec1));
@@ -529,12 +518,8 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
             auto keyPair = cc->KeyGen();
             cc->EvalMultKeyGen(keyPair.secretKey);
 
-            // Decryption rescales the decrypted polynomial, which rounds every coefficient once, so its estimate has
-            // to match the error of the unrescaled ciphertext, or the rounding to integers when that error is
-            // smaller. Rescaling the ciphertext instead adds the rounding error of c1 multiplied by the secret key,
-            // which does not shrink with the encrypted values: with inputs near 0.01 it dominates and that estimate
-            // is several bits larger. With inputs near 1 the two are comparable at this ring dimension, so that case
-            // only checks the agreement with the unrescaled error.
+            // the estimate matches the error of the unrescaled ciphertext (or the rounding floor), and for inputs
+            // near 0.01 it is below the estimate of the rescaled ciphertext
             for (double magnitude : {1.0, 0.01}) {
                 std::vector<double> vec1 = {0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 0.7, 0.8};
                 std::vector<double> vec2 = {0.9, 0.8, 0.7, 0.6, 0.5, 0.6, 0.7, 1.0};
@@ -548,8 +533,7 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
                 Ciphertext<DCRTPoly> pending = cc->EvalMult(ciph1, ciph2);
                 EXPECT_EQ(pending->GetNoiseScaleDeg(), 2u) << failmsg + " ciphertext does not carry a pending rescale";
 
-                // rescaled ciphertext for comparison, with the internal operation: the public ModReduceInPlace does
-                // nothing under the automatic scaling techniques
+                // the public ModReduceInPlace does nothing under the automatic scaling techniques
                 Ciphertext<DCRTPoly> rescaled = pending->Clone();
                 cc->GetScheme()->ModReduceInternalInPlace(rescaled, 1);
                 EXPECT_EQ(rescaled->GetNoiseScaleDeg(), 1u) << failmsg + " reference ciphertext was not rescaled";
@@ -557,8 +541,7 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
                 Plaintext ptPending, ptRescaled;
                 cc->Decrypt(keyPair.secretKey, pending, &ptPending);
                 cc->Decrypt(keyPair.secretKey, rescaled, &ptRescaled);
-                // the estimate never falls below the rounding of the decrypted coefficients to integers; Decode
-                // reports it in units of 2^p / scaling factor of a coefficient for the FLEXIBLE* techniques
+                // rounding floor, in units of 2^p / scaling factor for the FLEXIBLE* techniques
                 const auto scalTech = static_cast<ScalingTechnique>(testData.params.scalTech);
                 const double p = cc->GetEncodingParams()->GetPlaintextModulus();
                 const double unitLog = (scalTech == FIXEDAUTO || scalTech == FIXEDMANUAL) ?
@@ -678,7 +661,6 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
             Ciphertext<DCRTPoly> ciphertext = cc->Encrypt(kp1.publicKey, ptxt);
             EXPECT_EQ(ciphertext->GetNoiseScaleDeg(), 2u) << failmsg + " ciphertext does not carry a pending rescale";
             EXPECT_EQ(ciphertext->GetElements()[0].GetNumOfElements(), 1u) << failmsg + " expected a single tower";
-            // the rescale of a single tower would throw on its own; the message tells the dedicated check apart
             auto expectTooFewLimbs = [&](const std::function<void()>& decrypt, const std::string& name) {
                 try {
                     decrypt();

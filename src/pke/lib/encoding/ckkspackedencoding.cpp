@@ -410,10 +410,7 @@ bool CKKSPackedEncoding::Decode(size_t noiseScaleDeg, double scalingFactor, Scal
     double logstd = std::log2(stddev);
 
     if (executionMode == EXEC_NOISE_ESTIMATION) {
-        // The decrypted coefficients are integers, so an error below their rounding (standard deviation 1/sqrt(12)
-        // per coefficient) cannot be resolved. Rescaling a decryption result before it is flooded rounds away an
-        // error below 1/2 per coefficient while the rounding still depends on that error, so the estimate never
-        // reports less than the rounding.
+        // never below the rounding of the integer coefficients
         m_logError = std::max(logstd, std::log2(coefficientUnit / std::sqrt(12.0)));
     } else {
         // if stddev < sqrt{N}/8 (minimum approximation error that can be achieved)

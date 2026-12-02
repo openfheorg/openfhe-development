@@ -44,7 +44,8 @@ CKKS implementation. See https://eprint.iacr.org/2020/1118 for details.
 #include "ciphertext.h"
 #include "cryptocontext.h"
 #include "scheme/ckksrns/ckksrns-cryptoparameters.h"
-#include "scheme/ckksrns/ckksrns-decrypt-internal.h"
+#include "scheme/ckksrns/ckksrns-leveledshe.h"
+#include "scheme/ckksrns/ckksrns-pke.h"
 
 namespace lbcrypto {
 
@@ -62,53 +63,15 @@ struct RNSExtensionTables {
     Format resultFormat;
 };
 
-namespace {
-// Threshold decryption share of a ciphertext with pending rescales: the share s_i * c1 (plus c0 for the lead party)
-// is computed at the towers of the ciphertext, rescaled to noise scaling degree 1, and only then given its noise,
-// which is calibrated for that degree. Rounding every share separately changes their sum by at most half the number
-// of parties per coefficient. The noise is the one MultipartyRNS adds outside NOISE_FLOODING_MULTIPARTY mode, which
-// is not supported for CKKS.
-Ciphertext<DCRTPoly> RescaledDecryptionShare(ConstCiphertext<DCRTPoly>& ciphertext,
-                                             const PrivateKey<DCRTPoly>& privateKey, uint32_t levels, bool lead) {
-    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(privateKey->GetCryptoParameters());
-    if (cryptoParams->GetMultipartyMode() == NOISE_FLOODING_MULTIPARTY)
-        OPENFHE_THROW("NOISE_FLOODING_MULTIPARTY is not supported in CKKSRNS.");
-
-    const std::vector<DCRTPoly>& cv = ciphertext->GetElements();
-    const size_t sizeQl = cv[0].GetNumOfElements();
-    DCRTPoly b = privateKey->GetPrivateElement().CloneTowers(0, sizeQl - 1) * cv[1];
-    if (lead)
-        b += cv[0];
-    detail::RescaleDecryptionInPlaceCKKSRNS(b, *cryptoParams, levels);
-
-    const bool flooding = cryptoParams->GetDecryptionNoiseMode() == NOISE_FLOODING_DECRYPT &&
-                          cryptoParams->GetExecutionMode() == EXEC_EVALUATION;
-    DCRTPoly noise = flooding ? DCRTPoly(cryptoParams->GetFloodingDiscreteGaussianGenerator(), b.GetParams(),
-                                         Format::EVALUATION) :
-                                DCRTPoly(DCRTPoly::DggType(NoiseFlooding::MP_SD), b.GetParams(), Format::EVALUATION);
-    const auto ns = cryptoParams->GetNoiseScale();
-    if (ns != 1)
-        noise *= DCRTPoly::Integer(ns);
-    b += noise;
-
-    return detail::RescaledDecryptionCKKSRNS(ciphertext, levels, std::move(b));
-}
-}  // namespace
-
-Ciphertext<DCRTPoly> MultipartyCKKSRNS::MultipartyDecryptMain(ConstCiphertext<DCRTPoly> ciphertext,
-                                                              const PrivateKey<DCRTPoly> privateKey) const {
-    const uint32_t levels = detail::PendingRescaleTowersCKKSRNS(ciphertext);
+void MultipartyCKKSRNS::AdjustDecryptionShareInPlace(Ciphertext<DCRTPoly>& share) const {
+    const uint32_t levels = PKECKKSRNS::PendingRescaleTowers(share);
     if (levels == 0)
-        return MultipartyRNS::MultipartyDecryptMain(ciphertext, privateKey);
-    return RescaledDecryptionShare(ciphertext, privateKey, levels, false);
-}
-
-Ciphertext<DCRTPoly> MultipartyCKKSRNS::MultipartyDecryptLead(ConstCiphertext<DCRTPoly> ciphertext,
-                                                              const PrivateKey<DCRTPoly> privateKey) const {
-    const uint32_t levels = detail::PendingRescaleTowersCKKSRNS(ciphertext);
-    if (levels == 0)
-        return MultipartyRNS::MultipartyDecryptLead(ciphertext, privateKey);
-    return RescaledDecryptionShare(ciphertext, privateKey, levels, true);
+        return;
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(share->GetCryptoParameters());
+    DCRTPoly& b = share->GetElements()[0];
+    const size_t sizeQl = b.GetNumOfElements();
+    PKECKKSRNS::RescaleDecryptionInPlace(b, *cryptoParams, levels);
+    LeveledSHECKKSRNS::ModReduceMetadataInPlace(share, sizeQl, levels, cryptoParams);
 }
 
 DecryptResult MultipartyCKKSRNS::MultipartyDecryptFusion(const std::vector<Ciphertext<DCRTPoly>>& ciphertextVec,

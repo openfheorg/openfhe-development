@@ -1445,11 +1445,8 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Decrypts a ciphertext using the given private key.
      *
-     * In CKKS with NOISE_FLOODING_DECRYPT, the decryption of a ciphertext with pending rescales (noise scaling
-     * degree > 1) is rescaled to noise scaling degree 1 before the flooding noise is added, in both execution
-     * modes. This needs one more RNS limb than the rescale drops (compositeDegree limbs per pending rescale for
-     * composite scaling), and the plaintext reports the level, scaling factor and noise scaling degree of the
-     * rescaled result.
+     * In CKKS with NOISE_FLOODING_DECRYPT, the decryption of a ciphertext with noise scaling degree > 1 is rescaled
+     * to degree 1 before the flooding noise is added, and the plaintext has the metadata of the rescaled result.
      *
      * @param ciphertext  Ciphertext to decrypt.
      * @param privateKey  Private key for decryption.
@@ -3382,11 +3379,8 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Performs partial decryption as the lead decryption party (Threshold FHE).
      *
-     * In CKKS, the share of a ciphertext with pending rescales (noise scaling degree > 1) is rescaled to noise
-     * scaling degree 1 before its noise is added, in every decryption noise mode, because that noise is
-     * calibrated for degree 1. This needs one more RNS limb than the rescale drops (compositeDegree limbs per
-     * pending rescale for composite scaling). The partial decryption has the level, scaling factor and noise
-     * scaling degree of the rescaled share.
+     * In CKKS, the share of a ciphertext with noise scaling degree > 1 is rescaled to degree 1 before its noise is
+     * added, in every decryption noise mode, and has the metadata of the rescaled share.
      *
      * @param ciphertextVec  Vector of ciphertexts to decrypt.
      * @param privateKey     Secret key share of the lead party.

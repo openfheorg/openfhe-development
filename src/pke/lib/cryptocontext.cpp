@@ -52,7 +52,7 @@
 #include "key/publickey.h"
 #include "math/chebyshev.h"
 #include "scheme/ckksrns/ckksrns-cryptoparameters.h"
-#include "scheme/ckksrns/ckksrns-decrypt-internal.h"
+#include "scheme/ckksrns/ckksrns-pke.h"
 #include "schemerns/rns-scheme.h"
 #include "utils/memory.h"
 
@@ -610,28 +610,17 @@ DecryptResult CryptoContextImpl<DCRTPoly>::Decrypt(ConstCiphertext<DCRTPoly>& ci
     if (privateKey == nullptr || Mismatched(privateKey->GetCryptoContext()))
         OPENFHE_THROW("Information was not generated with this crypto context");
 
-    // with decryption noise flooding, the decryption of a CKKS ciphertext with a pending rescale is rescaled before
-    // the flooding noise is added, so the noise acts at the scaling factor it was calibrated for (see
-    // PKECKKSRNS::Decrypt); ct carries the decoding metadata of that rescaled result, and elementParams its towers
-    // (the ciphertext itself and its towers for every other scheme and mode)
-    const uint32_t levels = detail::FloodingRescaleTowersCKKSRNS(ciphertext);
-    std::shared_ptr<const CiphertextImpl<DCRTPoly>> ct = ciphertext;
-    auto elementParams = ciphertext->GetElements()[0].GetParams();
-    if (levels > 0) {
-        elementParams = std::make_shared<DCRTPoly::Params>(
-                *elementParams, static_cast<uint32_t>(elementParams->GetParams().size() - levels));
-        // the placeholder element allocates no coefficients; it only carries the towers of the rescaled result
-        ct = detail::RescaledDecryptionCKKSRNS(ciphertext, levels, DCRTPoly(elementParams, Format::EVALUATION));
-    }
+    const auto ct = PKECKKSRNS::DecryptionResultMetadata(ciphertext);
+    const auto& elementParams = ct->GetElements()[0].GetParams();
 
     // determine which type of plaintext that you need to decrypt into
     Plaintext decrypted = CryptoContextImpl<DCRTPoly>::GetPlaintextForDecrypt(
-            ct->GetEncodingType(), elementParams, this->GetEncodingParams(), this->GetCKKSDataType());
+            ciphertext->GetEncodingType(), elementParams, this->GetEncodingParams(), this->GetCKKSDataType());
 
     DecryptResult result;
 
-    if ((ct->GetEncodingType() == CKKS_PACKED_ENCODING) &&
-        (elementParams->GetParams().size() > 1))  // more than one tower in the decryption result
+    if ((ciphertext->GetEncodingType() == CKKS_PACKED_ENCODING) &&
+        (elementParams->GetParams().size() > 1))  // more than one tower in DCRTPoly
         result = m_scheme->Decrypt(ciphertext, privateKey, &decrypted->GetElement<Poly>());
     else
         result = m_scheme->Decrypt(ciphertext, privateKey, &decrypted->GetElement<NativePoly>());
@@ -641,7 +630,7 @@ DecryptResult CryptoContextImpl<DCRTPoly>::Decrypt(ConstCiphertext<DCRTPoly>& ci
 
     decrypted->SetScalingFactorInt(result.scalingFactorInt);
 
-    if (ct->GetEncodingType() == CKKS_PACKED_ENCODING) {
+    if (ciphertext->GetEncodingType() == CKKS_PACKED_ENCODING) {
         auto decryptedCKKS = std::dynamic_pointer_cast<CKKSPackedEncoding>(decrypted);
         if (!decryptedCKKS)
             OPENFHE_THROW("Invalid plaintext encoding type: expected CKKSPackedEncoding");
