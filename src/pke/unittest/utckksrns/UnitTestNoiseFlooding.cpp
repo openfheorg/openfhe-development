@@ -29,6 +29,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //==================================================================================
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -60,7 +61,7 @@ enum TEST_CASE_TYPE : int {
     PKE_ONLY_DECRYPT,
     MULTIPARTY_ONLY_DECRYPT,
     TOO_FEW_LIMBS,
-    DEGREE_GUARD
+    SCHEME_DECRYPT_RESCALE
 };
 
 static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
@@ -93,8 +94,8 @@ static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
         case TOO_FEW_LIMBS:
             typeName = "TOO_FEW_LIMBS";
             break;
-        case DEGREE_GUARD:
-            typeName = "DEGREE_GUARD";
+        case SCHEME_DECRYPT_RESCALE:
+            typeName = "SCHEME_DECRYPT_RESCALE";
             break;
         default:
             typeName = "UNKNOWN";
@@ -143,12 +144,13 @@ constexpr uint32_t COMPOSITE_SMODSIZE = 59;
 constexpr uint32_t COMPOSITE_FMODSIZE = 60;
 constexpr uint32_t COMPOSITE_REGWORDSIZE = 32;
 #endif
-// Noise estimates (log2) of the test circuits, measured in EXEC_NOISE_ESTIMATION mode with the parameters above.
-// They include the rescale that decryption applies to a ciphertext with a pending rescale.
-constexpr double NOISE_ESTIMATE_FLEX_AUTO_EXT = 2.4;
+// Noise estimates (log2) of the test circuits, measured in EXEC_NOISE_ESTIMATION mode with the parameters above,
+// for the result that decryption rescales when the ciphertext has a pending rescale. The threshold estimates are
+// measured by decrypting the threshold circuit with the joint secret key.
+constexpr double NOISE_ESTIMATE_FLEX_AUTO_EXT = 2;
 constexpr double NOISE_ESTIMATE = 5.8;
 #if NATIVEINT != 128
-constexpr double MP_NOISE_ESTIMATE_FLEX_AUTO_EXT = 2;
+constexpr double MP_NOISE_ESTIMATE_FLEX_AUTO_EXT = 1.5;
 #endif
 constexpr double MP_NOISE_ESTIMATE = 3.5;
 
@@ -223,11 +225,11 @@ static std::vector<TEST_CASE_UTCKKSRNS_NOISE_FLOODING> testCases = {
     { PKE_ONLY_DECRYPT, "02", {CKKSRNS_SCHEME, RDIM, 1,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FLEXIBLEAUTOEXT, DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           NOISE_FLOODING_DECRYPT, EXEC_EVALUATION, NOISE_ESTIMATE_FLEX_AUTO_EXT}},
     { MULTIPARTY_ONLY_DECRYPT, "02", {CKKSRNS_SCHEME, RDIM, 1,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FLEXIBLEAUTOEXT, DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           NOISE_FLOODING_DECRYPT, EXEC_EVALUATION, MP_NOISE_ESTIMATE_FLEX_AUTO_EXT}},
 #endif
-    // failure paths: no tower left for the rescale (multiplicative depth 0), and a direct scheme-level Decrypt
+    // failure path: no tower left for the rescale (multiplicative depth 0)
     { TOO_FEW_LIMBS, "01", {CKKSRNS_SCHEME, RDIM, 0,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FIXEDMANUAL,     DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           NOISE_FLOODING_DECRYPT, EXEC_EVALUATION, NOISE_ESTIMATE}},
-    { DEGREE_GUARD, "01", {CKKSRNS_SCHEME, RDIM, 1,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FIXEDMANUAL,     DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           NOISE_FLOODING_DECRYPT, EXEC_EVALUATION, NOISE_ESTIMATE}},
-    // without the guard, a scheme-level Decrypt would report a noise estimate that misses the rescale
-    { DEGREE_GUARD, "02", {CKKSRNS_SCHEME, RDIM, 1,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FIXEDMANUAL,     DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           NOISE_FLOODING_DECRYPT, EXEC_NOISE_ESTIMATION, NOISE_ESTIMATE}},
+    // a direct scheme-level Decrypt rescales a pending rescale itself, in both execution modes
+    { SCHEME_DECRYPT_RESCALE, "01", {CKKSRNS_SCHEME, RDIM, 1,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FIXEDMANUAL,     DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           NOISE_FLOODING_DECRYPT, EXEC_EVALUATION, NOISE_ESTIMATE}},
+    { SCHEME_DECRYPT_RESCALE, "02", {CKKSRNS_SCHEME, RDIM, 1,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FIXEDMANUAL,     DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           NOISE_FLOODING_DECRYPT, EXEC_NOISE_ESTIMATION, NOISE_ESTIMATE}},
     // threshold decryption in FIXED_NOISE_DECRYPT mode also needs a tower for the rescale
     { TOO_FEW_LIMBS, "02", {CKKSRNS_SCHEME, RDIM, 0,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FIXEDMANUAL,     DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           FIXED_NOISE_DECRYPT,    EXEC_EVALUATION, DFLT}},
 };
@@ -323,6 +325,22 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
         double scalingFactor = std::pow(2.0, static_cast<double>(cc->GetEncodingParams()->GetPlaintextModulus()));
         return std::sqrt(static_cast<double>(numParties)) * floodingStd *
                std::sqrt(static_cast<double>(cc->GetRingDimension())) / scalingFactor;
+    }
+
+    // log2 of the error estimate of a ciphertext decoded at its own noise scaling degree, without any rescale:
+    // c0 + c1 * s is decoded in EXEC_NOISE_ESTIMATION mode, which reports the estimate and adds no noise
+    static double UnrescaledLogError(const CryptoContext<DCRTPoly>& cc, ConstCiphertext<DCRTPoly> ciphertext,
+                                     const PrivateKey<DCRTPoly>& secretKey) {
+        DCRTPoly b = cc->GetScheme()->DecryptCore(ciphertext, secretKey);
+        b.SetFormat(Format::COEFFICIENT);
+        Plaintext pt = CryptoContextImpl<DCRTPoly>::GetPlaintextForDecrypt(
+                CKKS_PACKED_ENCODING, b.GetParams(), cc->GetEncodingParams(), cc->GetCKKSDataType());
+        pt->GetElement<Poly>() = b.CRTInterpolate();
+        const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc->GetCryptoParameters());
+        std::dynamic_pointer_cast<CKKSPackedEncoding>(pt)->Decode(
+                ciphertext->GetNoiseScaleDeg(), ciphertext->GetScalingFactor(), cryptoParams->GetScalingTechnique(),
+                EXEC_NOISE_ESTIMATION);
+        return pt->GetLogError();
     }
 
     // A plaintext that encrypts to a ciphertext with noise scaling degree 2. A fresh FLEXIBLEAUTOEXT plaintext
@@ -511,11 +529,12 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
             auto keyPair = cc->KeyGen();
             cc->EvalMultKeyGen(keyPair.secretKey);
 
-            // The rescale adds a rounding error that does not depend on the encrypted values, while the noise of
-            // a product scales with its inputs. With inputs near 0.01 the rounding error dominates, and an
-            // estimate taken without the rescale is several bits too low. With inputs near 1 the two are
-            // comparable at this ring dimension and the gap is below the tolerance, so that case only checks
-            // that the estimates agree.
+            // Decryption rescales the decrypted polynomial, which rounds every coefficient once, so its estimate has
+            // to match the error of the unrescaled ciphertext, or the rounding to integers when that error is
+            // smaller. Rescaling the ciphertext instead adds the rounding error of c1 multiplied by the secret key,
+            // which does not shrink with the encrypted values: with inputs near 0.01 it dominates and that estimate
+            // is several bits larger. With inputs near 1 the two are comparable at this ring dimension, so that case
+            // only checks the agreement with the unrescaled error.
             for (double magnitude : {1.0, 0.01}) {
                 std::vector<double> vec1 = {0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 0.7, 0.8};
                 std::vector<double> vec2 = {0.9, 0.8, 0.7, 0.6, 0.5, 0.6, 0.7, 1.0};
@@ -529,7 +548,7 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
                 Ciphertext<DCRTPoly> pending = cc->EvalMult(ciph1, ciph2);
                 EXPECT_EQ(pending->GetNoiseScaleDeg(), 2u) << failmsg + " ciphertext does not carry a pending rescale";
 
-                // the reference is rescaled with the internal operation: the public ModReduceInPlace does
+                // rescaled ciphertext for comparison, with the internal operation: the public ModReduceInPlace does
                 // nothing under the automatic scaling techniques
                 Ciphertext<DCRTPoly> rescaled = pending->Clone();
                 cc->GetScheme()->ModReduceInternalInPlace(rescaled, 1);
@@ -538,11 +557,29 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
                 Plaintext ptPending, ptRescaled;
                 cc->Decrypt(keyPair.secretKey, pending, &ptPending);
                 cc->Decrypt(keyPair.secretKey, rescaled, &ptRescaled);
+                // the estimate never falls below the rounding of the decrypted coefficients to integers; Decode
+                // reports it in units of 2^p / scaling factor of a coefficient for the FLEXIBLE* techniques
+                const auto scalTech = static_cast<ScalingTechnique>(testData.params.scalTech);
+                const double p = cc->GetEncodingParams()->GetPlaintextModulus();
+                const double unitLog = (scalTech == FIXEDAUTO || scalTech == FIXEDMANUAL) ?
+                                               0 :
+                                               p - std::log2(ptPending->GetScalingFactor());
+                const double roundingLog = unitLog - 0.5 * std::log2(12.0);
+                const double unrescaled = UnrescaledLogError(cc, pending, keyPair.secretKey);
 
-                EXPECT_NEAR(ptPending->GetLogError(), ptRescaled->GetLogError(), 1.0)
-                        << failmsg + " noise estimate does not include the rescale for inputs near " +
+                EXPECT_GE(ptPending->GetLogError(), roundingLog - 1e-9)
+                        << failmsg + " noise estimate is below the rounding of the decrypted coefficients";
+                EXPECT_NEAR(ptPending->GetLogError(), std::max(unrescaled, roundingLog), 1.0)
+                        << failmsg +
+                                   " noise estimate differs from the error of the unrescaled ciphertext for inputs near " +
                                    std::to_string(magnitude);
-                // the estimate is reported for the ciphertext that decryption rescaled
+                if (magnitude < 1.0) {
+                    EXPECT_GT(ptRescaled->GetLogError(), ptPending->GetLogError() + 1.0)
+                            << failmsg +
+                                       " rescaling the decryption result is not more precise than rescaling the "
+                                       "ciphertext";
+                }
+                // the estimate is reported for the rescaled result
                 EXPECT_EQ(ptPending->GetLevel(), ptRescaled->GetLevel()) << failmsg + " unexpected plaintext level";
                 EXPECT_EQ(ptPending->GetNoiseScaleDeg(), 1u) << failmsg + " unexpected plaintext degree";
             }
@@ -672,8 +709,8 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
         }
     }
 
-    void UnitTest_DegreeGuard(const TEST_CASE_UTCKKSRNS_NOISE_FLOODING& testData,
-                              const std::string& failmsg = std::string()) {
+    void UnitTest_SchemeDecryptRescale(const TEST_CASE_UTCKKSRNS_NOISE_FLOODING& testData,
+                                       const std::string& failmsg = std::string()) {
         try {
             CryptoContext<DCRTPoly> cc(GenerateContextWithoutFeatures(testData.params));
             cc->Enable(PKE);
@@ -685,12 +722,16 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
             ConstCiphertext<DCRTPoly> fresh = cc->Encrypt(keyPair.publicKey, cc->MakeCKKSPackedPlaintext(vec));
             EXPECT_EQ(pending->GetNoiseScaleDeg(), 2u) << failmsg + " ciphertext does not carry a pending rescale";
 
-            // the scheme-level Decrypt does not rescale, so it has to reject a pending rescale in flooding mode
+            // the scheme-level Decrypt rescales a pending rescale itself, so its result has one tower less
+            const auto params = pending->GetElements()[0].GetParams();
+            const uint32_t sizeQl = params->GetParams().size();
             Poly poly;
-            EXPECT_THROW(cc->GetScheme()->Decrypt(pending, keyPair.secretKey, &poly), OpenFHEException)
-                    << failmsg + " scheme-level Decrypt accepted a ciphertext with a pending rescale";
-            EXPECT_NO_THROW(cc->GetScheme()->Decrypt(fresh, keyPair.secretKey, &poly))
-                    << failmsg + " scheme-level Decrypt rejected a ciphertext without a pending rescale";
+            cc->GetScheme()->Decrypt(pending, keyPair.secretKey, &poly);
+            EXPECT_EQ(poly.GetModulus(), DCRTPoly::Params(*params, sizeQl - 1).GetModulus())
+                    << failmsg + " scheme-level Decrypt did not rescale a ciphertext with a pending rescale";
+            cc->GetScheme()->Decrypt(fresh, keyPair.secretKey, &poly);
+            EXPECT_EQ(poly.GetModulus(), fresh->GetElements()[0].GetParams()->GetModulus())
+                    << failmsg + " scheme-level Decrypt rescaled a ciphertext without a pending rescale";
         } catch (std::exception& e) {
             std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
             // make it fail
@@ -761,8 +802,8 @@ TEST_P(UTCKKSRNS_NOISE_FLOODING, CKKSRNS) {
         case TOO_FEW_LIMBS:
             UnitTest_TooFewLimbs(test, test.buildTestName());
             break;
-        case DEGREE_GUARD:
-            UnitTest_DegreeGuard(test, test.buildTestName());
+        case SCHEME_DECRYPT_RESCALE:
+            UnitTest_SchemeDecryptRescale(test, test.buildTestName());
             break;
         default:
             break;

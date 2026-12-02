@@ -31,6 +31,7 @@
 
 #include "encoding/ckkspackedencoding.h"
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -320,6 +321,8 @@ bool CKKSPackedEncoding::Decode(size_t noiseScaleDeg, double scalingFactor, Scal
     uint32_t gap = Nh / slots;
     value.clear();
     std::vector<std::complex<double>> curValues(slots);
+    // value in curValues of one unit of a decrypted coefficient
+    double coefficientUnit = 1.0;
 
     if (typeFlag == IsNativePoly) {
         if (scalTech == FLEXIBLEAUTO || scalTech == FLEXIBLEAUTOEXT || scalTech == COMPOSITESCALINGAUTO ||
@@ -359,6 +362,7 @@ bool CKKSPackedEncoding::Decode(size_t noiseScaleDeg, double scalingFactor, Scal
             scalingFactorPre = std::pow(scalingFactor, -1) * std::pow(2, p);
         else
             scalingFactorPre = std::pow(2, -p * (noiseScaleDeg - 1));
+        coefficientUnit = scalingFactorPre;
 
         const BigInteger& q = GetElementModulus();
         BigInteger qHalf = q >> 1;
@@ -406,7 +410,11 @@ bool CKKSPackedEncoding::Decode(size_t noiseScaleDeg, double scalingFactor, Scal
     double logstd = std::log2(stddev);
 
     if (executionMode == EXEC_NOISE_ESTIMATION) {
-        m_logError = logstd;
+        // The decrypted coefficients are integers, so an error below their rounding (standard deviation 1/sqrt(12)
+        // per coefficient) cannot be resolved. Rescaling a decryption result before it is flooded rounds away an
+        // error below 1/2 per coefficient while the rounding still depends on that error, so the estimate never
+        // reports less than the rounding.
+        m_logError = std::max(logstd, std::log2(coefficientUnit / std::sqrt(12.0)));
     } else {
         // if stddev < sqrt{N}/8 (minimum approximation error that can be achieved)
         if (stddev < 0.125 * std::sqrt(GetElementRingDimension())) {

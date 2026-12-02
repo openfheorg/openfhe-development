@@ -38,73 +38,102 @@ CKKS implementation. If NOISE_FLOODING_DECRYPT is set, we flood the decryption b
 #include "scheme/ckksrns/ckksrns-pke.h"
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "ciphertext.h"
 #include "scheme/ckksrns/ckksrns-cryptoparameters.h"
 #include "scheme/ckksrns/ckksrns-decrypt-internal.h"
+#include "scheme/ckksrns/ckksrns-leveledshe.h"
+#include "utils/parallel.h"
 
 namespace lbcrypto {
 
-namespace {
-// The flooding distribution is calibrated for a ciphertext decoded at noise scaling degree 1. Decoding at a
-// higher degree divides by a larger scaling factor and suppresses the flooding noise below the decryption
-// noise, so the caller has to rescale first (see detail::RescaleForFloodingDecryptCKKSRNS). The check also
-// applies in EXEC_NOISE_ESTIMATION mode: the estimate taken there sets the flooding noise, so it has to be
-// measured for the rescaled ciphertext that is flooded in EXEC_EVALUATION mode.
-void CheckDegreeForFlooding(const std::shared_ptr<CryptoParametersCKKSRNS>& cryptoParams,
-                            ConstCiphertext<DCRTPoly>& ciphertext) {
-    if (cryptoParams->GetDecryptionNoiseMode() == NOISE_FLOODING_DECRYPT && ciphertext->GetNoiseScaleDeg() > 1)
-        OPENFHE_THROW(
-                "Decryption in NOISE_FLOODING_DECRYPT mode requires a ciphertext with noise scaling degree 1. "
-                "Rescale the ciphertext before decryption.");
-}
-}  // namespace
-
-ConstCiphertext<DCRTPoly> detail::RescaleToDegreeOneCKKSRNS(ConstCiphertext<DCRTPoly> ciphertext) {
+uint32_t detail::PendingRescaleTowersCKKSRNS(ConstCiphertext<DCRTPoly>& ciphertext) {
     if (ciphertext->GetEncodingType() != CKKS_PACKED_ENCODING || ciphertext->GetNoiseScaleDeg() <= 1)
-        return ciphertext;
+        return 0;
 
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(ciphertext->GetCryptoParameters());
     if (!cryptoParams)
-        return ciphertext;
+        return 0;
 
-    const size_t compositeDegree = cryptoParams->GetCompositeDegree();
-    auto rescaled = ciphertext->Clone();
-    while (rescaled->GetNoiseScaleDeg() > 1) {
-        if (rescaled->GetElements()[0].GetNumOfElements() <= compositeDegree)
-            OPENFHE_THROW(
-                    "Decryption adds its noise at noise scaling degree 1, which requires rescaling a ciphertext with "
-                    "noise scaling degree > 1, but not enough RNS limbs remain. Leave enough levels for the pending "
-                    "rescales.");
-        ModReduceInternalInPlaceCKKSRNS(rescaled, compositeDegree);
-    }
-    return rescaled;
+    const uint32_t levels = (ciphertext->GetNoiseScaleDeg() - 1) * cryptoParams->GetCompositeDegree();
+    if (ciphertext->GetElements()[0].GetNumOfElements() <= levels)
+        OPENFHE_THROW(
+                "Decryption adds its noise at noise scaling degree 1, which requires rescaling the decryption of a "
+                "ciphertext with noise scaling degree > 1, but not enough RNS limbs remain. Leave enough levels for the "
+                "pending rescales.");
+    return levels;
 }
 
-ConstCiphertext<DCRTPoly> detail::RescaleForFloodingDecryptCKKSRNS(ConstCiphertext<DCRTPoly> ciphertext) {
+uint32_t detail::FloodingRescaleTowersCKKSRNS(ConstCiphertext<DCRTPoly>& ciphertext) {
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(ciphertext->GetCryptoParameters());
     if (!cryptoParams || cryptoParams->GetDecryptionNoiseMode() != NOISE_FLOODING_DECRYPT)
-        return ciphertext;
-    return RescaleToDegreeOneCKKSRNS(ciphertext);
+        return 0;
+    return PendingRescaleTowersCKKSRNS(ciphertext);
 }
+
+void detail::RescaleDecryptionInPlaceCKKSRNS(DCRTPoly& b, const CryptoParametersCKKSRNS& cryptoParams,
+                                             uint32_t levels) {
+    const size_t sizeQ = cryptoParams.GetElementParams()->GetParams().size();
+    const size_t diffQl = sizeQ - b.GetNumOfElements();
+
+    for (size_t k = 0; k < levels; ++k) {
+        const auto& qlInvModq = cryptoParams.GetqlInvModq(diffQl + k);
+        if (b.GetFormat() == Format::EVALUATION) {
+            b.DropLastElementAndScale(qlInvModq);
+            continue;
+        }
+        // (b - [b]_ql) / ql with the centered representative [b]_ql = round(b / ql), computed in coefficient format
+        auto& towers = b.GetAllElements();
+        DCRTPoly::PolyType last(std::move(towers.back()));
+        b.DropLastElement();
+        const uint32_t size = b.GetNumOfElements();
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(size))
+        for (uint32_t i = 0; i < size; ++i) {
+            auto& tower = b.GetAllElements()[i];
+            DCRTPoly::PolyType tmp(tower.GetParams(), Format::COEFFICIENT);
+            tmp.SetValues(NativeVector(last.GetValues(), tower.GetModulus()), Format::COEFFICIENT);
+            tower -= tmp;
+            tower *= qlInvModq[i];
+        }
+    }
+}
+
+Ciphertext<DCRTPoly> detail::RescaledDecryptionCKKSRNS(ConstCiphertext<DCRTPoly>& ciphertext, uint32_t levels,
+                                                       DCRTPoly element) {
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(ciphertext->GetCryptoParameters());
+    auto result = ciphertext->CloneEmpty();
+    // set first: SetLevel, called by ModReduceMetadataInPlace, checks the towers of the element against the degree
+    result->SetElement(std::move(element));
+    LeveledSHECKKSRNS::ModReduceMetadataInPlace(result, ciphertext->GetElements()[0].GetNumOfElements(), levels,
+                                                cryptoParams);
+    return result;
+}
+
+namespace {
+// Decryption up to the extraction of the plaintext polynomial: c0 + c1 * s, the rescale of a pending rescale in
+// NOISE_FLOODING_DECRYPT mode, and the flooding noise in EXEC_EVALUATION mode, which is added at noise scaling
+// degree 1 where it is calibrated. Returns the result in COEFFICIENT format.
+DCRTPoly DecryptToCoefficientsCKKSRNS(DCRTPoly b, ConstCiphertext<DCRTPoly>& ciphertext,
+                                      const std::shared_ptr<CryptoParametersCKKSRNS>& cryptoParams) {
+    const uint32_t levels = detail::FloodingRescaleTowersCKKSRNS(ciphertext);
+    b.SetFormat(Format::COEFFICIENT);
+    detail::RescaleDecryptionInPlaceCKKSRNS(b, *cryptoParams, levels);
+    if (cryptoParams->GetDecryptionNoiseMode() == NOISE_FLOODING_DECRYPT &&
+        cryptoParams->GetExecutionMode() == EXEC_EVALUATION) {
+        auto dgg = cryptoParams->GetFloodingDiscreteGaussianGenerator();
+        b += DCRTPoly(dgg, b.GetParams(), Format::COEFFICIENT);
+    }
+    return b;
+}
+}  // namespace
 
 DecryptResult PKECKKSRNS::Decrypt(ConstCiphertext<DCRTPoly> ciphertext, const PrivateKey<DCRTPoly> privateKey,
                                   NativePoly* plaintext) const {
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(ciphertext->GetCryptoParameters());
-    CheckDegreeForFlooding(cryptoParams, ciphertext);
-    const bool flooding = cryptoParams->GetDecryptionNoiseMode() == NOISE_FLOODING_DECRYPT &&
-                          cryptoParams->GetExecutionMode() == EXEC_EVALUATION;
-
-    const std::vector<DCRTPoly>& cv = ciphertext->GetElements();
-    DCRTPoly b = DecryptCore(cv, privateKey);
-    if (flooding) {
-        auto dgg = cryptoParams->GetFloodingDiscreteGaussianGenerator();
-        DCRTPoly noise(dgg, cv[0].GetParams(), Format::EVALUATION);
-        b += noise;
-    }
-
-    b.SetFormat(Format::COEFFICIENT);
+    DCRTPoly b =
+            DecryptToCoefficientsCKKSRNS(DecryptCore(ciphertext->GetElements(), privateKey), ciphertext, cryptoParams);
     const size_t sizeQl = b.GetParams()->GetParams().size();
 
     if (sizeQl != 1) {
@@ -121,19 +150,8 @@ DecryptResult PKECKKSRNS::Decrypt(ConstCiphertext<DCRTPoly> ciphertext, const Pr
 DecryptResult PKECKKSRNS::Decrypt(ConstCiphertext<DCRTPoly> ciphertext, const PrivateKey<DCRTPoly> privateKey,
                                   Poly* plaintext) const {
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(ciphertext->GetCryptoParameters());
-    CheckDegreeForFlooding(cryptoParams, ciphertext);
-    const bool flooding = cryptoParams->GetDecryptionNoiseMode() == NOISE_FLOODING_DECRYPT &&
-                          cryptoParams->GetExecutionMode() == EXEC_EVALUATION;
-
-    const std::vector<DCRTPoly>& cv = ciphertext->GetElements();
-    DCRTPoly b = DecryptCore(cv, privateKey);
-    if (flooding) {
-        auto dgg = cryptoParams->GetFloodingDiscreteGaussianGenerator();
-        DCRTPoly noise(dgg, cv[0].GetParams(), Format::EVALUATION);
-        b += noise;
-    }
-
-    b.SetFormat(Format::COEFFICIENT);
+    DCRTPoly b =
+            DecryptToCoefficientsCKKSRNS(DecryptCore(ciphertext->GetElements(), privateKey), ciphertext, cryptoParams);
     const size_t sizeQl = b.GetParams()->GetParams().size();
 
     if (sizeQl == 0)

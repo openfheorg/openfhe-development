@@ -56,12 +56,12 @@ class MultipartyCKKSRNS : public MultipartyRNS {
 
     /**
      * Threshold FHE: "Partial" decryption computed by all parties except for the lead one, as in
-     * MultipartyRNS::MultipartyDecryptMain(). A ciphertext with pending rescales (noise scaling degree > 1) is
-     * first rescaled to noise scaling degree 1 in every decryption noise mode, because the noise each share
-     * carries (the flooding noise of NOISE_FLOODING_DECRYPT or the fixed smudging noise otherwise) is calibrated
-     * for that degree. This consumes one level per pending rescale (compositeDegree towers each for composite
-     * scaling); the partial decryption then has the level, scaling factor and noise scaling degree of the
-     * rescaled ciphertext.
+     * MultipartyRNS::MultipartyDecryptMain(). For a ciphertext with pending rescales (noise scaling degree > 1),
+     * the share is computed at the towers of the ciphertext and rescaled to noise scaling degree 1 before its
+     * noise is added, in every decryption noise mode, because that noise (the flooding noise of
+     * NOISE_FLOODING_DECRYPT or the fixed smudging noise otherwise) is calibrated for degree 1. This needs one more
+     * tower than the rescale drops (compositeDegree towers per pending rescale for composite scaling); the partial
+     * decryption then has the level, scaling factor and noise scaling degree of the rescaled share.
      *
      * @param ciphertext ciphertext that is being decrypted.
      * @param privateKey secret key share used for decryption.
@@ -74,8 +74,8 @@ class MultipartyCKKSRNS : public MultipartyRNS {
     /**
      * Threshold FHE: Method for decryption operation run by the lead decryption client, as in
      * MultipartyRNS::MultipartyDecryptLead(). A ciphertext with pending rescales is handled as in
-     * MultipartyDecryptMain(); the rescale is deterministic, so all parties compute their shares for the same
-     * ciphertext.
+     * MultipartyDecryptMain(); every party rounds its own share, which changes the sum of the shares by at most
+     * half the number of parties per coefficient.
      *
      * @param ciphertext ciphertext that is being decrypted.
      * @param privateKey secret key share used for decryption.

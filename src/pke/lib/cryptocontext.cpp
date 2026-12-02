@@ -610,26 +610,31 @@ DecryptResult CryptoContextImpl<DCRTPoly>::Decrypt(ConstCiphertext<DCRTPoly>& ci
     if (privateKey == nullptr || Mismatched(privateKey->GetCryptoContext()))
         OPENFHE_THROW("Information was not generated with this crypto context");
 
-    // with decryption noise flooding, a CKKS ciphertext with a pending rescale is rescaled first so the
-    // flooding noise is added at the scaling factor it was calibrated for; ct is the ciphertext to decrypt
-    // and to take the decoding metadata from (the same ciphertext for every other scheme and mode)
-    ConstCiphertext<DCRTPoly> ct = detail::RescaleForFloodingDecryptCKKSRNS(ciphertext);
+    // with decryption noise flooding, the decryption of a CKKS ciphertext with a pending rescale is rescaled before
+    // the flooding noise is added, so the noise acts at the scaling factor it was calibrated for (see
+    // PKECKKSRNS::Decrypt); ct carries the decoding metadata of that rescaled result, and elementParams its towers
+    // (the ciphertext itself and its towers for every other scheme and mode)
+    const uint32_t levels = detail::FloodingRescaleTowersCKKSRNS(ciphertext);
+    std::shared_ptr<const CiphertextImpl<DCRTPoly>> ct = ciphertext;
+    auto elementParams = ciphertext->GetElements()[0].GetParams();
+    if (levels > 0) {
+        elementParams = std::make_shared<DCRTPoly::Params>(
+                *elementParams, static_cast<uint32_t>(elementParams->GetParams().size() - levels));
+        // the placeholder element allocates no coefficients; it only carries the towers of the rescaled result
+        ct = detail::RescaledDecryptionCKKSRNS(ciphertext, levels, DCRTPoly(elementParams, Format::EVALUATION));
+    }
 
     // determine which type of plaintext that you need to decrypt into
-    // Plaintext decrypted =
-    // CryptoContextImpl<Element>::GetPlaintextForDecrypt(ciphertext->GetEncodingType(),
-    // this->GetElementParams(), this->GetEncodingParams());
-    Plaintext decrypted =
-            CryptoContextImpl<DCRTPoly>::GetPlaintextForDecrypt(ct->GetEncodingType(), ct->GetElements()[0].GetParams(),
-                                                                this->GetEncodingParams(), this->GetCKKSDataType());
+    Plaintext decrypted = CryptoContextImpl<DCRTPoly>::GetPlaintextForDecrypt(
+            ct->GetEncodingType(), elementParams, this->GetEncodingParams(), this->GetCKKSDataType());
 
     DecryptResult result;
 
     if ((ct->GetEncodingType() == CKKS_PACKED_ENCODING) &&
-        (ct->GetElements()[0].GetParams()->GetParams().size() > 1))  // more than one tower in DCRTPoly
-        result = m_scheme->Decrypt(ct, privateKey, &decrypted->GetElement<Poly>());
+        (elementParams->GetParams().size() > 1))  // more than one tower in the decryption result
+        result = m_scheme->Decrypt(ciphertext, privateKey, &decrypted->GetElement<Poly>());
     else
-        result = m_scheme->Decrypt(ct, privateKey, &decrypted->GetElement<NativePoly>());
+        result = m_scheme->Decrypt(ciphertext, privateKey, &decrypted->GetElement<NativePoly>());
 
     if (result.isValid == false)
         return result;
