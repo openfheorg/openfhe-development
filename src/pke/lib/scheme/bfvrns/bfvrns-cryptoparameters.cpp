@@ -406,13 +406,15 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
         /////////////////////////////////////
 
         uint32_t qMSB = (*std::max_element(moduliQ.begin(), moduliQ.end())).GetMSB();
+        if (qMSB > 63)
+            OPENFHE_THROW("BFV decryption with HPS multiplication supports CRT moduli of at most 63 bits");
 
         uint32_t sizeQMSB = GetMSB64(sizeQ);
 
         m_tQHatInvModqDivqModt.resize(sizeQ);
         m_tQHatInvModqDivqModtPrecon.resize(sizeQ);
         m_tQHatInvModqDivqFrac.resize(sizeQ);
-        if (qMSB + sizeQMSB < 52) {
+        if (qMSB + sizeQMSB < 37) {
             for (uint32_t i = 0; i < sizeQ; ++i) {
                 BigInteger qi(moduliQ[i].ConvertToInt());
                 BigInteger tQHatInvModqi =

@@ -1549,11 +1549,11 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
         uint64_t tMinus1 = t.ConvertToInt() - 1;
         // We try to keep floating point error of
         // \sum x_i*tQHatInvModqDivqFrac[i] small.
-        if (qMSB + sizeQMSB < 52) {
+        if (qMSB + sizeQMSB < 37) {
             // In our settings x_i <= q_i/2 and for double type floating point
             // error is bounded by 2^{-53}. Thus the floating point error is bounded
-            // by sizeQ * q_i/2 * 2^{-53}. In case of qMSB + sizeQMSB < 52 the error
-            // is bounded by 1/4, and the rounding will be correct.
+            // by sizeQ * q_i/2 * 2^{-53}. In case of qMSB + sizeQMSB < 37 the error
+            // is bounded by 2^{-17}, and the rounding will be correct.
             if ((qMSB + sizeQMSB + tMSB) < 63) {
                 // No intermediate modulo reductions are needed in this case
                 // we fit in 63 bits, so we can do multiplications and
@@ -1577,7 +1577,7 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
                     coefficients[ri] = intSum.ConvertToInt() & tMinus1;
                 }
             } else {
-                // In case of qMSB + sizeQMSB >= 52 we decompose x_i in the basis
+                // In case of qMSB + sizeQMSB >= 37 we decompose x_i in the basis
                 // B=2^{qMSB/2} And split the sum \sum x_i*tQHatInvModqDivqFrac[i] to
                 // the sum \sum xLo_i*tQHatInvModqDivqFrac[i] +
                 // xHi_i*tQHatInvModqBDivqFrac[i] with also precomputed
@@ -1660,20 +1660,20 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
         }
     } else {
         // non-power of two: modular reduction is more expensive
-        double td = t.ConvertToInt();
-        double tInv = 1. / td;
+        // the reduced terms are summed without reduction when the sum fits in 63 bits
+        const bool lazySum = (tMSB + sizeQMSB) < 63;
         // We try to keep floating point error of
         // \sum x_i*tQHatInvModqDivqFrac[i] small.
-        if (qMSB + sizeQMSB < 52) {
+        if (qMSB + sizeQMSB < 37) {
             // In our settings x_i <= q_i/2 and for double type floating point
             // error is bounded by 2^{-53}. Thus the floating point error is bounded
-            // by sizeQ * q_i/2 * 2^{-53}. In case of qMSB + sizeQMSB < 52 the error
-            // is bounded by 1/4, and the rounding will be correct.
+            // by sizeQ * q_i/2 * 2^{-53}. In case of qMSB + sizeQMSB < 37 the error
+            // is bounded by 2^{-17}, and the rounding will be correct.
             if ((qMSB + tMSB + sizeQMSB) < 52) {
                 // No intermediate modulo reductions are needed in this case
                 // we fit in 52 bits, so we can do multiplications and
                 // additions without modulo reduction, and do modulo reduction
-                // only once using floating point techniques
+                // only once
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
                 for (uint32_t ri = 0; ri < ringDim; ++ri) {
                     double floatSum = 0.0;
@@ -1687,15 +1687,12 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
                         tmp.MulEqFast(tQHatInvModqDivqModt[i]);
                         intSum.AddEqFast(tmp);
                     }
-                    // compute modulo reduction by finding the quotient using doubles
-                    // and then substracting quotient * t
-                    floatSum += intSum.ConvertToInt();
-                    floatSum -= td * static_cast<uint64_t>(floatSum * tInv);
                     // rounding
-                    coefficients[ri] = static_cast<uint64_t>(floatSum + 0.5);
+                    intSum += static_cast<uint64_t>(floatSum + 0.5);
+                    coefficients[ri] = intSum.Mod(t);
                 }
             } else {
-                // In case of qMSB + sizeQMSB >= 52 we decompose x_i in the basis
+                // In case of qMSB + sizeQMSB >= 37 we decompose x_i in the basis
                 // B=2^{qMSB/2} And split the sum \sum x_i*tQHatInvModqDivqFrac[i] to
                 // the sum \sum xLo_i*tQHatInvModqDivqFrac[i] +
                 // xHi_i*tQHatInvModqBDivqFrac[i] with also precomputed
@@ -1711,15 +1708,16 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
                     for (uint32_t i = 0; i < sizeQ; ++i) {
                         const auto& tmp = m_vectors[i][ri];
                         floatSum += tmp.ConvertToDouble() * tQHatInvModqDivqFrac[i];
-                        intSum.AddEqFast(
-                                tmp.ModMulFastConst(tQHatInvModqDivqModt[i], t, tQHatInvModqDivqModtPrecon[i]));
+                        const NativeInteger term =
+                                tmp.ModMulFastConst(tQHatInvModqDivqModt[i], t, tQHatInvModqDivqModtPrecon[i]);
+                        if (lazySum)
+                            intSum.AddEqFast(term);
+                        else
+                            intSum.ModAddFastEq(term, t);
                     }
-                    // compute modulo reduction by finding the quotient using doubles
-                    // and then substracting quotient * t
-                    floatSum += intSum.ConvertToDouble();
-                    floatSum -= td * static_cast<uint64_t>(floatSum * tInv);
                     // rounding
-                    coefficients[ri] = static_cast<uint64_t>(floatSum + 0.5);
+                    intSum += static_cast<uint64_t>(floatSum + 0.5);
+                    coefficients[ri] = intSum.Mod(t);
                 }
             }
         } else {
@@ -1728,7 +1726,7 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
                 // No intermediate modulo reductions are needed in this case
                 // we fit in 52 bits, so we can do multiplications and
                 // additions without modulo reduction, and do modulo reduction
-                // only once using floating point techniques
+                // only once
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
                 for (uint32_t ri = 0; ri < ringDim; ++ri) {
                     double floatSum = 0.0;
@@ -1748,12 +1746,9 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
                         intSum.AddEqFast(tmpLo);
                         intSum.AddEqFast(tmpHi);
                     }
-                    // compute modulo reduction by finding the quotient using doubles
-                    // and then substracting quotient * t
-                    floatSum += intSum.ConvertToInt();
-                    floatSum -= td * static_cast<uint64_t>(floatSum * tInv);
                     // rounding
-                    coefficients[ri] = static_cast<uint64_t>(floatSum + 0.5);
+                    intSum += static_cast<uint64_t>(floatSum + 0.5);
+                    coefficients[ri] = intSum.Mod(t);
                 }
             } else {
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
@@ -1771,15 +1766,17 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
 
                         tmpLo.ModMulFastConstEq(tQHatInvModqDivqModt[i], t, tQHatInvModqDivqModtPrecon[i]);
                         tmpHi.ModMulFastConstEq(tQHatInvModqBDivqModt[i], t, tQHatInvModqBDivqModtPrecon[i]);
-                        intSum.AddEqFast(tmpLo);
-                        intSum.AddEqFast(tmpHi);
+                        if (lazySum) {
+                            intSum.AddEqFast(tmpLo);
+                            intSum.AddEqFast(tmpHi);
+                        } else {
+                            intSum.ModAddFastEq(tmpLo, t);
+                            intSum.ModAddFastEq(tmpHi, t);
+                        }
                     }
-                    // compute modulo reduction by finding the quotient using doubles
-                    // and then substracting quotient * t
-                    floatSum += intSum.ConvertToInt();
-                    floatSum -= td * static_cast<uint64_t>(floatSum * tInv);
                     // rounding
-                    coefficients[ri] = static_cast<uint64_t>(floatSum + 0.5);
+                    intSum += static_cast<uint64_t>(floatSum + 0.5);
+                    coefficients[ri] = intSum.Mod(t);
                 }
             }
         }
