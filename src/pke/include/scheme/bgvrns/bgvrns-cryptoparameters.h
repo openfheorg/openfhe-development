@@ -148,7 +148,7 @@ class CryptoParametersBGVRNS : public CryptoParametersRNS {
     /**
      * Returns the step for the auxiliary prime search of HYBRID key switching; for BGV the auxiliary primes
      * must be 1 modulo both the cyclotomic order 2n and the plaintext modulus t, so the step is their least
-     * common multiple.
+     * common multiple. Throws if it does not fit in 64 bits.
      *
      * @return lcm(2n, t).
      */

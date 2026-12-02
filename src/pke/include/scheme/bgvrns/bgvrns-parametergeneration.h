@@ -98,6 +98,10 @@ class ParameterGenerationBGVRNS : public ParameterGenerationRNS {
     /**
      * Method that generates parameters for the BGV RNS scheme.
      *
+     * With FIXEDMANUAL and FIXEDAUTO every CRT modulus is chosen to be 1 modulo lcm(2n, t), where t is the
+     * plaintext modulus. Throws if lcm(2n, t) does not fit in 64 bits or, for FIXEDMANUAL, has more bits than
+     * the moduli requested with firstModSize and dcrtBits.
+     *
      * @param cryptoParams contains parameters input by the user
      * @param evalAddCount is the maximum number of additions per level.
      * @param keySwitchCount is the maximum number of key switches per level.
@@ -157,7 +161,8 @@ class ParameterGenerationBGVRNS : public ParameterGenerationRNS {
 
     /**
      * Computes the modulus the CRT primes must be congruent to 1 with: the cyclotomic order 2n, or lcm(2n, t)
-     * for FIXEDAUTO where the primes must also be 1 modulo the plaintext modulus t.
+     * for FIXEDAUTO where the primes must also be 1 modulo the plaintext modulus t. Throws if lcm(2n, t) does
+     * not fit in 64 bits.
      *
      * @param ringDimension is the dimension of the ring (n).
      * @param plainModulus the plaintext modulus t.

@@ -60,6 +60,8 @@ enum TEST_CASE_TYPE : int {
     MULT_PLAINTEXT_AT_LEVEL_UTBGVRNS,
     LARGE_PTM_UTBGVRNS,
     LARGE_PTM_MODULI_UTBGVRNS,
+    LARGE_PTM_NO_MODULUS_UTBGVRNS,
+    LARGE_PTM_LCM_OVERFLOW_UTBGVRNS,
 };
 
 static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
@@ -103,6 +105,12 @@ static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
             break;
         case LARGE_PTM_MODULI_UTBGVRNS:
             typeName = "LARGE_PTM_MODULI_UTBGVRNS";
+            break;
+        case LARGE_PTM_NO_MODULUS_UTBGVRNS:
+            typeName = "LARGE_PTM_NO_MODULUS_UTBGVRNS";
+            break;
+        case LARGE_PTM_LCM_OVERFLOW_UTBGVRNS:
+            typeName = "LARGE_PTM_LCM_OVERFLOW_UTBGVRNS";
             break;
         default:
             typeName = "UNKNOWN_UTBGVRNS";
@@ -168,6 +176,9 @@ constexpr uint64_t PTM_BELOW_2_32 = 4293918721ULL;
 constexpr uint64_t PTM_ABOVE_2_32 = 4296540161ULL;
 // 0 modulo 2^32
 constexpr uint64_t PTM_2_33 = uint64_t(1) << 33;
+// lcm(2n, t) does not fit in 64 bits for the ring dimension used here. The test parameters hold t as a double,
+// so it has to be below 2^53
+constexpr uint64_t PTM_ABOVE_2_52 = (uint64_t(1) << 52) + 1;
 
 // clang-format off
 static std::vector<TEST_CASE_UTBGVRNS> testCasesUTBGVRNS = {
@@ -268,9 +279,6 @@ static std::vector<TEST_CASE_UTBGVRNS> testCasesUTBGVRNS = {
     { CRYPTOPARAMS_VALIDATION_UTBGVRNS, "01", {BGVRNS_SCHEME, 3,        MULT_DEPTH, DFLT,       BV_DSIZE, BATCH,   DFLT,       MAX_RELIN_DEG, DFLT,           SEC_LVL, BV,     FLEXIBLEAUTO,    DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
     { CRYPTOPARAMS_VALIDATION_UTBGVRNS, "02", {BGVRNS_SCHEME, RING_DIM, MULT_DEPTH, DFLT,       BV_DSIZE, BATCH,   DFLT,       MAX_RELIN_DEG, 60,             SEC_LVL, BV,     FIXEDAUTO,       DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
     { CRYPTOPARAMS_VALIDATION_UTBGVRNS, "03", {BGVRNS_SCHEME, RING_DIM, MULT_DEPTH, DFLT,       BV_DSIZE, BATCH,   DFLT,       MAX_RELIN_DEG, DFLT,           SEC_LVL, BV,     NORESCALE,       DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
-    // With FIXEDMANUAL no modulus of scalingModSize bits is 1 mod t when t has more bits than that. The prime
-    // search must not be started with such a step: for NATIVE_SIZE = 32 the step does not fit in NativeInteger.
-    { CRYPTOPARAMS_VALIDATION_UTBGVRNS, "04", {BGVRNS_SCHEME, LARGE_PTM_RING_DIM, LARGE_PTM_MULT_DEPTH, 30,   DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           SEC_LVL, DFLT,   FIXEDMANUAL,     DFLT,    PTM_ABOVE_2_32, DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
     // ==========================================
     // TestType,          Descr, Scheme,        RDim,               MultDepth,            SModSize, DSize,    BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize,       SecLvl,  KSTech, ScalTech,        LDigits, PtMod,          StdDev, EvalAddCt, KSCt, MultTech, EncTech, PREMode
     { LARGE_PTM_UTBGVRNS, "01", {BGVRNS_SCHEME, LARGE_PTM_RING_DIM, LARGE_PTM_MULT_DEPTH, DFLT, DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           SEC_LVL, DFLT,   FIXEDMANUAL,     DFLT,    PTM_BELOW_2_32, DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
@@ -281,6 +289,14 @@ static std::vector<TEST_CASE_UTBGVRNS> testCasesUTBGVRNS = {
     // TestType,                 Descr, Scheme,        RDim,               MultDepth,            SModSize, DSize,    BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize,       SecLvl,  KSTech, ScalTech,        LDigits, PtMod,          StdDev, EvalAddCt, KSCt, MultTech, EncTech, PREMode
     { LARGE_PTM_MODULI_UTBGVRNS, "01", {BGVRNS_SCHEME, LARGE_PTM_RING_DIM, LARGE_PTM_MULT_DEPTH, DFLT, DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           SEC_LVL, HYBRID, FIXEDMANUAL,     DFLT,    PTM_2_33,       DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
     { LARGE_PTM_MODULI_UTBGVRNS, "02", {BGVRNS_SCHEME, LARGE_PTM_RING_DIM, LARGE_PTM_MULT_DEPTH, DFLT, DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           SEC_LVL, HYBRID, FIXEDAUTO,       DFLT,    PTM_2_33,       DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    // ==========================================
+    // With FIXEDMANUAL no modulus of scalingModSize bits is 1 mod t when t has more bits than that. The prime
+    // search must not be started with such a step: for NATIVE_SIZE = 32 the step does not fit in NativeInteger.
+    // TestType,                       Descr, Scheme,        RDim,               MultDepth,            SModSize, DSize,    BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize,       SecLvl,  KSTech, ScalTech,        LDigits, PtMod,          StdDev, EvalAddCt, KSCt, MultTech, EncTech, PREMode
+    { LARGE_PTM_NO_MODULUS_UTBGVRNS,   "01", {BGVRNS_SCHEME, LARGE_PTM_RING_DIM, LARGE_PTM_MULT_DEPTH, 30,   DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           SEC_LVL, DFLT,   FIXEDMANUAL,     DFLT,    PTM_ABOVE_2_32, DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    // lcm(2n, t) must not wrap around: the moduli would no longer be 1 mod t
+    { LARGE_PTM_LCM_OVERFLOW_UTBGVRNS, "01", {BGVRNS_SCHEME, LARGE_PTM_RING_DIM, LARGE_PTM_MULT_DEPTH, DFLT, DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           SEC_LVL, DFLT,   FIXEDMANUAL,     DFLT,    PTM_ABOVE_2_52, DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    { LARGE_PTM_LCM_OVERFLOW_UTBGVRNS, "02", {BGVRNS_SCHEME, LARGE_PTM_RING_DIM, LARGE_PTM_MULT_DEPTH, DFLT, DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           SEC_LVL, DFLT,   FIXEDAUTO,       DFLT,    PTM_ABOVE_2_52, DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
     // ==========================================
     // TestType,                        Descr,  Scheme,        RDim,     MultDepth,  SModSize,   DSize,    BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize,       SecLvl,  KSTech, ScalTech,        LDigits, PtMod, StdDev,   EvalAddCt, KSCt, MultTech, EncTech, PREMode
     { MULT_PLAINTEXT_AT_LEVEL_UTBGVRNS, "01", {BGVRNS_SCHEME, RING_DIM, MULT_DEPTH, DFLT,       BV_DSIZE, BATCH,   DFLT,       MAX_RELIN_DEG, DFLT,           SEC_LVL, BV,     FLEXIBLEAUTO,    DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
@@ -1275,6 +1291,21 @@ class UTBGVRNS : public ::testing::TestWithParam<TEST_CASE_UTBGVRNS> {
             UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
         }
     }
+
+    // Parameter generation must reject the plaintext modulus with the given error. The text is checked because
+    // other steps of parameter generation can throw for the same parameters.
+    void UnitTest_LargePtmRejected(const TEST_CASE_UTBGVRNS& testData, const std::string& expected,
+                                   const std::string& failmsg = std::string()) {
+        try {
+            CryptoContext<Element> cc(UnitTestGenerateContext(testData.params));
+            // make it fail
+            EXPECT_TRUE(0 == 1) << failmsg << " no exception thrown";
+        } catch (const OpenFHEException& e) {
+            EXPECT_NE(std::string(e.what()).find(expected), std::string::npos) << failmsg << ": " << e.what();
+        } catch (...) {
+            UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
+        }
+    }
 };
 //===========================================================================================================
 TEST_P(UTBGVRNS, BGVRNS) {
@@ -1320,6 +1351,12 @@ TEST_P(UTBGVRNS, BGVRNS) {
             break;
         case LARGE_PTM_MODULI_UTBGVRNS:
             UnitTest_LargePtmModuli(test, test.buildTestName());
+            break;
+        case LARGE_PTM_NO_MODULUS_UTBGVRNS:
+            UnitTest_LargePtmRejected(test, "is 1 modulo lcm(2n, t)", test.buildTestName());
+            break;
+        case LARGE_PTM_LCM_OVERFLOW_UTBGVRNS:
+            UnitTest_LargePtmRejected(test, "lcm(2n, t) does not fit in 64 bits", test.buildTestName());
             break;
         default:
             break;
