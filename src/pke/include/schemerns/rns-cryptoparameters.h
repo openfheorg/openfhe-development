@@ -1125,67 +1125,6 @@ class CryptoParametersRNS : public CryptoParametersRLWE<DCRTPoly> {
         return m_rInv;
     }
 
-    /////////////////////////////////////
-    // BFVrns : Decrypt : ScaleAndRound
-    /////////////////////////////////////
-
-    /**
-     * Gets the precomputed table of frac{t*{Q/q_i}^{-1}/q_i}
-     *
-     * @return the precomputed table
-     */
-    const std::vector<double>& GettQHatInvModqDivqFrac() const {
-        return m_tQHatInvModqDivqFrac;
-    }
-
-    /**
-     * When log2(q_i) >= 45 bits, B = floor[2^{ceil{log2(q_i)/2}}
-     * Gets the precomputed table of frac{t*{Q/q_i}^{-1}*B/q_i}
-     *
-     * @return the precomputed table
-     */
-    const std::vector<double>& GettQHatInvModqBDivqFrac() const {
-        return m_tQHatInvModqBDivqFrac;
-    }
-
-    /**
-     * Gets the precomputed table of [floor{t*{Q/q_i}^{-1}/q_i}]_t
-     *
-     * @return the precomputed table
-     */
-    const std::vector<NativeInteger>& GettQHatInvModqDivqModt() const {
-        return m_tQHatInvModqDivqModt;
-    }
-
-    /**
-     * Gets the NTL precomputations for [floor{t*{Q/q_i}^{-1}/q_i}]_t
-     *
-     * @return the precomputed table
-     */
-    const std::vector<NativeInteger>& GettQHatInvModqDivqModtPrecon() const {
-        return m_tQHatInvModqDivqModtPrecon;
-    }
-
-    /**
-     * When log2(q_i) >= 45 bits, B = floor[2^{ceil{log2(q_i)/2}}
-     * Gets the precomputed table of [floor{t*{Q/q_i}^{-1}*B/q_i}]_t
-     *
-     * @return the precomputed table
-     */
-    const std::vector<NativeInteger>& GettQHatInvModqBDivqModt() const {
-        return m_tQHatInvModqBDivqModt;
-    }
-
-    /**
-     * When log2(q_i) >= 45 bits, B = floor[2^{ceil{log2(q_i)/2}}
-     * Gets the NTL precomputations for [floor{t*{Q/q_i}^{-1}*B/q_i}]_t
-     *
-     * @return the precomputed table
-     */
-    const std::vector<NativeInteger>& GettQHatInvModqBDivqModtPrecon() const {
-        return m_tQHatInvModqBDivqModtPrecon;
-    }
-
     /**
      * Method to retrieve the BGV scaling factor (modulo the plaintext modulus t) of a ciphertext of noise scale
      * degree 1 at level l. For FLEXIBLEAUTO and FLEXIBLEAUTOEXT the value is read from the precomputed table;
@@ -1808,31 +1747,6 @@ class CryptoParametersRNS : public CryptoParametersRLWE<DCRTPoly> {
     NativeInteger m_negQrModt;
     NativeInteger m_negQrModtPrecon;
     std::vector<NativeInteger> m_rInvModq;
-
-    /////////////////////////////////////
-    // BFVrns : Decrypt : ScaleAndRound
-    /////////////////////////////////////
-
-    // Stores \frac{t*{Q/q_i}^{-1}/q_i}
-    std::vector<double> m_tQHatInvModqDivqFrac;
-
-    // when log2(q_i) >= 45 bits, B = \floor[2^{\ceil{log2(q_i)/2}}
-    // Stores \frac{t*{Q/q_i}^{-1}*B/q_i}
-    std::vector<double> m_tQHatInvModqBDivqFrac;
-
-    // Stores [\floor{t*{Q/q_i}^{-1}/q_i}]_t
-    std::vector<NativeInteger> m_tQHatInvModqDivqModt;
-
-    // Stores NTL precomputations for [\floor{t*{Q/q_i}^{-1}/q_i}]_t
-    std::vector<NativeInteger> m_tQHatInvModqDivqModtPrecon;
-
-    // when log2(q_i) >= 45 bits, B = \floor[2^{\ceil{log2(q_i)/2}}
-    // Stores [\floor{t*{Q/q_i}^{-1}*B/q_i}]_t
-    std::vector<NativeInteger> m_tQHatInvModqBDivqModt;
-
-    // when log2 q_i >= 45 bits, B = \floor[2^{\ceil{log2(q_i)/2}}
-    // Stores NTL precomputations for [\floor{t*{Q/q_i}^{-1}*B/q_i}]_t
-    std::vector<NativeInteger> m_tQHatInvModqBDivqModtPrecon;
 
     /////////////////////////////////////
     // BFVrns : Mult : ExpandCRTBasis

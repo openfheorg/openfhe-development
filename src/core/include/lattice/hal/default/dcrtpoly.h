@@ -743,12 +743,7 @@ class DCRTPolyImpl final : public DCRTPolyInterface<DCRTPolyImpl<VecType>, VecTy
     void ExpandCRTBasisQlHat(const std::shared_ptr<Params>& paramsQ, const std::vector<NativeInteger>& QlHatModq,
                              const std::vector<NativeInteger>& QlHatModqPrecon, const uint32_t sizeQ) override;
 
-    PolyType ScaleAndRound(const NativeInteger& t, const std::vector<NativeInteger>& tQHatInvModqDivqModt,
-                           const std::vector<NativeInteger>& tQHatInvModqDivqModtPrecon,
-                           const std::vector<NativeInteger>& tQHatInvModqBDivqModt,
-                           const std::vector<NativeInteger>& tQHatInvModqBDivqModtPrecon,
-                           const std::vector<double>& tQHatInvModqDivqFrac,
-                           const std::vector<double>& tQHatInvModqBDivqFrac) const override;
+    PolyType ScaleAndRound(const NativeInteger& t) const override;
 
     /**
      * @brief Approximate scale and round {X}_{Q,P} -> {approximately t/Q * X}_P; see

@@ -1523,267 +1523,137 @@ void DCRTPolyImpl<VecType>::ExpandCRTBasisQlHat(const std::shared_ptr<Params>& p
 }
 
 template <typename VecType>
-typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
-        const NativeInteger& t, const std::vector<NativeInteger>& tQHatInvModqDivqModt,
-        const std::vector<NativeInteger>& tQHatInvModqDivqModtPrecon,
-        const std::vector<NativeInteger>& tQHatInvModqBDivqModt,
-        const std::vector<NativeInteger>& tQHatInvModqBDivqModtPrecon, const std::vector<double>& tQHatInvModqDivqFrac,
-        const std::vector<double>& tQHatInvModqDivqBFrac) const {
+typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(const NativeInteger& t) const {
     uint32_t ringDim = m_params->GetRingDimension();
     uint32_t sizeQ = m_vectors.size();
-    // MSB of q_i
-    auto qtmp = m_vectors[0].GetModulus();
-    for (uint32_t i = 1; i < sizeQ; ++i) {
-        if (m_vectors[i].GetModulus() > qtmp)
-            qtmp = m_vectors[i].GetModulus();
-    }
-    uint32_t qMSB = qtmp.GetMSB();
-    // MSB of t
-    uint32_t tMSB = t.GetMSB();
-    // MSB of sizeQ
-    uint32_t sizeQMSB = GetMSB(sizeQ);
+
+    uint32_t qBits = 0;
+    for (uint32_t i = 0; i < sizeQ; ++i)
+        qBits = std::max<uint32_t>(qBits, m_vectors[i].GetModulus().GetMSB());
 
     DCRTPolyImpl::PolyType::Vector coefficients(ringDim, t.ConvertToInt());
-    // For power of two t we can do modulo reduction easily
-    if (IsPowerOfTwo(t.ConvertToInt())) {
-        uint64_t tMinus1 = t.ConvertToInt() - 1;
-        // We try to keep floating point error of
-        // \sum x_i*tQHatInvModqDivqFrac[i] small.
-        if (qMSB + sizeQMSB < 52) {
-            // In our settings x_i <= q_i/2 and for double type floating point
-            // error is bounded by 2^{-53}. Thus the floating point error is bounded
-            // by sizeQ * q_i/2 * 2^{-53}. In case of qMSB + sizeQMSB < 52 the error
-            // is bounded by 1/4, and the rounding will be correct.
-            if ((qMSB + sizeQMSB + tMSB) < 63) {
-                // No intermediate modulo reductions are needed in this case
-                // we fit in 63 bits, so we can do multiplications and
-                // additions without modulo reduction, and do modulo reduction
-                // only once
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
-                for (uint32_t ri = 0; ri < ringDim; ++ri) {
-                    double floatSum = 0.5;
-                    NativeInteger intSum = 0, tmp;
-                    for (uint32_t i = 0; i < sizeQ; ++i) {
-                        tmp = m_vectors[i][ri];
 
-                        floatSum += tmp.ConvertToDouble() * tQHatInvModqDivqFrac[i];
-
-                        // No intermediate modulo reductions are needed in this case
-                        tmp.MulEqFast(tQHatInvModqDivqModt[i]);
-                        intSum.AddEqFast(tmp);
-                    }
-                    intSum += static_cast<uint64_t>(floatSum);
-                    // mod a power of two
-                    coefficients[ri] = intSum.ConvertToInt() & tMinus1;
-                }
-            } else {
-                // In case of qMSB + sizeQMSB >= 52 we decompose x_i in the basis
-                // B=2^{qMSB/2} And split the sum \sum x_i*tQHatInvModqDivqFrac[i] to
-                // the sum \sum xLo_i*tQHatInvModqDivqFrac[i] +
-                // xHi_i*tQHatInvModqBDivqFrac[i] with also precomputed
-                // tQHatInvModqBDivqFrac = Frac{t*QHatInv_i*B/q_i} In our settings q_i <
-                // 2^60, so xLo_i, xHi_i < 2^30 and for double type floating point error
-                // is bounded by 2^{-53}. Thus the floating point error is bounded by
-                // sizeQ * 2^30 * 2^{-53}. We always have sizeQ < 2^11, which means the
-                // error is bounded by 1/4, and the rounding will be correct.
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
-                for (uint32_t ri = 0; ri < ringDim; ++ri) {
-                    double floatSum = 0.5;
-                    NativeInteger intSum = 0, tmp;
-                    for (uint32_t i = 0; i < sizeQ; ++i) {
-                        tmp = m_vectors[i][ri];
-
-                        floatSum += tmp.ConvertToDouble() * tQHatInvModqDivqFrac[i];
-
-                        tmp.ModMulFastConstEq(tQHatInvModqDivqModt[i], t, tQHatInvModqDivqModtPrecon[i]);
-                        intSum.AddEqFast(tmp);
-                    }
-                    intSum += static_cast<uint64_t>(floatSum);
-                    // mod a power of two
-                    coefficients[ri] = intSum.ConvertToInt() & tMinus1;
-                }
+    // We compute round(t*x/Q) mod t from x/Q mod 1 = \sum_i x_i*QHatInv_i/q_i mod 1.
+    // The sum is evaluated in fixed point with unsigned words of type Word. Every fraction QHatInv_i/q_i is
+    // truncated to 2 or 3 words, so the sum is low by less than sizeQ * 2^{qBits - bits*limbs}, and scaling by t
+    // drops less than 2^{1 - bits} more. The number of limbs keeps t times the first term below 2^{-20}, so the
+    // result is exact unless t*x/Q is within 2^{-20} + 2^{1 - bits} of a half-integer.
+    auto kernel = [&](auto wordTag) {
+        using Word = decltype(wordTag);
+        constexpr uint32_t bits = 8 * sizeof(Word);
+#if defined(HAVE_INT128)
+        // a 128-bit integer type holds the double-word intermediates of 64-bit words
+        using DWord = uint128_t;
+        constexpr bool native = (bits == 64);
+#else
+        using DWord = Word;
+        constexpr bool native = false;
+#endif
+        const Word tInt = t.ConvertToInt<Word>();
+        const bool twoLimbs = qBits + t.GetMSB() + GetMSB(sizeQ) + 20 <= 2 * bits;
+        std::vector<Word> frac(3 * sizeQ);
+        for (uint32_t i = 0; i < sizeQ; ++i) {
+            const NativeInteger& qi = m_vectors[i].GetModulus();
+            const NativeInteger mu = qi.ComputeMu();
+            NativeInteger qHatModqi(1);
+            for (uint32_t j = 0; j < sizeQ; ++j) {
+                if (j != i)
+                    qHatModqi.ModMulFastEq(m_vectors[j].GetModulus().Mod(qi), qi, mu);
             }
-        } else {
-            uint32_t qMSBHf = qMSB >> 1;
-            if ((qMSBHf + tMSB + sizeQMSB) < 62) {
-                // No intermediate modulo reductions are needed in this case
-                // we fit in 62 bits, so we can do multiplications and
-                // additions without modulo reduction, and do modulo reduction
-                // only once
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
-                for (uint32_t ri = 0; ri < ringDim; ++ri) {
-                    double floatSum = 0.5;
-                    NativeInteger intSum = 0;
-                    NativeInteger tmpHi, tmpLo;
-                    for (uint32_t i = 0; i < sizeQ; ++i) {
-                        tmpLo = m_vectors[i][ri];
-                        tmpHi = tmpLo.RShift(qMSBHf);
-                        tmpLo.SubEqFast(tmpHi.LShift(qMSBHf));
-
-                        floatSum += tmpLo.ConvertToDouble() * tQHatInvModqDivqFrac[i];
-                        floatSum += tmpHi.ConvertToDouble() * tQHatInvModqDivqBFrac[i];
-
-                        // No intermediate modulo reductions are needed in this case
-                        tmpLo.MulEqFast(tQHatInvModqDivqModt[i]);
-                        tmpHi.MulEqFast(tQHatInvModqBDivqModt[i]);
-                        intSum.AddEqFast(tmpLo);
-                        intSum.AddEqFast(tmpHi);
+            const Word q = qi.ConvertToInt<Word>();
+            Word rem = qHatModqi.ModInverse(qi).template ConvertToInt<Word>();
+            for (uint32_t l = 0; l < 3; ++l) {
+                if constexpr (native) {
+                    const DWord num = static_cast<DWord>(rem) << bits;
+                    frac[3 * i + l] = static_cast<Word>(num / q);
+                    rem = static_cast<Word>(num % q);
+                } else {
+                    Word word = 0;
+                    for (uint32_t bit = 0; bit < bits; ++bit) {
+                        rem <<= 1;
+                        word <<= 1;
+                        if (rem >= q) {
+                            rem -= q;
+                            word |= 1;
+                        }
                     }
-                    intSum += static_cast<uint64_t>(floatSum);
-                    // mod a power of two
-                    coefficients[ri] = intSum.ConvertToInt() & tMinus1;
-                }
-            } else {
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
-                for (uint32_t ri = 0; ri < ringDim; ++ri) {
-                    double floatSum = 0.5;
-                    NativeInteger intSum = 0;
-                    NativeInteger tmpHi, tmpLo;
-                    for (uint32_t i = 0; i < sizeQ; ++i) {
-                        tmpLo = m_vectors[i][ri];
-                        tmpHi = tmpLo.RShift(qMSBHf);
-                        tmpLo.SubEqFast(tmpHi.LShift(qMSBHf));
-
-                        floatSum += tmpLo.ConvertToDouble() * tQHatInvModqDivqFrac[i];
-                        floatSum += tmpHi.ConvertToDouble() * tQHatInvModqDivqBFrac[i];
-
-                        tmpLo.ModMulFastConstEq(tQHatInvModqDivqModt[i], t, tQHatInvModqDivqModtPrecon[i]);
-                        tmpHi.ModMulFastConstEq(tQHatInvModqBDivqModt[i], t, tQHatInvModqBDivqModtPrecon[i]);
-                        intSum.AddEqFast(tmpLo);
-                        intSum.AddEqFast(tmpHi);
-                    }
-                    intSum += static_cast<uint64_t>(floatSum);
-                    // mod a power of two
-                    coefficients[ri] = intSum.ConvertToInt() & tMinus1;
+                    frac[3 * i + l] = word;
                 }
             }
         }
-    } else {
-        // non-power of two: modular reduction is more expensive
-        double td = t.ConvertToInt();
-        double tInv = 1. / td;
-        // We try to keep floating point error of
-        // \sum x_i*tQHatInvModqDivqFrac[i] small.
-        if (qMSB + sizeQMSB < 52) {
-            // In our settings x_i <= q_i/2 and for double type floating point
-            // error is bounded by 2^{-53}. Thus the floating point error is bounded
-            // by sizeQ * q_i/2 * 2^{-53}. In case of qMSB + sizeQMSB < 52 the error
-            // is bounded by 1/4, and the rounding will be correct.
-            if ((qMSB + tMSB + sizeQMSB) < 52) {
-                // No intermediate modulo reductions are needed in this case
-                // we fit in 52 bits, so we can do multiplications and
-                // additions without modulo reduction, and do modulo reduction
-                // only once using floating point techniques
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
-                for (uint32_t ri = 0; ri < ringDim; ++ri) {
-                    double floatSum = 0.0;
-                    NativeInteger intSum = 0, tmp;
-                    for (uint32_t i = 0; i < sizeQ; ++i) {
-                        tmp = m_vectors[i][ri];
 
-                        floatSum += tmp.ConvertToDouble() * tQHatInvModqDivqFrac[i];
-
-                        // No intermediate modulo reductions are needed in this case
-                        tmp.MulEqFast(tQHatInvModqDivqModt[i]);
-                        intSum.AddEqFast(tmp);
-                    }
-                    // compute modulo reduction by finding the quotient using doubles
-                    // and then substracting quotient * t
-                    floatSum += intSum.ConvertToInt();
-                    floatSum -= td * static_cast<uint64_t>(floatSum * tInv);
-                    // rounding
-                    coefficients[ri] = static_cast<uint64_t>(floatSum + 0.5);
-                }
+        // returns the high word of a*b and stores the low word in lo
+        auto mul = [](Word a, Word b, Word& lo) {
+            if constexpr (native) {
+                const DWord p = static_cast<DWord>(a) * b;
+                lo = static_cast<Word>(p);
+                return static_cast<Word>(p >> bits);
             } else {
-                // In case of qMSB + sizeQMSB >= 52 we decompose x_i in the basis
-                // B=2^{qMSB/2} And split the sum \sum x_i*tQHatInvModqDivqFrac[i] to
-                // the sum \sum xLo_i*tQHatInvModqDivqFrac[i] +
-                // xHi_i*tQHatInvModqBDivqFrac[i] with also precomputed
-                // tQHatInvModqBDivqFrac = Frac{t*QHatInv_i*B/q_i} In our settings q_i <
-                // 2^60, so xLo_i, xHi_i < 2^30 and for double type floating point error
-                // is bounded by 2^{-53}. Thus the floating point error is bounded by
-                // sizeQ * 2^30 * 2^{-53}. We always have sizeQ < 2^11, which means the
-                // error is bounded by 1/4, and the rounding will be correct.
+                constexpr uint32_t half = bits / 2;
+                const Word mask = (static_cast<Word>(1) << half) - 1;
+                const Word a0 = a & mask, a1 = a >> half, b0 = b & mask, b1 = b >> half;
+                const Word p00 = a0 * b0, p01 = a0 * b1, p10 = a1 * b0;
+                const Word mid = (p00 >> half) + (p01 & mask) + (p10 & mask);
+                lo = (mid << half) | (p00 & mask);
+                return static_cast<Word>(a1 * b1 + (p01 >> half) + (p10 >> half) + (mid >> half));
+            }
+        };
+
+        // hi and lo are the two most significant words of the fraction x/Q
+        auto scale = [tInt, &mul](Word hi, Word lo) {
+            Word fracLo, unused;
+            Word r = mul(tInt, hi, fracLo);
+            const Word carry = mul(tInt, lo, unused);
+            fracLo += carry;
+            r += (fracLo < carry) + (fracLo >> (bits - 1));
+            return (r >= tInt) ? static_cast<Word>(r - tInt) : r;
+        };
+
+        // the products with the first word of each fraction are summed in top, off the carry chains
+        if (twoLimbs) {
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
-                for (uint32_t ri = 0; ri < ringDim; ++ri) {
-                    double floatSum{0.0};
-                    NativeInteger intSum{0};
-                    for (uint32_t i = 0; i < sizeQ; ++i) {
-                        const auto& tmp = m_vectors[i][ri];
-                        floatSum += tmp.ConvertToDouble() * tQHatInvModqDivqFrac[i];
-                        intSum.AddEqFast(
-                                tmp.ModMulFastConst(tQHatInvModqDivqModt[i], t, tQHatInvModqDivqModtPrecon[i]));
-                    }
-                    // compute modulo reduction by finding the quotient using doubles
-                    // and then substracting quotient * t
-                    floatSum += intSum.ConvertToDouble();
-                    floatSum -= td * static_cast<uint64_t>(floatSum * tInv);
-                    // rounding
-                    coefficients[ri] = static_cast<uint64_t>(floatSum + 0.5);
+            for (uint32_t ri = 0; ri < ringDim; ++ri) {
+                Word top = 0, hi = 0, lo = 0;
+                for (uint32_t i = 0; i < sizeQ; ++i) {
+                    const Word x = m_vectors[i][ri].template ConvertToInt<Word>();
+                    Word pLo;
+                    const Word pHi = mul(x, frac[3 * i + 1], pLo);
+                    lo += pLo;
+                    hi += pHi + (lo < pLo);
+                    top += x * frac[3 * i];
                 }
+                coefficients[ri] = scale(static_cast<Word>(top + hi), lo);
             }
         } else {
-            uint32_t qMSBHf = qMSB >> 1;
-            if ((qMSBHf + tMSB + sizeQMSB) < 52) {
-                // No intermediate modulo reductions are needed in this case
-                // we fit in 52 bits, so we can do multiplications and
-                // additions without modulo reduction, and do modulo reduction
-                // only once using floating point techniques
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
-                for (uint32_t ri = 0; ri < ringDim; ++ri) {
-                    double floatSum = 0.0;
-                    NativeInteger intSum = 0;
-                    NativeInteger tmpHi, tmpLo;
-                    for (uint32_t i = 0; i < sizeQ; ++i) {
-                        tmpLo = m_vectors[i][ri];
-                        tmpHi = tmpLo.RShift(qMSBHf);
-                        tmpLo.SubEqFast(tmpHi.LShift(qMSBHf));
-
-                        floatSum += tmpLo.ConvertToDouble() * tQHatInvModqDivqFrac[i];
-                        floatSum += tmpHi.ConvertToDouble() * tQHatInvModqDivqBFrac[i];
-
-                        // No intermediate modulo reductions are needed in this case
-                        tmpLo.MulEqFast(tQHatInvModqDivqModt[i]);
-                        tmpHi.MulEqFast(tQHatInvModqBDivqModt[i]);
-                        intSum.AddEqFast(tmpLo);
-                        intSum.AddEqFast(tmpHi);
-                    }
-                    // compute modulo reduction by finding the quotient using doubles
-                    // and then substracting quotient * t
-                    floatSum += intSum.ConvertToInt();
-                    floatSum -= td * static_cast<uint64_t>(floatSum * tInv);
-                    // rounding
-                    coefficients[ri] = static_cast<uint64_t>(floatSum + 0.5);
+            for (uint32_t ri = 0; ri < ringDim; ++ri) {
+                Word top = 0, s1 = 0, c1 = 0, s0 = 0, c0 = 0;
+                for (uint32_t i = 0; i < sizeQ; ++i) {
+                    const Word x = m_vectors[i][ri].template ConvertToInt<Word>();
+                    Word l2, l1;
+                    const Word h2 = mul(x, frac[3 * i + 2], l2);
+                    const Word h1 = mul(x, frac[3 * i + 1], l1);
+                    s0 += l2;
+                    c0 += (s0 < l2);
+                    s1 += h2;
+                    c1 += (s1 < h2);
+                    s1 += l1;
+                    c1 += (s1 < l1);
+                    top += h1 + x * frac[3 * i];
                 }
-            } else {
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
-                for (uint32_t ri = 0; ri < ringDim; ++ri) {
-                    double floatSum = 0.0;
-                    NativeInteger intSum = 0;
-                    NativeInteger tmpHi, tmpLo;
-                    for (uint32_t i = 0; i < sizeQ; ++i) {
-                        tmpLo = m_vectors[i][ri];
-                        tmpHi = tmpLo.RShift(qMSBHf);
-                        tmpLo.SubEqFast(tmpHi.LShift(qMSBHf));
-
-                        floatSum += tmpLo.ConvertToDouble() * tQHatInvModqDivqFrac[i];
-                        floatSum += tmpHi.ConvertToDouble() * tQHatInvModqDivqBFrac[i];
-
-                        tmpLo.ModMulFastConstEq(tQHatInvModqDivqModt[i], t, tQHatInvModqDivqModtPrecon[i]);
-                        tmpHi.ModMulFastConstEq(tQHatInvModqBDivqModt[i], t, tQHatInvModqBDivqModtPrecon[i]);
-                        intSum.AddEqFast(tmpLo);
-                        intSum.AddEqFast(tmpHi);
-                    }
-                    // compute modulo reduction by finding the quotient using doubles
-                    // and then substracting quotient * t
-                    floatSum += intSum.ConvertToInt();
-                    floatSum -= td * static_cast<uint64_t>(floatSum * tInv);
-                    // rounding
-                    coefficients[ri] = static_cast<uint64_t>(floatSum + 0.5);
-                }
+                s1 += c0;
+                c1 += (s1 < c0);
+                coefficients[ri] = scale(static_cast<Word>(top + c1), s1);
             }
         }
-    }
+    };
+
+#if NATIVEINT == 128
+    if (qBits > 64)
+        kernel(uint128_t{});
+    else
+#endif
+        kernel(uint64_t{});
 
     // Setting the root of unity to ONE as the calculation is expensive
     // It is assumed that no polynomial multiplications in evaluation

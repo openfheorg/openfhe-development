@@ -1393,32 +1393,17 @@ class DCRTPolyInterface : public ILElement<DerivedType, BigVecType> {
      * {P} = {p_1,...,p_k}
      *
      * Brief algorithm:
-     * [sum over i of x_i*[t*QHatInv_i/q_i]_t + Round(sum over i of x_i*{t*QHatInv_i/q_i})]_t
+     * [Round(t*Frac{sum over i of x_i*QHatInv_i/q_i})]_t
      *
      * Source: Halevi S., Polyakov Y., and Shoup V. An Improved RNS Variant of the
      * BFV Homomorphic Encryption Scheme. Cryptology ePrint Archive, Report
      * 2018/117. (https://eprint.iacr.org/2018/117)
      *
      * @param t often corresponds to the plaintext modulus
-     * @param tQHatInvModqDivqModt precomputed values for
-     * [Floor{t*QHatInv_i/q_i}]_t
-     * @param tQHatInvModqDivqModtPrecon NTL-specific precomputations
-     * @param tQHatInvModqBDivqModt precomputed values for
-     * [Floor{t*QHatInv_i*B/q_i}]_t used when CRT moduli are 45..60 bits long
-     * @param tQHatInvModqBDivqModtPrecon NTL-specific precomputations
-     * used when CRT moduli are 45..60 bits long
-     * @param tQHatInvModqDivqFrac precomputed values for Frac{t*QHatInv_i/q_i}
-     * @param tQHatInvModqBDivqFrac precomputed values for Frac{t*QHatInv_i*B/q_i}
-     * used when CRT moduli are 45..60 bits long
      * @return the result of computation as a polynomial with native 64-bit
      * coefficients
      */
-    virtual TowerType ScaleAndRound(const NativeInteger& t, const std::vector<NativeInteger>& tQHatInvModqDivqModt,
-                                    const std::vector<NativeInteger>& tQHatInvModqDivqModtPrecon,
-                                    const std::vector<NativeInteger>& tQHatInvModqBDivqModt,
-                                    const std::vector<NativeInteger>& tQHatInvModqBDivqModtPrecon,
-                                    const std::vector<double>& tQHatInvModqDivqFrac,
-                                    const std::vector<double>& tQHatInvModqBDivqFrac) const = 0;
+    virtual TowerType ScaleAndRound(const NativeInteger& t) const = 0;
 
     /**
      * @brief Computes approximate scale and round:

@@ -35,7 +35,6 @@ BFV implementation. See https://eprint.iacr.org/2021/204 for details.
 
 #include "scheme/bfvrns/bfvrns-cryptoparameters.h"
 
-#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -399,57 +398,6 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
         m_rInv.resize(sizeR);
         for (uint32_t j = 0; j < sizeR; ++j) {
             m_rInv[j] = 1. / static_cast<double>(moduliR[j].ConvertToInt());
-        }
-
-        /////////////////////////////////////
-        // BFVrns : Decrypt : ScaleAndRound
-        /////////////////////////////////////
-
-        uint32_t qMSB = (*std::max_element(moduliQ.begin(), moduliQ.end())).GetMSB();
-
-        uint32_t sizeQMSB = GetMSB64(sizeQ);
-
-        m_tQHatInvModqDivqModt.resize(sizeQ);
-        m_tQHatInvModqDivqModtPrecon.resize(sizeQ);
-        m_tQHatInvModqDivqFrac.resize(sizeQ);
-        if (qMSB + sizeQMSB < 52) {
-            for (uint32_t i = 0; i < sizeQ; ++i) {
-                BigInteger qi(moduliQ[i].ConvertToInt());
-                BigInteger tQHatInvModqi =
-                        ((modulusQ.DividedBy(qi)).ModInverse(qi) * BigInteger(GetPlaintextModulus()));
-                BigInteger tQHatInvModqDivqi = tQHatInvModqi.DividedBy(qi);
-                m_tQHatInvModqDivqModt[i] = tQHatInvModqDivqi.Mod(GetPlaintextModulus()).ConvertToInt();
-                m_tQHatInvModqDivqModtPrecon[i] = m_tQHatInvModqDivqModt[i].PrepModMulConst(GetPlaintextModulus());
-
-                int64_t numerator = tQHatInvModqi.Mod(qi).ConvertToInt();
-                int64_t denominator = moduliQ[i].ConvertToInt();
-                m_tQHatInvModqDivqFrac[i] = static_cast<double>(numerator) / static_cast<double>(denominator);
-            }
-        } else {
-            m_tQHatInvModqBDivqModt.resize(sizeQ);
-            m_tQHatInvModqBDivqModtPrecon.resize(sizeQ);
-            m_tQHatInvModqBDivqFrac.resize(sizeQ);
-            uint32_t qMSBHf = qMSB >> 1;
-            for (uint32_t i = 0; i < sizeQ; ++i) {
-                BigInteger qi(moduliQ[i].ConvertToInt());
-                BigInteger tQHatInvModqi =
-                        ((modulusQ.DividedBy(qi)).ModInverse(qi) * BigInteger(GetPlaintextModulus()));
-                BigInteger tQHatInvModqDivqi = tQHatInvModqi.DividedBy(qi);
-                m_tQHatInvModqDivqModt[i] = tQHatInvModqDivqi.Mod(GetPlaintextModulus()).ConvertToInt();
-                m_tQHatInvModqDivqModtPrecon[i] = m_tQHatInvModqDivqModt[i].PrepModMulConst(GetPlaintextModulus());
-
-                int64_t numerator = tQHatInvModqi.Mod(qi).ConvertToInt();
-                int64_t denominator = moduliQ[i].ConvertToInt();
-                m_tQHatInvModqDivqFrac[i] = static_cast<double>(numerator) / static_cast<double>(denominator);
-
-                tQHatInvModqi.LShiftEq(qMSBHf);
-                tQHatInvModqDivqi = tQHatInvModqi.DividedBy(qi);
-                m_tQHatInvModqBDivqModt[i] = tQHatInvModqDivqi.Mod(GetPlaintextModulus()).ConvertToInt();
-                m_tQHatInvModqBDivqModtPrecon[i] = m_tQHatInvModqBDivqModt[i].PrepModMulConst(GetPlaintextModulus());
-
-                numerator = tQHatInvModqi.Mod(qi).ConvertToInt();
-                m_tQHatInvModqBDivqFrac[i] = static_cast<double>(numerator) / static_cast<double>(denominator);
-            }
         }
 
         /////////////////////////////////////
