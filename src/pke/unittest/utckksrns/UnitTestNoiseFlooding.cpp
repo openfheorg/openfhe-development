@@ -440,7 +440,7 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
 
             // a circuit whose output carries a pending rescale (noise scaling degree 2) under every
             // scaling technique; the flooding noise of such an output is suppressed during decoding
-            // unless the ciphertext is rescaled before the noise is added
+            // unless the decryption result is rescaled before the noise is added
             std::vector<double> vec1 = {0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8};
             std::vector<double> vec2 = {1, 1, 0, 0, 1, 0, 0, 1};
             Ciphertext<DCRTPoly> ciph1 = cc->Encrypt(keyPair.publicKey, cc->MakeCKKSPackedPlaintext(vec1));
@@ -728,10 +728,12 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
             Poly poly;
             cc->GetScheme()->Decrypt(pending, keyPair.secretKey, &poly);
             EXPECT_EQ(poly.GetModulus(), DCRTPoly::Params(*params, sizeQl - 1).GetModulus())
-                    << failmsg + " scheme-level Decrypt did not rescale a ciphertext with a pending rescale";
+                    << failmsg +
+                               " scheme-level Decrypt did not rescale the decryption of a ciphertext with a pending rescale";
             cc->GetScheme()->Decrypt(fresh, keyPair.secretKey, &poly);
             EXPECT_EQ(poly.GetModulus(), fresh->GetElements()[0].GetParams()->GetModulus())
-                    << failmsg + " scheme-level Decrypt rescaled a ciphertext without a pending rescale";
+                    << failmsg +
+                               " scheme-level Decrypt rescaled the decryption of a ciphertext without a pending rescale";
         } catch (std::exception& e) {
             std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
             // make it fail
