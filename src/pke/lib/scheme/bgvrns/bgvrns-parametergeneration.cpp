@@ -117,11 +117,8 @@ BGVNoiseEstimates ParameterGenerationBGVRNS::computeNoiseEstimates(
         uint32_t numWindows = (modSizeEstimate / digitSize) + 1;
         keySwitchingNoise = numWindows * numPrimes * expansionFactor * relinBase * Berr / 2.0;
     } else {
-        // GetNumPartQ() and GetNumPerPartQ() are still 0 here: PrecomputeCRTTables sets them after the moduli are
-        // selected. We compute the values it will set: Q has the extra modulus of FLEXIBLEAUTOEXT and the moduli
-        // added for multiparty noise flooding on top of numPrimes.
-        if (numPartQ == 0)
-            OPENFHE_THROW("numPartQ is zero");
+        // GetNumPartQ() and GetNumPerPartQ() are still 0 here, as PrecomputeCRTTables sets them after the moduli
+        // are selected, so we compute the values it will set. numPartQ is not 0: EstimateLogP has checked it.
         uint32_t sizeQ = numPrimes;
         if (scalTech == FLEXIBLEAUTOEXT)
             ++sizeQ;

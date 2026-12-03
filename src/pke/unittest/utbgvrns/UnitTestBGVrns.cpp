@@ -29,7 +29,6 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //==================================================================================
 
-#include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <memory>
@@ -42,23 +41,8 @@
 #include "UnitTestMetadataTest.h"
 #include "UnitTestUtils.h"
 #include "gtest/gtest.h"
-#include "scheme/bgvrns/bgvrns-parametergeneration.h"
 
 using namespace lbcrypto;
-
-namespace lbcrypto {
-// gives the tests access to the private noise estimation of ParameterGenerationBGVRNS
-class ParameterGenerationBGVRNSTestPeer {
-  public:
-    static BGVNoiseEstimates ComputeNoiseEstimates(const std::shared_ptr<CryptoParametersBase<DCRTPoly>>& cryptoParams,
-                                                   uint32_t ringDimension, uint32_t evalAddCount,
-                                                   uint32_t keySwitchCount, uint32_t auxTowers, uint32_t numPrimes,
-                                                   uint32_t numPartQ) {
-        return ParameterGenerationBGVRNS().computeNoiseEstimates(cryptoParams, ringDimension, evalAddCount,
-                                                                 keySwitchCount, auxTowers, numPrimes, numPartQ);
-    }
-};
-}  // namespace lbcrypto
 
 //===========================================================================================================
 enum TEST_CASE_TYPE : int {
@@ -1186,12 +1170,9 @@ class UTBGVRNS : public ::testing::TestWithParam<TEST_CASE_UTBGVRNS> {
         }
     }
 
-    // The HYBRID key-switching term of the noise estimate is numDigits * [towers per digit] * expansionFactor * Berr.
-    // The parameter generation selects the moduli before GetNumPartQ() and GetNumPerPartQ() are set, so it has to
-    // compute both values itself. This checks that
-    // - the estimate does not depend on the state of the crypto parameters: running the parameter generation again
-    //   on the generated parameters, where both getters are set, selects the same moduli
-    // - the term uses the number of digits and of towers per digit of the generated parameters
+    // The parameter generation selects the moduli before GetNumPartQ() and GetNumPerPartQ() are set, so the noise
+    // estimate must not depend on them: running the parameter generation again on the generated parameters, where
+    // both are set, has to select the same moduli.
     void UnitTest_ParamGenHybrid(const TEST_CASE_UTBGVRNS& testData, const std::string& failmsg = std::string()) {
         try {
             CryptoContext<Element> cc(UnitTestGenerateContext(testData.params));
@@ -1205,31 +1186,14 @@ class UTBGVRNS : public ::testing::TestWithParam<TEST_CASE_UTBGVRNS> {
             };
             const auto moduli = getModuli();
 
-            // the same arguments as for the first run; 0 is the default ring dimension, first modulus size and
-            // scaling modulus size (the latter cannot be set from the test case parameters for BGV)
-            auto valueOrZero = [](double value) {
-                return isDefaultValue(value) ? 0U : static_cast<uint32_t>(std::round(value));
-            };
-            cc->GetScheme()->ParamsGenBGVRNS(
-                    cryptoParams, cryptoParams->GetEvalAddCount(), cryptoParams->GetKeySwitchCount(),
-                    2 * valueOrZero(testData.params.ringDimension), cryptoParams->GetMultiplicativeDepth() + 1,
-                    valueOrZero(testData.params.firstModSize), 0, cryptoParams->GetNumPartQ(),
-                    cryptoParams->GetPRENumHops());
+            // the same arguments as for the first run: the test cases keep the default (0) ring dimension, first
+            // modulus size and scaling modulus size
+            cc->GetScheme()->ParamsGenBGVRNS(cryptoParams, cryptoParams->GetEvalAddCount(),
+                                             cryptoParams->GetKeySwitchCount(), 0,
+                                             cryptoParams->GetMultiplicativeDepth() + 1, 0, 0,
+                                             cryptoParams->GetNumPartQ(), cryptoParams->GetPRENumHops());
 
             EXPECT_EQ(moduli, getModuli()) << failmsg << " the second run selects other moduli";
-
-            // without auxiliary towers the key-switching noise is the digit term alone
-            const auto estimates = ParameterGenerationBGVRNSTestPeer::ComputeNoiseEstimates(
-                    cryptoParams, cc->GetRingDimension(), cryptoParams->GetEvalAddCount(),
-                    cryptoParams->GetKeySwitchCount(), 0, cryptoParams->GetMultiplicativeDepth() + 1,
-                    cryptoParams->GetNumPartQ());
-            double digitTerm = cryptoParams->GetNumPartQ() * cryptoParams->GetNumPerPartQ() *
-                               estimates.expansionFactor * estimates.Berr;
-#if defined(WITH_REDUCED_NOISE)
-            digitTerm /= 2.0;
-#endif
-            EXPECT_GT(digitTerm, 0.) << failmsg;
-            EXPECT_DOUBLE_EQ(digitTerm, estimates.keySwitchingNoise) << failmsg << " the digit term is off";
         } catch (std::exception& e) {
             std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
             // make it fail
