@@ -198,8 +198,8 @@ TEST_F(UTBFVRNS_CRT, BFVrns_TestMultiplicativeDepthLimitation_HPSPOVERQLEVELED) 
     }
 }
 
-// HPS EvalMult and EvalSquare for the largest plaintext modulus of ptmBits bits and CRT moduli of dcrtBits bits
-void BFVrns_TestHPSMultLargePlaintextModulus(uint32_t ptmBits, uint32_t dcrtBits) {
+// EvalMult and EvalSquare for the largest plaintext modulus of ptmBits bits and CRT moduli of dcrtBits bits
+void BFVrns_TestMultLargePlaintextModulus(MultiplicationTechnique technique, uint32_t ptmBits, uint32_t dcrtBits) {
     const uint32_t ringDim = 1 << 10;
     const NativeInteger t = LastPrime<NativeInteger>(ptmBits, 2 * ringDim);
     const uint64_t ptm = t.ConvertToInt<uint64_t>();
@@ -208,7 +208,7 @@ void BFVrns_TestHPSMultLargePlaintextModulus(uint32_t ptmBits, uint32_t dcrtBits
     parameters.SetPlaintextModulus(ptm);
     parameters.SetMultiplicativeDepth(1);
     parameters.SetScalingModSize(dcrtBits);
-    parameters.SetMultiplicationTechnique(HPS);
+    parameters.SetMultiplicationTechnique(technique);
     parameters.SetSecurityLevel(SecurityLevel::HEStd_NotSet);
     parameters.SetRingDim(ringDim);
 
@@ -243,18 +243,25 @@ void BFVrns_TestHPSMultLargePlaintextModulus(uint32_t ptmBits, uint32_t dcrtBits
     cryptoContext->Decrypt(keyPair.secretKey, cryptoContext->EvalMult(ciphertext1, ciphertext2), &result);
     for (uint32_t i = 0; i < ringDim; ++i)
         wrong += (result->GetPackedValue()[i] != product[i]);
-    EXPECT_EQ(wrong, 0U) << "HPS EvalMult fails for t = " << ptm << " and CRT moduli of " << dcrtBits << " bits";
+    EXPECT_EQ(wrong, 0U) << technique << " EvalMult fails for t = " << ptm << " and CRT moduli of " << dcrtBits
+                         << " bits";
 
     wrong = 0;
     cryptoContext->Decrypt(keyPair.secretKey, cryptoContext->EvalSquare(ciphertext1), &result);
     for (uint32_t i = 0; i < ringDim; ++i)
         wrong += (result->GetPackedValue()[i] != square[i]);
-    EXPECT_EQ(wrong, 0U) << "HPS EvalSquare fails for t = " << ptm << " and CRT moduli of " << dcrtBits << " bits";
+    EXPECT_EQ(wrong, 0U) << technique << " EvalSquare fails for t = " << ptm << " and CRT moduli of " << dcrtBits
+                         << " bits";
 }
 
 TEST_F(UTBFVRNS_CRT, BFVrns_HPSMult_LargePlaintextModulus) {
-    BFVrns_TestHPSMultLargePlaintextModulus(57, 60);
-    BFVrns_TestHPSMultLargePlaintextModulus(26, 30);
+    BFVrns_TestMultLargePlaintextModulus(HPS, 57, 60);
+    BFVrns_TestMultLargePlaintextModulus(HPS, 26, 30);
+}
+
+TEST_F(UTBFVRNS_CRT, BFVrns_BEHZMult_LargePlaintextModulus) {
+    BFVrns_TestMultLargePlaintextModulus(BEHZ, 37, 40);
+    BFVrns_TestMultLargePlaintextModulus(BEHZ, 27, 30);
 }
 
 #if NATIVEINT == 64

@@ -2240,6 +2240,7 @@ void DCRTPolyImpl<VecType>::FastBaseConvSK(
         const auto& moduliQj = moduliQ[j];
         const auto& bModqj = BModq[j];
         const auto& bModqjPrecon = BModqPrecon[j];
+        const NativeInteger negMskModqj = moduliQj - moduliBsk[sizeBskm1].Mod(moduliQj);
         for (uint32_t k = 0; k < n; ++k) {
 #if defined(HAVE_INT128) && NATIVEINT == 64
             DoubleNativeInt result = 0;
@@ -2259,7 +2260,7 @@ void DCRTPolyImpl<VecType>::FastBaseConvSK(
             // do (m_vector - alphaskx*M) mod q
             NativeInteger alphaskBModqj = alphaskxVector[k];
             if (alphaskBModqj > mskDivTwo)
-                alphaskBModqj = alphaskBModqj.ModSubFast(moduliBsk[sizeBskm1], moduliQ[j]);
+                alphaskBModqj.AddEqFast(negMskModqj);
             alphaskBModqj.ModMulFastConstEq(bModqj, moduliQ[j], bModqjPrecon);
             m_vectors[j][k] = m_vectors[j][k].ModSubFast(alphaskBModqj, moduliQ[j]);
         }
