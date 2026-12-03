@@ -264,6 +264,61 @@ TEST_F(UTBFVRNS_CRT, BFVrns_BEHZMult_LargePlaintextModulus) {
     BFVrns_TestMultLargePlaintextModulus(BEHZ, 27, 30);
 }
 
+// Packed encoding, encryption and operations with a plaintext for a plaintext modulus above half of the first CRT modulus
+void BFVrns_TestPackedLargePlaintextModulus(uint64_t ptm, uint32_t dcrtBits) {
+    const uint32_t ringDim = 1 << 10;
+    const NativeInteger t(ptm);
+
+    CCParams<CryptoContextBFVRNS> parameters;
+    parameters.SetPlaintextModulus(ptm);
+    parameters.SetMultiplicativeDepth(1);
+    parameters.SetScalingModSize(dcrtBits);
+    parameters.SetSecurityLevel(SecurityLevel::HEStd_NotSet);
+    parameters.SetRingDim(ringDim);
+
+    CryptoContext<DCRTPoly> cryptoContext = GenCryptoContext(parameters);
+    cryptoContext->Enable(PKE);
+    cryptoContext->Enable(LEVELEDSHE);
+
+    const uint64_t q0 = cryptoContext->GetElementParams()->GetParams()[0]->GetModulus().ConvertToInt<uint64_t>();
+    ASSERT_GT(ptm - 1, q0 / 2);
+
+    KeyPair<DCRTPoly> keyPair = cryptoContext->KeyGen();
+
+    auto centered = [ptm](const NativeInteger& v) {
+        const uint64_t u = v.ConvertToInt<uint64_t>();
+        return (u > ptm / 2) ? -static_cast<int64_t>(ptm - u) : static_cast<int64_t>(u);
+    };
+
+    std::mt19937_64 rng(1);
+    std::vector<int64_t> vectorOfInts1(ringDim), vectorOfInts2(ringDim), sum(ringDim), product(ringDim);
+    for (uint32_t i = 0; i < ringDim; ++i) {
+        const NativeInteger a(rng() % ptm), b(rng() % ptm);
+        vectorOfInts1[i] = centered(a);
+        vectorOfInts2[i] = centered(b);
+        sum[i] = centered(a.ModAdd(b, t));
+        product[i] = centered(a.ModMul(b, t));
+    }
+
+    auto ciphertext = cryptoContext->Encrypt(keyPair.publicKey, cryptoContext->MakePackedPlaintext(vectorOfInts1));
+    auto plaintext = cryptoContext->MakePackedPlaintext(vectorOfInts2);
+
+    Plaintext result;
+    cryptoContext->Decrypt(keyPair.secretKey, ciphertext, &result);
+    EXPECT_EQ(result->GetPackedValue(), vectorOfInts1) << "Decrypt fails for t = " << ptm << " and q0 = " << q0;
+
+    cryptoContext->Decrypt(keyPair.secretKey, cryptoContext->EvalAdd(ciphertext, plaintext), &result);
+    EXPECT_EQ(result->GetPackedValue(), sum) << "EvalAdd with a plaintext fails for t = " << ptm << " and q0 = " << q0;
+
+    cryptoContext->Decrypt(keyPair.secretKey, cryptoContext->EvalMult(ciphertext, plaintext), &result);
+    EXPECT_EQ(result->GetPackedValue(), product)
+            << "EvalMult with a plaintext fails for t = " << ptm << " and q0 = " << q0;
+}
+
+TEST_F(UTBFVRNS_CRT, BFVrns_PackedEncoding_LargePlaintextModulus) {
+    BFVrns_TestPackedLargePlaintextModulus(864691128459460609ULL, 60);
+}
+
 #if NATIVEINT == 64
 // BEHZ decryption works modulo t * 2^26 in native integers, so the plaintext modulus has at most 37 bits
 TEST_F(UTBFVRNS_CRT, BFVrns_BEHZ_PlaintextModulusLimit) {

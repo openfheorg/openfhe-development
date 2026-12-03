@@ -70,7 +70,7 @@ class PlaintextImpl {
     enum PtxtPolyType { IsPoly, IsDCRTPoly, IsNativePoly };
 
     bool isEncoded{false};          ///< whether the values have been encoded into the polynomial
-    bool towersFromFirst{false};    ///< the DCRT towers are the first tower switched to each modulus, as encoded
+    bool towersFromFirst{false};    ///< the DCRT towers are the first tower reduced modulo each modulus, as encoded
     PtxtPolyType typeFlag;          ///< which of the three polynomial members is in use
     EncodingParams encodingParams;  ///< encoding parameters (plaintext modulus, batch size, ...)
 
@@ -634,8 +634,6 @@ inline DCRTPoly PlaintextImpl::GetCoefficientElement<DCRTPoly>() const {
     first.SetFormat(Format::COEFFICIENT);
     const auto& towers = encodedVectorDCRT.GetParams()->GetParams();
     DCRTPoly element(encodedVectorDCRT.GetParams(), Format::COEFFICIENT);
-    // the encoded coefficients x are in [0, t): tower i gets x mod q_i. A centred switch from q_0 would turn
-    // x > q_0/2 into x - q_0, which is not congruent to x modulo t
     const auto t = this->encodingParams->GetPlaintextModulus();
     for (size_t i = 1; i < towers.size(); ++i) {
         const NativeInteger& qi = towers[i]->GetModulus();
