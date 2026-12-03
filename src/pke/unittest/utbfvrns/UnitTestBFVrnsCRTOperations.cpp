@@ -436,6 +436,73 @@ TEST_F(UTBFVRNS_CRT, BFVrns_Decrypt_Zero) {
     }
 }
 
+// The plaintext modulus has to be smaller than every CRT modulus and, with EXTENDED encryption, than the modulus that
+// encryption adds to them, which is the prime that follows the last CRT modulus
+TEST_F(UTBFVRNS_CRT, BFVrns_PlaintextModulus_CRTModuli) {
+    const uint32_t ringDim = 1 << 10;
+    const uint32_t dcrtBits = 30;
+
+    for (auto technique : {BEHZ, HPS, HPSPOVERQ, HPSPOVERQLEVELED}) {
+        auto parameters = [technique](const NativeInteger& ptm, EncryptionTechnique encryption) {
+            CCParams<CryptoContextBFVRNS> p;
+            p.SetPlaintextModulus(ptm.ConvertToInt<uint64_t>());
+            p.SetMultiplicativeDepth(1);
+            p.SetScalingModSize(dcrtBits);
+            p.SetMultiplicationTechnique(technique);
+            p.SetEncryptionTechnique(encryption);
+            p.SetSecurityLevel(SecurityLevel::HEStd_NotSet);
+            p.SetRingDim(ringDim);
+            return p;
+        };
+
+        const NativeInteger q0 = LastPrime<NativeInteger>(dcrtBits, 2 * ringDim);
+        EXPECT_THROW(GenCryptoContext(parameters(q0, STANDARD)), OpenFHEException) << technique;
+        EXPECT_THROW(GenCryptoContext(parameters(NativeInteger(uint64_t{1} << dcrtBits), STANDARD)), OpenFHEException)
+                << technique;
+
+        NativeInteger t = q0;
+        for (uint32_t i = 0; i < 20; ++i)
+            t = PreviousPrime<NativeInteger>(t, 2 * ringDim);
+        const NativeInteger qLast =
+                GenCryptoContext(parameters(t, STANDARD))->GetElementParams()->GetParams().back()->GetModulus();
+        t = PreviousPrime<NativeInteger>(qLast, 2 * ringDim);
+        const uint64_t ptm = t.ConvertToInt<uint64_t>();
+
+        EXPECT_THROW(GenCryptoContext(parameters(t, EXTENDED)), OpenFHEException) << technique;
+
+        CryptoContext<DCRTPoly> cryptoContext = GenCryptoContext(parameters(t, STANDARD));
+        cryptoContext->Enable(PKE);
+        cryptoContext->Enable(KEYSWITCH);
+        cryptoContext->Enable(LEVELEDSHE);
+        ASSERT_EQ(cryptoContext->GetElementParams()->GetParams().back()->GetModulus(), qLast);
+
+        KeyPair<DCRTPoly> keyPair = cryptoContext->KeyGen();
+        cryptoContext->EvalMultKeyGen(keyPair.secretKey);
+
+        auto centered = [ptm](const NativeInteger& v) {
+            const uint64_t u = v.ConvertToInt<uint64_t>();
+            return (u > ptm / 2) ? -static_cast<int64_t>(ptm - u) : static_cast<int64_t>(u);
+        };
+
+        std::mt19937_64 rng(1);
+        std::vector<int64_t> vectorOfInts(ringDim), square(ringDim);
+        for (uint32_t i = 0; i < ringDim; ++i) {
+            const NativeInteger a(rng() % ptm);
+            vectorOfInts[i] = centered(a);
+            square[i] = centered(a.ModMul(a, t));
+        }
+
+        auto ciphertext = cryptoContext->Encrypt(keyPair.publicKey, cryptoContext->MakePackedPlaintext(vectorOfInts));
+
+        Plaintext result;
+        cryptoContext->Decrypt(keyPair.secretKey, ciphertext, &result);
+        EXPECT_EQ(result->GetPackedValue(), vectorOfInts) << technique << " Decrypt fails for t = " << ptm;
+
+        cryptoContext->Decrypt(keyPair.secretKey, cryptoContext->EvalMult(ciphertext, ciphertext), &result);
+        EXPECT_EQ(result->GetPackedValue(), square) << technique << " EvalMult fails for t = " << ptm;
+    }
+}
+
 TEST_F(UTBFVRNS_CRT, BFVrns_FastBaseConvqToBskMontgomery) {
     UnitTestCCParams parameters;
     parameters.schemeId = BFVRNS_SCHEME;

@@ -67,6 +67,9 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
 
     const auto BarrettBase128Bit(BigInteger(1).LShiftEq(128));
     for (const auto& p : paramsQ) {
+        if (t >= p->GetModulus())
+            OPENFHE_THROW("BFV needs a plaintext modulus smaller than every CRT modulus: " + t.ToString() +
+                          " is not smaller than " + p->GetModulus().ToString());
         m_tInvModq.emplace_back(t.ModInverse(p->GetModulus()));
         m_modqBarrettMu.emplace_back((BarrettBase128Bit / BigInteger(p->GetModulus())).ConvertToInt<DoubleNativeInt>());
         moduliQ.emplace_back(p->GetModulus());
@@ -97,6 +100,10 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
 
     // BFVrns : Encrypt : With extra
     if (encTech == EXTENDED) {
+        if (t >= modulusr)
+            OPENFHE_THROW("BFV with EXTENDED encryption needs a plaintext modulus smaller than " + modulusr.ToString() +
+                          ", the modulus it adds to the CRT moduli");
+
         std::vector<NativeInteger> moduliQr(sizeQ + 1);
         std::vector<NativeInteger> rootsQr(sizeQ + 1);
 

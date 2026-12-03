@@ -153,7 +153,6 @@ INSTANTIATE_TEST_SUITE_P(
     BFVrns_Decrypt, UTBFVRNS_DECRYPT,
     ::testing::Values(std::make_tuple(1 << 1, 30),        // A
                       std::make_tuple(1 << 15, 30),       // A
-                      std::make_tuple(1 << 31, 30),       // B
                       std::make_tuple(1 << 1, 35),        // A
                       std::make_tuple(1 << 15, 35),       // A
                       std::make_tuple(1 << 31, 35),       // B
