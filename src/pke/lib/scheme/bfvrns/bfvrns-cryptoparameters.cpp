@@ -414,7 +414,7 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
         m_tQHatInvModqDivqModt.resize(sizeQ);
         m_tQHatInvModqDivqModtPrecon.resize(sizeQ);
         m_tQHatInvModqDivqFrac.resize(sizeQ);
-        if (qMSB + sizeQMSB < 37) {
+        if (qMSB + 2 * sizeQMSB < 52) {
             for (uint32_t i = 0; i < sizeQ; ++i) {
                 BigInteger qi(moduliQ[i].ConvertToInt());
                 BigInteger tQHatInvModqi =

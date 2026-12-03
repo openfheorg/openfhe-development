@@ -130,17 +130,17 @@ TEST_P(UTBFVRNS_DECRYPT, BFVrns_Decrypt) {
  * sizeQMSB is small (1-2 bits)
  * We test several instanses:
  * - t is a power of two
- *   - (qMSB + sizeQMSB) <  37
+ *   - (qMSB + 2 * sizeQMSB) <  52
  *     - (qMSB + tMSB + sizeQMSB) <  63   (A)
  *     - (qMSB + tMSB + sizeQMSB) >= 63   (B)
- *   - (qMSB + sizeQMSB) >= 37
+ *   - (qMSB + 2 * sizeQMSB) >= 52
  *     - (qMSBHf + tMSB + sizeQMSB) <  62 (C)
  *     - (qMSBHf + tMSB + sizeQMSB) >= 62 (D)
  * - t it not a power of two
- *   - (qMSB + sizeQMSB) <  37
+ *   - (qMSB + 2 * sizeQMSB) <  52
  *     - (qMSB + tMSB + sizeQMSB) <  52   (E)
  *     - (qMSB + tMSB + sizeQMSB) >= 52   (F)
- *   - (qMSB + sizeQMSB) >= 37
+ *   - (qMSB + 2 * sizeQMSB) >= 52
  *     - (qMSBHf + tMSB + sizeQMSB) <  52 (G)
  *     - (qMSBHf + tMSB + sizeQMSB) >= 52 (H)
  *
@@ -154,15 +154,15 @@ INSTANTIATE_TEST_SUITE_P(
     ::testing::Values(std::make_tuple(1 << 1, 30),        // A
                       std::make_tuple(1 << 15, 30),       // A
                       std::make_tuple(1 << 31, 30),       // B
-                      std::make_tuple(1 << 1, 35),        // C
-                      std::make_tuple(1 << 15, 35),       // C
-                      std::make_tuple(1 << 31, 35),       // C
-                      std::make_tuple(1 << 1, 40),        // C
-                      std::make_tuple(1 << 15, 40),       // C
-                      std::make_tuple(1 << 31, 40),       // C
-                      std::make_tuple(1 << 1, 45),        // C
-                      std::make_tuple(1 << 15, 45),       // C
-                      std::make_tuple(1 << 31, 45),       // C
+                      std::make_tuple(1 << 1, 35),        // A
+                      std::make_tuple(1 << 15, 35),       // A
+                      std::make_tuple(1 << 31, 35),       // B
+                      std::make_tuple(1 << 1, 40),        // A
+                      std::make_tuple(1 << 15, 40),       // A
+                      std::make_tuple(1 << 31, 40),       // B
+                      std::make_tuple(1 << 1, 45),        // A
+                      std::make_tuple(1 << 15, 45),       // B
+                      std::make_tuple(1 << 31, 45),       // B
                       std::make_tuple(1 << 1, 50),        // C
                       std::make_tuple(1 << 15, 50),       // C
                       std::make_tuple(1 << 31, 50),       // C
@@ -174,15 +174,15 @@ INSTANTIATE_TEST_SUITE_P(
                       std::make_tuple(1 << 31, 60),       // D
                       std::make_tuple(65537, 30),         // E
                       std::make_tuple(5308417, 30),       // F
-                      std::make_tuple(65537, 35),         // G
-                      std::make_tuple(5308417, 35),       // G
-                      std::make_tuple(3221225473, 35),    // G
-                      std::make_tuple(65537, 40),         // G
-                      std::make_tuple(5308417, 40),       // G
-                      std::make_tuple(3221225473, 40),    // H
-                      std::make_tuple(65537, 45),         // G
-                      std::make_tuple(5308417, 45),       // G
-                      std::make_tuple(3221225473, 45),    // H
+                      std::make_tuple(65537, 35),         // F
+                      std::make_tuple(5308417, 35),       // F
+                      std::make_tuple(3221225473, 35),    // F
+                      std::make_tuple(65537, 40),         // F
+                      std::make_tuple(5308417, 40),       // F
+                      std::make_tuple(3221225473, 40),    // F
+                      std::make_tuple(65537, 45),         // F
+                      std::make_tuple(5308417, 45),       // F
+                      std::make_tuple(3221225473, 45),    // F
                       std::make_tuple(65537, 50),         // G
                       std::make_tuple(5308417, 50),       // G
                       std::make_tuple(3221225473, 50),    // H
@@ -207,8 +207,8 @@ class UTBFVRNS_DECRYPT_MARGIN : public ::testing::TestWithParam<std::tuple<uint6
     }
 };
 
-// DCRTPoly::ScaleAndRound has to return m for x = round((m +- 0.495)*Q/t),
-// i.e. when the noise takes 99% of the decryption margin
+// DCRTPoly::ScaleAndRound has to return m for x = round((m +- 0.2475)*Q/t),
+// i.e. when the noise takes 99% of the bound Q/(4t) that parameter generation keeps it below
 TEST_P(UTBFVRNS_DECRYPT_MARGIN, BFVrns_ScaleAndRound) {
     uint64_t ptm = std::get<0>(GetParam());
     uint32_t depth = std::get<1>(GetParam());
@@ -228,15 +228,15 @@ TEST_P(UTBFVRNS_DECRYPT_MARGIN, BFVrns_ScaleAndRound) {
     uint32_t n = cc->GetRingDimension();
 
     const BigInteger Q = elementParams->GetModulus();
-    const BigInteger den = BigInteger(ptm) * BigInteger(1000);
+    const BigInteger den = BigInteger(ptm) * BigInteger(400);
     const BigInteger halfDen = den >> 1;
     Poly xBig = DCRTPoly(elementParams, Format::COEFFICIENT, true).CRTInterpolate();
     std::vector<uint64_t> m(n);
     std::mt19937_64 rng(1);
     for (uint32_t j = 0; j < n; ++j) {
         m[j] = rng() % ptm;
-        // 1000*(m +- 0.495) modulo 1000*t
-        BigInteger num = BigInteger(m[j]) * BigInteger(1000) + ((rng() & 1) ? BigInteger(495) : den - BigInteger(495));
+        // 400*(m +- 0.2475) modulo 400*t
+        BigInteger num = BigInteger(m[j]) * BigInteger(400) + ((rng() & 1) ? BigInteger(99) : den - BigInteger(99));
         xBig[j] = (num.Mod(den) * Q + halfDen).DividedBy(den);
     }
     DCRTPoly x(xBig, elementParams);
@@ -266,6 +266,14 @@ INSTANTIATE_TEST_SUITE_P(
                       std::make_tuple(65537, 4, 30),
                       std::make_tuple(65537, 20, 30),
                       std::make_tuple(65537, 20, 35),
+                      std::make_tuple(2, 2, 47),
+                      std::make_tuple(3, 2, 47),
+                      std::make_tuple(65536, 2, 47),
+                      std::make_tuple(65537, 8, 45),
+                      std::make_tuple(65537, 19, 43),
+                      std::make_tuple(65537, 40, 41),
+                      std::make_tuple(65536, 39, 41),
+                      std::make_tuple(1099512938497, 8, 43),
                       std::make_tuple(1099512938497, 8, 46),
                       std::make_tuple(1125899915231233, 3, 0),
                       std::make_tuple(1ULL << 50, 3, 0),

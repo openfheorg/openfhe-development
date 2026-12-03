@@ -1547,13 +1547,16 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
     // For power of two t we can do modulo reduction easily
     if (IsPowerOfTwo(t.ConvertToInt())) {
         uint64_t tMinus1 = t.ConvertToInt() - 1;
-        // We try to keep floating point error of
-        // \sum x_i*tQHatInvModqDivqFrac[i] small.
-        if (qMSB + sizeQMSB < 37) {
-            // In our settings x_i <= q_i/2 and for double type floating point
-            // error is bounded by 2^{-53}. Thus the floating point error is bounded
-            // by sizeQ * q_i/2 * 2^{-53}. In case of qMSB + sizeQMSB < 37 the error
-            // is bounded by 2^{-17}, and the rounding will be correct.
+        // The floating point error of \sum x_i*tQHatInvModqDivqFrac[i] has to stay
+        // below 1/4: parameter generation keeps the noise below Q/(4t), so t*x/Q is
+        // within 1/4 of an integer (Eq. (10) in https://eprint.iacr.org/2018/117).
+        if (qMSB + 2 * sizeQMSB < 52) {
+            // Here x_i < q_i < 2^{qMSB}, the fractions are in [0, 1), and every
+            // product and every partial sum is rounded to a double with a relative
+            // error of at most 2^{-53}. The partial sums grow up to sizeQ * q_i, so
+            // the floating point error is bounded by
+            // (2 * sizeQ + sizeQ * (sizeQ + 1) / 2) * q_i * 2^{-53}
+            // < 2^{qMSB + 2 * sizeQMSB - 53} <= 1/4, and the rounding will be correct.
             if ((qMSB + sizeQMSB + tMSB) < 63) {
                 // No intermediate modulo reductions are needed in this case
                 // we fit in 63 bits, so we can do multiplications and
@@ -1577,15 +1580,14 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
                     coefficients[ri] = intSum.ConvertToInt() & tMinus1;
                 }
             } else {
-                // In case of qMSB + sizeQMSB >= 37 we decompose x_i in the basis
+                // In case of qMSB + 2 * sizeQMSB >= 52 we decompose x_i in the basis
                 // B=2^{qMSB/2} And split the sum \sum x_i*tQHatInvModqDivqFrac[i] to
                 // the sum \sum xLo_i*tQHatInvModqDivqFrac[i] +
                 // xHi_i*tQHatInvModqBDivqFrac[i] with also precomputed
                 // tQHatInvModqBDivqFrac = Frac{t*QHatInv_i*B/q_i} In our settings q_i <
-                // 2^60, so xLo_i, xHi_i < 2^30 and for double type floating point error
-                // is bounded by 2^{-53}. Thus the floating point error is bounded by
-                // sizeQ * 2^30 * 2^{-53}. We always have sizeQ < 2^11, which means the
-                // error is bounded by 1/4, and the rounding will be correct.
+                // 2^60, so xLo_i, xHi_i < 2^30, and the same bound over the 2 * sizeQ
+                // terms gives a floating point error below 2^{2 * sizeQMSB - 21}.
+                // For sizeQ < 2^9 the error is below 1/4, and the rounding will be correct.
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
                 for (uint32_t ri = 0; ri < ringDim; ++ri) {
                     double floatSum = 0.5;
@@ -1662,13 +1664,16 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
         // non-power of two: modular reduction is more expensive
         // the reduced terms are summed without reduction when the sum fits in 63 bits
         const bool lazySum = (tMSB + sizeQMSB) < 63;
-        // We try to keep floating point error of
-        // \sum x_i*tQHatInvModqDivqFrac[i] small.
-        if (qMSB + sizeQMSB < 37) {
-            // In our settings x_i <= q_i/2 and for double type floating point
-            // error is bounded by 2^{-53}. Thus the floating point error is bounded
-            // by sizeQ * q_i/2 * 2^{-53}. In case of qMSB + sizeQMSB < 37 the error
-            // is bounded by 2^{-17}, and the rounding will be correct.
+        // The floating point error of \sum x_i*tQHatInvModqDivqFrac[i] has to stay
+        // below 1/4: parameter generation keeps the noise below Q/(4t), so t*x/Q is
+        // within 1/4 of an integer (Eq. (10) in https://eprint.iacr.org/2018/117).
+        if (qMSB + 2 * sizeQMSB < 52) {
+            // Here x_i < q_i < 2^{qMSB}, the fractions are in [0, 1), and every
+            // product and every partial sum is rounded to a double with a relative
+            // error of at most 2^{-53}. The partial sums grow up to sizeQ * q_i, so
+            // the floating point error is bounded by
+            // (2 * sizeQ + sizeQ * (sizeQ + 1) / 2) * q_i * 2^{-53}
+            // < 2^{qMSB + 2 * sizeQMSB - 53} <= 1/4, and the rounding will be correct.
             if ((qMSB + tMSB + sizeQMSB) < 52) {
                 // No intermediate modulo reductions are needed in this case
                 // we fit in 52 bits, so we can do multiplications and
@@ -1692,15 +1697,14 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
                     coefficients[ri] = intSum.Mod(t);
                 }
             } else {
-                // In case of qMSB + sizeQMSB >= 37 we decompose x_i in the basis
+                // In case of qMSB + 2 * sizeQMSB >= 52 we decompose x_i in the basis
                 // B=2^{qMSB/2} And split the sum \sum x_i*tQHatInvModqDivqFrac[i] to
                 // the sum \sum xLo_i*tQHatInvModqDivqFrac[i] +
                 // xHi_i*tQHatInvModqBDivqFrac[i] with also precomputed
                 // tQHatInvModqBDivqFrac = Frac{t*QHatInv_i*B/q_i} In our settings q_i <
-                // 2^60, so xLo_i, xHi_i < 2^30 and for double type floating point error
-                // is bounded by 2^{-53}. Thus the floating point error is bounded by
-                // sizeQ * 2^30 * 2^{-53}. We always have sizeQ < 2^11, which means the
-                // error is bounded by 1/4, and the rounding will be correct.
+                // 2^60, so xLo_i, xHi_i < 2^30, and the same bound over the 2 * sizeQ
+                // terms gives a floating point error below 2^{2 * sizeQMSB - 21}.
+                // For sizeQ < 2^9 the error is below 1/4, and the rounding will be correct.
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
                 for (uint32_t ri = 0; ri < ringDim; ++ri) {
                     double floatSum{0.0};
