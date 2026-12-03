@@ -922,6 +922,22 @@ Ciphertext<DCRTPoly> LeveledSHEBFVRNS::Compress(ConstCiphertext<DCRTPoly>& ciphe
     size_t diffQl = sizeQ - sizeQl;
     size_t levels = sizeQl - towersLeft;
 
+    if (towersLeft < sizeQl) {
+        // Dropping towers adds a rounding noise of at most (1 + 4*sqrt(n)*Bkey)/2, which has to stay below the
+        // decryption bound Ql/(2t)
+        const double n = cv[0].GetRingDimension();
+        const double Berr = cryptoParams->GetDistributionParameter() * std::sqrt(cryptoParams->GetAssuranceMeasure());
+        const double thresholdParties = cryptoParams->GetThresholdNumOfParties();
+        const double Bkey =
+                (cryptoParams->GetSecretKeyDist() == GAUSSIAN) ? std::sqrt(thresholdParties) * Berr : thresholdParties;
+        double logQl = 0;
+        for (size_t i = 0; i < towersLeft; ++i)
+            logQl += std::log2(cv[0].GetElementAtIndex(i).GetModulus().ConvertToDouble());
+        if (logQl < std::log2(cryptoParams->GetPlaintextModulus()) + std::log2(1 + 4 * std::sqrt(n) * Bkey))
+            OPENFHE_THROW("BFV Compress to " + std::to_string(towersLeft) +
+                          " tower(s) leaves no room for the noise with this plaintext modulus; keep more towers");
+    }
+
     for (auto& c : cv)
         c.DropLastElementsAndScale(cryptoParams->GetqlInvModq(), diffQl, levels);
 
