@@ -313,6 +313,34 @@ TEST_F(UTBFVRNS_CRT, BFVrns_BEHZ_PlaintextModulusLimit) {
 }
 #endif
 
+// The scheme-level Decrypt returns coefficients in [0, t): an encryption of 0 decrypts to 0 and never to t
+TEST_F(UTBFVRNS_CRT, BFVrns_Decrypt_Zero) {
+    for (auto technique : {BEHZ, HPS, HPSPOVERQ, HPSPOVERQLEVELED}) {
+        for (uint64_t ptm : {65537, 65536}) {
+            CCParams<CryptoContextBFVRNS> parameters;
+            parameters.SetPlaintextModulus(ptm);
+            parameters.SetMultiplicativeDepth(2);
+            parameters.SetMultiplicationTechnique(technique);
+            parameters.SetSecurityLevel(SecurityLevel::HEStd_NotSet);
+            parameters.SetRingDim(1 << 10);
+
+            CryptoContext<DCRTPoly> cryptoContext = GenCryptoContext(parameters);
+            cryptoContext->Enable(PKE);
+            KeyPair<DCRTPoly> keyPair = cryptoContext->KeyGen();
+
+            ConstCiphertext<DCRTPoly> ciphertext = cryptoContext->Encrypt(
+                    keyPair.publicKey, cryptoContext->MakeCoefPackedPlaintext(std::vector<int64_t>{0}));
+            NativePoly result;
+            cryptoContext->GetScheme()->Decrypt(ciphertext, keyPair.secretKey, &result);
+
+            uint32_t nonZero = 0;
+            for (uint32_t i = 0; i < result.GetLength(); ++i)
+                nonZero += (result[i] != NativeInteger(0));
+            EXPECT_EQ(nonZero, 0U) << technique << " Decrypt of an encryption of 0 fails for t = " << ptm;
+        }
+    }
+}
+
 TEST_F(UTBFVRNS_CRT, BFVrns_FastBaseConvqToBskMontgomery) {
     UnitTestCCParams parameters;
     parameters.schemeId = BFVRNS_SCHEME;

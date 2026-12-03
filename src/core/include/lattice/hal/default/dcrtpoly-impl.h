@@ -1978,7 +1978,7 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
         const std::vector<NativeInteger>& tgammaQHatModq, const std::vector<NativeInteger>& tgammaQHatModqPrecon,
         const std::vector<NativeInteger>& negInvqModtgamma,
         const std::vector<NativeInteger>& negInvqModtgammaPrecon) const {
-    constexpr uint64_t gammaMinus1 = (1 << 26) - 1;
+    constexpr uint64_t gammaHalf = 1 << 25;
 
     uint32_t ringDim = m_params->GetRingDimension();
     uint32_t sizeQ = m_vectors.size();
@@ -1987,7 +1987,7 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_CRT_BASIS_SWITCH))
     for (uint32_t k = 0; k < ringDim; ++k) {
         // tgamma = t*2^26 has to have fewer bits than NativeInteger; CryptoParametersBFVRNS rejects larger t
-        NativeInteger s = 0;
+        NativeInteger s = gammaHalf;
         for (uint32_t i = 0; i < sizeQ; ++i) {
             // xi*t*gamma*(q/qi)^-1 mod qi
             // -tmp/qi mod gamma*t
@@ -1998,16 +1998,10 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
                            tgamma);
         }
 
-        // Compute s + s & (gamma-1)
-        s += NativeInteger(s.ConvertToInt() & gammaMinus1);
-
         // shift by log(gamma) to get the result
         coefficients[k] = s >> 26;
     }
 
-    // Setting the root of unity to ONE as the calculation is expensive
-    // It is assumed that no polynomial multiplications in evaluation
-    // representation are performed after this
     DCRTPolyImpl::PolyType result(
             std::make_shared<DCRTPolyImpl::PolyType::Params>(m_params->GetCyclotomicOrder(), t.ConvertToInt(), 1));
     result.SetValues(std::move(coefficients), Format::COEFFICIENT);

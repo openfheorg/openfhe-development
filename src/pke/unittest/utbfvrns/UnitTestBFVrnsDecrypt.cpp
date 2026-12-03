@@ -234,7 +234,8 @@ TEST_P(UTBFVRNS_DECRYPT_MARGIN, BFVrns_ScaleAndRound) {
     std::vector<uint64_t> m(n);
     std::mt19937_64 rng(1);
     for (uint32_t j = 0; j < n; ++j) {
-        m[j] = rng() % ptm;
+        // m = 0 in the first coefficients: with negative noise the result has to be 0 and not t
+        m[j] = (j < 16) ? 0 : rng() % ptm;
         // 400*(m +- 0.2475) modulo 400*t
         BigInteger num = BigInteger(m[j]) * BigInteger(400) + ((rng() & 1) ? BigInteger(99) : den - BigInteger(99));
         xBig[j] = (num.Mod(den) * Q + halfDen).DividedBy(den);
