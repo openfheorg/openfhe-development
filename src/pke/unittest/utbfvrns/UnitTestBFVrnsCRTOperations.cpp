@@ -257,6 +257,62 @@ TEST_F(UTBFVRNS_CRT, BFVrns_HPSMult_LargePlaintextModulus) {
     BFVrns_TestHPSMultLargePlaintextModulus(26, 30);
 }
 
+#if NATIVEINT == 64
+// BEHZ decryption works modulo t * 2^26 in native integers, so the plaintext modulus has at most 37 bits
+TEST_F(UTBFVRNS_CRT, BFVrns_BEHZ_PlaintextModulusLimit) {
+    const uint32_t ringDim = 1 << 10;
+
+    auto parameters = [](uint64_t ptm) {
+        CCParams<CryptoContextBFVRNS> p;
+        p.SetPlaintextModulus(ptm);
+        p.SetMultiplicativeDepth(1);
+        p.SetMultiplicationTechnique(BEHZ);
+        p.SetSecurityLevel(SecurityLevel::HEStd_NotSet);
+        p.SetRingDim(ringDim);
+        return p;
+    };
+
+    const NativeInteger t = LastPrime<NativeInteger>(37, 2 * ringDim);
+    const uint64_t ptm = t.ConvertToInt<uint64_t>();
+
+    CryptoContext<DCRTPoly> cryptoContext = GenCryptoContext(parameters(ptm));
+    cryptoContext->Enable(PKE);
+    cryptoContext->Enable(KEYSWITCH);
+    cryptoContext->Enable(LEVELEDSHE);
+
+    KeyPair<DCRTPoly> keyPair = cryptoContext->KeyGen();
+    cryptoContext->EvalMultKeyGen(keyPair.secretKey);
+
+    auto centered = [ptm](const NativeInteger& v) {
+        const uint64_t u = v.ConvertToInt<uint64_t>();
+        return (u > ptm / 2) ? -static_cast<int64_t>(ptm - u) : static_cast<int64_t>(u);
+    };
+
+    std::mt19937_64 rng(1);
+    std::vector<int64_t> vectorOfInts1(ringDim), vectorOfInts2(ringDim), product(ringDim);
+    for (uint32_t i = 0; i < ringDim; ++i) {
+        const NativeInteger a(rng() % ptm), b(rng() % ptm);
+        vectorOfInts1[i] = centered(a);
+        vectorOfInts2[i] = centered(b);
+        product[i] = centered(a.ModMul(b, t));
+    }
+
+    auto ciphertext1 = cryptoContext->Encrypt(keyPair.publicKey, cryptoContext->MakePackedPlaintext(vectorOfInts1));
+    auto ciphertext2 = cryptoContext->Encrypt(keyPair.publicKey, cryptoContext->MakePackedPlaintext(vectorOfInts2));
+
+    Plaintext result;
+    cryptoContext->Decrypt(keyPair.secretKey, ciphertext1, &result);
+    EXPECT_EQ(result->GetPackedValue(), vectorOfInts1) << "BEHZ Decrypt fails for t = " << ptm;
+
+    cryptoContext->Decrypt(keyPair.secretKey, cryptoContext->EvalMult(ciphertext1, ciphertext2), &result);
+    EXPECT_EQ(result->GetPackedValue(), product) << "BEHZ EvalMult fails for t = " << ptm;
+
+    EXPECT_THROW(GenCryptoContext(parameters(1ULL << 37)), OpenFHEException);
+    EXPECT_THROW(GenCryptoContext(parameters(LastPrime<NativeInteger>(38, 2 * ringDim).ConvertToInt<uint64_t>())),
+                 OpenFHEException);
+}
+#endif
+
 TEST_F(UTBFVRNS_CRT, BFVrns_FastBaseConvqToBskMontgomery) {
     UnitTestCCParams parameters;
     parameters.schemeId = BFVRNS_SCHEME;

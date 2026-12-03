@@ -39,6 +39,7 @@ BFV implementation. See https://eprint.iacr.org/2021/204 for details.
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace lbcrypto {
@@ -653,6 +654,13 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
     /////////////////////////////////////
 
     if (multTech == BEHZ) {
+        // Decrypt works modulo t*gamma with ModMulFastConst and ModAddFast, which are exact for moduli that have
+        // fewer bits than NativeInteger
+        const uint32_t maxBitsT = NativeInteger::MaxBits() - GetMSB(m_gamma);
+        if (t.GetMSB() > maxBitsT)
+            OPENFHE_THROW("BFV with BEHZ multiplication supports plaintext moduli of at most " +
+                          std::to_string(maxBitsT) + " bits; use HPS, HPSPOVERQ or HPSPOVERQLEVELED for larger ones");
+
         m_moduliQ = moduliQ;
         m_numq = sizeQ;
 
@@ -839,7 +847,7 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
 
         m_tgamma = tgamma;
 
-        // Populate [-1/q_i]_{t*gamma} (t*gamma < 2^58)
+        // Populate [-1/q_i]_{t*gamma}
         m_negInvqModtgamma.resize(m_numq);
         m_negInvqModtgammaPrecon.resize(m_numq);
         for (uint32_t i = 0; i < m_numq; ++i) {
