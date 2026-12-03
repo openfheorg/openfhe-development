@@ -29,6 +29,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //==================================================================================
 
+#include <algorithm>
 #include <cstdint>
 #include <iostream>
 #include <memory>
@@ -57,6 +58,7 @@ enum TEST_CASE_TYPE : int {
     METADATA_UTBGVRNS,
     CRYPTOPARAMS_VALIDATION_UTBGVRNS,
     MULT_PLAINTEXT_AT_LEVEL_UTBGVRNS,
+    PARAMGEN_SIZEP_UTBGVRNS,
 };
 
 static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
@@ -94,6 +96,9 @@ static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
             break;
         case MULT_PLAINTEXT_AT_LEVEL_UTBGVRNS:
             typeName = "MULT_PLAINTEXT_AT_LEVEL_UTBGVRNS";
+            break;
+        case PARAMGEN_SIZEP_UTBGVRNS:
+            typeName = "PARAMGEN_SIZEP_UTBGVRNS";
             break;
         default:
             typeName = "UNKNOWN_UTBGVRNS";
@@ -256,6 +261,17 @@ static std::vector<TEST_CASE_UTBGVRNS> testCasesUTBGVRNS = {
     { MULT_PLAINTEXT_AT_LEVEL_UTBGVRNS, "02", {BGVRNS_SCHEME, RING_DIM, MULT_DEPTH, DFLT,       BV_DSIZE, BATCH,   DFLT,       MAX_RELIN_DEG, DFLT,           SEC_LVL, BV,     FLEXIBLEAUTOEXT, DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
     { MULT_PLAINTEXT_AT_LEVEL_UTBGVRNS, "03", {BGVRNS_SCHEME, RING_DIM, MULT_DEPTH, DFLT,       DSIZE,    BATCH,   DFLT,       MAX_RELIN_DEG, DFLT,           SEC_LVL, HYBRID, FLEXIBLEAUTO,    DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
     { MULT_PLAINTEXT_AT_LEVEL_UTBGVRNS, "04", {BGVRNS_SCHEME, RING_DIM, MULT_DEPTH, DFLT,       DSIZE,    BATCH,   DFLT,       MAX_RELIN_DEG, DFLT,           SEC_LVL, HYBRID, FLEXIBLEAUTOEXT, DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    // ==========================================
+    // TestType,               Descr,  Scheme,        RDim,     MultDepth,  SModSize,   DSize,    BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize,       SecLvl,  KSTech, ScalTech,        LDigits, PtMod,  StdDev,   EvalAddCt, KSCt, MultTech, EncTech, PREMode
+    { PARAMGEN_SIZEP_UTBGVRNS, "01", {BGVRNS_SCHEME, DFLT,     3,          DFLT,       DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           DFLT,    HYBRID, FLEXIBLEAUTOEXT, DFLT,    786433, DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    { PARAMGEN_SIZEP_UTBGVRNS, "02", {BGVRNS_SCHEME, DFLT,     4,          DFLT,       DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           DFLT,    HYBRID, FLEXIBLEAUTOEXT, DFLT,    257,    DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    { PARAMGEN_SIZEP_UTBGVRNS, "03", {BGVRNS_SCHEME, DFLT,     9,          DFLT,       DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           DFLT,    HYBRID, FIXEDAUTO,       DFLT,    PTM,    DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    { PARAMGEN_SIZEP_UTBGVRNS, "04", {BGVRNS_SCHEME, DFLT,     9,          DFLT,       DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           DFLT,    HYBRID, FLEXIBLEAUTO,    DFLT,    PTM,    DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    // for the default build options, one more modulus in P would double the ring dimension in the next two cases
+    { PARAMGEN_SIZEP_UTBGVRNS, "05", {BGVRNS_SCHEME, DFLT,     4,          DFLT,       DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           DFLT,    HYBRID, FLEXIBLEAUTOEXT, 2,       786433, DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    { PARAMGEN_SIZEP_UTBGVRNS, "06", {BGVRNS_SCHEME, DFLT,     13,         DFLT,       DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           DFLT,    HYBRID, FIXEDAUTO,       4,       PTM,    DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    // the moduli after the first one differ enough in size here that sizing all of them by the smallest one is not enough
+    { PARAMGEN_SIZEP_UTBGVRNS, "07", {BGVRNS_SCHEME, DFLT,     13,         DFLT,       DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           DFLT,    HYBRID, FLEXIBLEAUTOEXT, DFLT,    2,      DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
 };
 // clang-format on
 //===========================================================================================================
@@ -1158,6 +1174,35 @@ class UTBGVRNS : public ::testing::TestWithParam<TEST_CASE_UTBGVRNS> {
             UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
         }
     }
+
+    // The parameter generation estimates the number of moduli in P for HYBRID key switching to find the ring
+    // dimension. The context generation throws if the moduli selected afterwards need more than the estimate,
+    // and an estimate that is too large can double the ring dimension.
+    // The test cases are parameter sets where the estimate used to be one modulus short.
+    void UnitTest_ParamGenSizeP(const TEST_CASE_UTBGVRNS& testData, const std::string& failmsg = std::string()) {
+        try {
+            CryptoContext<Element> cc(UnitTestGenerateContext(testData.params));
+            const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersBGVRNS>(cc->GetCryptoParameters());
+
+            // P has to exceed the largest digit of Q by the margin of 4 bits
+            uint32_t maxBits = 0;
+            for (uint32_t j = 0; j < cryptoParams->GetNumPartQ(); ++j)
+                maxBits = std::max(maxBits, cryptoParams->GetParamsPartQ(j)->GetModulus().GetLengthForBase(2));
+            EXPECT_GE(cryptoParams->GetParamsP()->GetModulus().GetLengthForBase(2), maxBits + 4) << failmsg;
+
+            // the ring dimension is the smallest one that is secure for the generated Q*P
+            SecurityLevel stdLevel = cryptoParams->GetStdLevel();
+            DistributionType distType = StdLatticeParm::GetDistributionType(cryptoParams->GetSecretKeyDist(), stdLevel);
+            uint32_t logQP = cryptoParams->GetParamsQP()->GetModulus().GetMSB();
+            EXPECT_EQ(cc->GetRingDimension(), StdLatticeParm::FindRingDim(distType, stdLevel, logQP)) << failmsg;
+        } catch (std::exception& e) {
+            std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
+            // make it fail
+            EXPECT_TRUE(0 == 1) << failmsg;
+        } catch (...) {
+            UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
+        }
+    }
 };
 //===========================================================================================================
 TEST_P(UTBGVRNS, BGVRNS) {
@@ -1197,6 +1242,9 @@ TEST_P(UTBGVRNS, BGVRNS) {
             break;
         case MULT_PLAINTEXT_AT_LEVEL_UTBGVRNS:
             UnitTest_Mult_PlaintextAtLevel(test, test.buildTestName());
+            break;
+        case PARAMGEN_SIZEP_UTBGVRNS:
+            UnitTest_ParamGenSizeP(test, test.buildTestName());
             break;
         default:
             break;
