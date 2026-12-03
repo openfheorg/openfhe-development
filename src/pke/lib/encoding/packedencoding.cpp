@@ -125,12 +125,13 @@ bool PackedEncoding::Encode() {
 
             // Sets the values for all other RNS limbs. The encoded coefficients x are in [0, t), so
             // limb j gets x mod q_j. A centred switch from q_0 (NativeVector(v, q_j)) would read
-            // x > q_0/2 as x - q_0, and the limbs would no longer represent the same integer.
+            // x > q_0/2 as x - q_0, and all limbs would then represent x - q_0, which is not
+            // congruent to x modulo t.
             for (size_t j = 1; j < nativeParams.size(); j++) {
                 const NativeInteger& qj = nativeParams[j]->GetModulus();
                 NativeVector values(firstElement.GetValues());
                 values.SetModulus(qj);
-                if (qj.ConvertToInt<PlaintextModulus>() < mod) {
+                if (qj < NativeInteger(mod)) {
                     for (uint32_t i = 0; i < values.GetLength(); ++i)
                         values[i].ModEq(qj);
                 }

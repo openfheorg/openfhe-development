@@ -634,13 +634,14 @@ inline DCRTPoly PlaintextImpl::GetCoefficientElement<DCRTPoly>() const {
     first.SetFormat(Format::COEFFICIENT);
     const auto& towers = encodedVectorDCRT.GetParams()->GetParams();
     DCRTPoly element(encodedVectorDCRT.GetParams(), Format::COEFFICIENT);
-    // the encoded coefficients x are in [0, t): tower i gets x mod q_i (not a centred switch from q_0)
+    // the encoded coefficients x are in [0, t): tower i gets x mod q_i. A centred switch from q_0 would turn
+    // x > q_0/2 into x - q_0, which is not congruent to x modulo t
     const auto t = this->encodingParams->GetPlaintextModulus();
     for (size_t i = 1; i < towers.size(); ++i) {
         const NativeInteger& qi = towers[i]->GetModulus();
         NativeVector values(first.GetValues());
         values.SetModulus(qi);
-        if (qi.ConvertToInt<PlaintextModulus>() < t) {
+        if (qi < NativeInteger(t)) {
             for (uint32_t j = 0; j < values.GetLength(); ++j)
                 values[j].ModEq(qi);
         }

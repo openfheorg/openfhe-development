@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <iostream>
 #include <iterator>
+#include <random>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -47,6 +48,7 @@ using namespace lbcrypto;
 enum TEST_CASE_TYPE : int {
     EVAL_FAST_ROTATION = 0,
     COMPRESSED_BFV = 1,
+    PACKED_SMALL_Q0 = 2,
 };
 
 static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
@@ -57,6 +59,9 @@ static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
             break;
         case COMPRESSED_BFV:
             typeName = "COMPRESSED_BFV";
+            break;
+        case PACKED_SMALL_Q0:
+            typeName = "PACKED_SMALL_Q0";
             break;
         default:
             typeName = "UNKNOWN";
@@ -115,8 +120,27 @@ static std::vector<TEST_CASE_UTBFVRNS> testCases = {
     { COMPRESSED_BFV,     "03", {BFVRNS_SCHEME, DFLT, MULDEPTH,  DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   BV,     DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, HPSPOVERQ, DFLT,    DFLT}},
     { COMPRESSED_BFV,     "04", {BFVRNS_SCHEME, DFLT, MULDEPTH,  DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   HYBRID, DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, HPSPOVERQ, DFLT,    DFLT}},
     // ==========================================
+    // packed encoding when t - 1 > floor(q0/2): q0 = 2056193 for 21 bits and q0 = 4079617 for 22 bits (ring dimension chosen by OpenFHE)
+    // TestType,         Descr,  Scheme,        RDim, MultDepth, SModSize, DSize, BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize, SecLvl, KSTech, ScalTech, LDigits, PtMod,   StdDev, EvalAddCt, KSCt, MultTech,         EncTech, PREMode
+    { PACKED_SMALL_Q0,    "01", {BFVRNS_SCHEME, DFLT, 2,         21,       DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   DFLT,   DFLT,     DFLT,    1179649, DFLT,   DFLT,      DFLT, DFLT,             DFLT,    DFLT}},
+    { PACKED_SMALL_Q0,    "02", {BFVRNS_SCHEME, DFLT, 2,         22,       DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   DFLT,   DFLT,     DFLT,    2752513, DFLT,   DFLT,      DFLT, DFLT,             DFLT,    DFLT}},
 };
 // clang-format on
+//===========================================================================================================
+static void CheckDecrypt(const CryptoContext<DCRTPoly>& cc, const PrivateKey<DCRTPoly>& sk,
+                         const Ciphertext<DCRTPoly>& ct, const std::vector<int64_t>& expected, int64_t t,
+                         const std::string& what) {
+    Plaintext pt;
+    cc->Decrypt(sk, ct, &pt);
+    pt->SetLength(expected.size());
+    const auto& got = pt->GetPackedValue();
+    size_t wrong = 0;
+    for (size_t i = 0; i < expected.size(); ++i) {
+        if ((((got[i] - expected[i]) % t) + t) % t != 0)
+            ++wrong;
+    }
+    EXPECT_EQ(wrong, 0u) << what << ": " << wrong << " of " << expected.size() << " slots wrong";
+}
 //===========================================================================================================
 class UTBFVRNS : public ::testing::TestWithParam<TEST_CASE_UTBFVRNS> {
     using Element = DCRTPoly;
@@ -328,6 +352,46 @@ class UTBFVRNS : public ::testing::TestWithParam<TEST_CASE_UTBFVRNS> {
             UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
         }
     }
+
+    // BFV packed encoding when the plaintext modulus t is larger than half of the first RNS modulus q0
+    // (t - 1 > floor(q0/2)): every RNS limb of the encoded plaintext must hold the same integer.
+    void UnitTest_PackedSmallQ0(const TEST_CASE_UTBFVRNS& testData, const std::string& failmsg = std::string()) {
+        try {
+            CryptoContext<Element> cc(UnitTestGenerateContext(testData.params));
+
+            const uint64_t t = cc->GetCryptoParameters()->GetPlaintextModulus();
+            const uint64_t q0 = cc->GetElementParams()->GetParams()[0]->GetModulus().ConvertToInt<uint64_t>();
+            ASSERT_GT(t - 1, q0 / 2) << failmsg;  // the case under test
+
+            auto kp = cc->KeyGen();
+            const size_t n = cc->GetRingDimension();
+            const int64_t ti = static_cast<int64_t>(t);
+            std::mt19937_64 rng(1);
+            std::vector<int64_t> a(n), b(n), sum(n), prod(n);
+            for (size_t i = 0; i < n; ++i) {
+                a[i] = static_cast<int64_t>(rng() % t) - ti / 2;
+                b[i] = static_cast<int64_t>(rng() % t) - ti / 2;
+                sum[i] = (a[i] + b[i]) % ti;
+                prod[i] = static_cast<int64_t>((static_cast<__int128>(a[i]) * b[i]) % ti);
+            }
+            auto pa = cc->MakePackedPlaintext(a);
+            auto pb = cc->MakePackedPlaintext(b);
+            auto ca = cc->Encrypt(kp.publicKey, pa);
+            auto cb = cc->Encrypt(kp.publicKey, pb);
+
+            CheckDecrypt(cc, kp.secretKey, ca, a, ti, failmsg + " Decrypt(Encrypt(a))");
+            CheckDecrypt(cc, kp.secretKey, cc->Encrypt(kp.secretKey, pa), a, ti, failmsg + " Decrypt(Encrypt(sk, a))");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalAdd(ca, cb), sum, ti, failmsg + " EvalAdd(ct, ct)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalAdd(ca, pb), sum, ti, failmsg + " EvalAdd(ct, pt)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalMult(ca, pb), prod, ti, failmsg + " EvalMult(ct, pt)");
+        } catch (std::exception& e) {
+            std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
+            // make it fail
+            EXPECT_TRUE(0 == 1) << failmsg;
+        } catch (...) {
+            UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
+        }
+    }
 };
 //===========================================================================================================
 TEST_P(UTBFVRNS, BFVRNS) {
@@ -340,6 +404,9 @@ TEST_P(UTBFVRNS, BFVRNS) {
             break;
         case COMPRESSED_BFV:
             UnitTest_CompressedBFV(test, test.buildTestName());
+            break;
+        case PACKED_SMALL_Q0:
+            UnitTest_PackedSmallQ0(test, test.buildTestName());
             break;
         default:
             break;
