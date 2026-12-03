@@ -487,7 +487,9 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
             if (multipartyMode == NOISE_FLOODING_MULTIPARTY)
                 newQBound += cryptoParamsBGVRNS->EstimateMultipartyFloodingLogQ();
             if (ksTech == HYBRID) {
-                double dcrtBitsEst = (moduliQ.size() > 1) ? std::log2(moduliQ[1].ConvertToDouble()) : 0;
+                // the moduli after the first one are selected in increasing order, so the largest of them and
+                // the extra bit give an upper bound for the size of each digit
+                double dcrtBitsEst = std::log2(moduliQ[numPrimes - 1].ConvertToDouble());
                 uint32_t numPrimesEst = (scalTech == FLEXIBLEAUTOEXT) ? moduliQ.size() - 1 : moduliQ.size();
                 bool isNoiseFloodingMultiparty = (multipartyMode == NOISE_FLOODING_MULTIPARTY);
                 if (isNoiseFloodingMultiparty)
@@ -495,7 +497,7 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
                 auto hybridKSInfo = CryptoParametersRNS::EstimateLogP(
                         numPartQ, std::log2(moduliQ[0].ConvertToDouble()), dcrtBitsEst,
                         (scalTech == FLEXIBLEAUTOEXT) ? std::log2(moduliQ[moduliQ.size() - 1].ConvertToDouble()) : 0,
-                        numPrimesEst, auxBits, scalTech, false, isNoiseFloodingMultiparty);
+                        numPrimesEst, auxBits, scalTech, true, isNoiseFloodingMultiparty);
                 newQBound += std::get<0>(hybridKSInfo);
             }
         } while (qBound < newQBound);
