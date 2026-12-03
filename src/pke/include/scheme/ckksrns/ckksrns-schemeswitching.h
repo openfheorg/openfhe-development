@@ -311,7 +311,7 @@ class SWITCHCKKSRNS : public FHERNS {
      * @param bigBound big bound of the vector values.
      * @param nativeVec output native vector (its modulus is used to fit the values).
      */
-    void FitToNativeVector(uint32_t ringDim, const std::vector<__int128>& vec, __int128 bigBound,
+    void FitToNativeVector(uint32_t ringDim, const std::vector<int128_t>& vec, int128_t bigBound,
                            NativeVector* nativeVec) const;
 
 #else  // NATIVEINT == 64
