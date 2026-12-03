@@ -198,6 +198,65 @@ TEST_F(UTBFVRNS_CRT, BFVrns_TestMultiplicativeDepthLimitation_HPSPOVERQLEVELED) 
     }
 }
 
+// HPS EvalMult and EvalSquare for the largest plaintext modulus of ptmBits bits and CRT moduli of dcrtBits bits
+void BFVrns_TestHPSMultLargePlaintextModulus(uint32_t ptmBits, uint32_t dcrtBits) {
+    const uint32_t ringDim = 1 << 10;
+    const NativeInteger t = LastPrime<NativeInteger>(ptmBits, 2 * ringDim);
+    const uint64_t ptm = t.ConvertToInt<uint64_t>();
+
+    CCParams<CryptoContextBFVRNS> parameters;
+    parameters.SetPlaintextModulus(ptm);
+    parameters.SetMultiplicativeDepth(1);
+    parameters.SetScalingModSize(dcrtBits);
+    parameters.SetMultiplicationTechnique(HPS);
+    parameters.SetSecurityLevel(SecurityLevel::HEStd_NotSet);
+    parameters.SetRingDim(ringDim);
+
+    CryptoContext<DCRTPoly> cryptoContext = GenCryptoContext(parameters);
+    cryptoContext->Enable(PKE);
+    cryptoContext->Enable(KEYSWITCH);
+    cryptoContext->Enable(LEVELEDSHE);
+
+    KeyPair<DCRTPoly> keyPair = cryptoContext->KeyGen();
+    cryptoContext->EvalMultKeyGen(keyPair.secretKey);
+
+    auto centered = [ptm](const NativeInteger& v) {
+        const uint64_t u = v.ConvertToInt<uint64_t>();
+        return (u > ptm / 2) ? -static_cast<int64_t>(ptm - u) : static_cast<int64_t>(u);
+    };
+
+    std::mt19937_64 rng(1);
+    std::vector<int64_t> vectorOfInts1(ringDim), vectorOfInts2(ringDim), product(ringDim), square(ringDim);
+    for (uint32_t i = 0; i < ringDim; ++i) {
+        const NativeInteger a(rng() % ptm), b(rng() % ptm);
+        vectorOfInts1[i] = centered(a);
+        vectorOfInts2[i] = centered(b);
+        product[i] = centered(a.ModMul(b, t));
+        square[i] = centered(a.ModMul(a, t));
+    }
+
+    auto ciphertext1 = cryptoContext->Encrypt(keyPair.publicKey, cryptoContext->MakePackedPlaintext(vectorOfInts1));
+    auto ciphertext2 = cryptoContext->Encrypt(keyPair.publicKey, cryptoContext->MakePackedPlaintext(vectorOfInts2));
+
+    Plaintext result;
+    uint32_t wrong = 0;
+    cryptoContext->Decrypt(keyPair.secretKey, cryptoContext->EvalMult(ciphertext1, ciphertext2), &result);
+    for (uint32_t i = 0; i < ringDim; ++i)
+        wrong += (result->GetPackedValue()[i] != product[i]);
+    EXPECT_EQ(wrong, 0U) << "HPS EvalMult fails for t = " << ptm << " and CRT moduli of " << dcrtBits << " bits";
+
+    wrong = 0;
+    cryptoContext->Decrypt(keyPair.secretKey, cryptoContext->EvalSquare(ciphertext1), &result);
+    for (uint32_t i = 0; i < ringDim; ++i)
+        wrong += (result->GetPackedValue()[i] != square[i]);
+    EXPECT_EQ(wrong, 0U) << "HPS EvalSquare fails for t = " << ptm << " and CRT moduli of " << dcrtBits << " bits";
+}
+
+TEST_F(UTBFVRNS_CRT, BFVrns_HPSMult_LargePlaintextModulus) {
+    BFVrns_TestHPSMultLargePlaintextModulus(57, 60);
+    BFVrns_TestHPSMultLargePlaintextModulus(26, 30);
+}
+
 TEST_F(UTBFVRNS_CRT, BFVrns_FastBaseConvqToBskMontgomery) {
     UnitTestCCParams parameters;
     parameters.schemeId = BFVRNS_SCHEME;

@@ -36,6 +36,7 @@ BFV implementation. See https://eprint.iacr.org/2021/204 for details.
 #include "scheme/bfvrns/bfvrns-cryptoparameters.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -139,6 +140,25 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
             moduliR[j] = PreviousPrime<NativeInteger>(moduliR[j - 1], 2 * n);
             rootsR[j] = RootOfUnity<NativeInteger>(2 * n, moduliR[j]);
             m_modrBarrettMu[j] = (BarrettBase128Bit / BigInteger(moduliR[j])).ConvertToInt<DoubleNativeInt>();
+        }
+
+        if (multTech == HPS) {
+            // EvalMult switches round(t*X/Q) from R to Q, which needs |round(t*X/Q)| < R/2. A component X of the
+            // tensor product sums up to m = maxRelinSkDeg/2 + 1 products of polynomials with coefficients uniform
+            // in (-Q/2, Q/2], so its coefficients have a standard deviation of at most Q^2*sqrt(2*m*n)/12.
+            // R >= 4*t*Q*sqrt(2*m*n) puts R/2 at 24 standard deviations of round(t*X/Q)
+            const uint32_t m = GetMaxRelinSkDeg() / 2 + 1;
+            const BigInteger minR =
+                    modulusQ * BigInteger(t) * BigInteger(4 * static_cast<uint64_t>(std::ceil(std::sqrt(2.0 * m * n))));
+            BigInteger prodR(1);
+            for (const auto& r : moduliR)
+                prodR = prodR * BigInteger(r);
+            while (prodR < minR) {
+                moduliR.push_back(PreviousPrime<NativeInteger>(moduliR.back(), 2 * n));
+                rootsR.push_back(RootOfUnity<NativeInteger>(2 * n, moduliR.back()));
+                prodR = prodR * BigInteger(moduliR.back());
+                ++sizeR;
+            }
         }
 
         ChineseRemainderTransformFTT<NativeVector>().PreCompute(rootsR, 2 * n, moduliR);
