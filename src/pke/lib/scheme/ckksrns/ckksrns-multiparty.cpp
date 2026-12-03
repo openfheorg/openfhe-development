@@ -44,6 +44,8 @@ CKKS implementation. See https://eprint.iacr.org/2020/1118 for details.
 #include "ciphertext.h"
 #include "cryptocontext.h"
 #include "scheme/ckksrns/ckksrns-cryptoparameters.h"
+#include "scheme/ckksrns/ckksrns-leveledshe.h"
+#include "scheme/ckksrns/ckksrns-pke.h"
 
 namespace lbcrypto {
 
@@ -60,6 +62,17 @@ struct RNSExtensionTables {
     std::vector<double> qInv;                            // done
     Format resultFormat;
 };
+
+void MultipartyCKKSRNS::AdjustDecryptionShareInPlace(Ciphertext<DCRTPoly>& share) const {
+    const uint32_t levels = PKECKKSRNS::PendingRescaleTowers(share);
+    if (levels == 0)
+        return;
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(share->GetCryptoParameters());
+    DCRTPoly& b = share->GetElements()[0];
+    const size_t sizeQl = b.GetNumOfElements();
+    PKECKKSRNS::RescaleDecryptionInPlace(b, *cryptoParams, levels);
+    LeveledSHECKKSRNS::ModReduceMetadataInPlace(share, sizeQl, levels, cryptoParams);
+}
 
 DecryptResult MultipartyCKKSRNS::MultipartyDecryptFusion(const std::vector<Ciphertext<DCRTPoly>>& ciphertextVec,
                                                          Poly* plaintext) const {

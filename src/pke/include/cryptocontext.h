@@ -1445,10 +1445,14 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Decrypts a ciphertext using the given private key.
      *
+     * In CKKS with NOISE_FLOODING_DECRYPT, the decryption of a ciphertext with noise scaling degree > 1 is rescaled
+     * to degree 1 before the flooding noise is added, and the plaintext has the metadata of the rescaled result.
+     *
      * @param ciphertext  Ciphertext to decrypt.
      * @param privateKey  Private key for decryption.
      * @param plaintext   Output pointer for the resulting plaintext.
      * @return Decryption result status.
+     * @throws OpenFHEException if too few RNS limbs are left for the pending rescales.
      */
     DecryptResult Decrypt(ConstCiphertext<Element>& ciphertext, const PrivateKey<Element>& privateKey,
                           Plaintext* plaintext);
@@ -3375,9 +3379,13 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Performs partial decryption as the lead decryption party (Threshold FHE).
      *
+     * In CKKS, the share of a ciphertext with noise scaling degree > 1 is rescaled to degree 1 before its noise is
+     * added, in every decryption noise mode, and has the metadata of the rescaled share.
+     *
      * @param ciphertextVec  Vector of ciphertexts to decrypt.
      * @param privateKey     Secret key share of the lead party.
      * @return Vector of partially decrypted ciphertexts.
+     * @throws OpenFHEException if too few RNS limbs are left for the pending rescales.
      */
     std::vector<Ciphertext<Element>> MultipartyDecryptLead(const std::vector<Ciphertext<Element>>& ciphertextVec,
                                                            const PrivateKey<Element> privateKey) const {
@@ -3394,9 +3402,12 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Performs partial decryption by non-lead parties in a Threshold FHE setting.
      *
+     * A CKKS ciphertext with pending rescales is handled as in MultipartyDecryptLead().
+     *
      * @param ciphertextVec  Vector of ciphertexts to decrypt.
      * @param privateKey     Secret key share of a non-lead party.
      * @return Vector of partially decrypted ciphertexts.
+     * @throws OpenFHEException if too few RNS limbs are left for the pending rescales.
      */
     std::vector<Ciphertext<Element>> MultipartyDecryptMain(const std::vector<Ciphertext<Element>>& ciphertextVec,
                                                            const PrivateKey<Element> privateKey) const {

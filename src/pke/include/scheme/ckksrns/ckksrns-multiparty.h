@@ -90,6 +90,17 @@ class MultipartyCKKSRNS : public MultipartyRNS {
                                           ConstCiphertext<DCRTPoly> a,
                                           ConstCiphertext<DCRTPoly> ciphertext) const override;
 
+  protected:
+    /**
+     * Threshold FHE: rescales the share of a ciphertext with pending rescales (noise scaling degree > 1) to noise
+     * scaling degree 1, for which the decryption noise is calibrated, by PKECKKSRNS::PendingRescaleTowers() towers.
+     *
+     * @param share the partial decryption without noise.
+     * @throws OpenFHEException if too few towers are left for the pending rescales.
+     */
+    void AdjustDecryptionShareInPlace(Ciphertext<DCRTPoly>& share) const override;
+
+  public:
     /////////////////////////////////////
     // SERIALIZATION
     /////////////////////////////////////
