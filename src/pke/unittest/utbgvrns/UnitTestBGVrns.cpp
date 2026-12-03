@@ -41,9 +41,7 @@
 #include "UnitTestCryptoContext.h"
 #include "UnitTestMetadataTest.h"
 #include "UnitTestUtils.h"
-#include "gen-cryptocontext.h"
 #include "gtest/gtest.h"
-#include "scheme/bgvrns/gen-cryptocontext-bgvrns.h"
 
 using namespace lbcrypto;
 
@@ -61,6 +59,7 @@ enum TEST_CASE_TYPE : int {
     CRYPTOPARAMS_VALIDATION_UTBGVRNS,
     MULT_PLAINTEXT_AT_LEVEL_UTBGVRNS,
     PARAMGEN_SIZEP_UTBGVRNS,
+    PARAMGEN_HYBRID_UTBGVRNS,
 };
 
 static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
@@ -101,6 +100,9 @@ static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
             break;
         case PARAMGEN_SIZEP_UTBGVRNS:
             typeName = "PARAMGEN_SIZEP_UTBGVRNS";
+            break;
+        case PARAMGEN_HYBRID_UTBGVRNS:
+            typeName = "PARAMGEN_HYBRID_UTBGVRNS";
             break;
         default:
             typeName = "UNKNOWN_UTBGVRNS";
@@ -274,6 +276,12 @@ static std::vector<TEST_CASE_UTBGVRNS> testCasesUTBGVRNS = {
     { PARAMGEN_SIZEP_UTBGVRNS, "06", {BGVRNS_SCHEME, DFLT,     13,         DFLT,       DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           DFLT,    HYBRID, FIXEDAUTO,       4,       PTM,    DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
     // the moduli after the first one differ enough in size here that sizing all of them by the smallest one is not enough
     { PARAMGEN_SIZEP_UTBGVRNS, "07", {BGVRNS_SCHEME, DFLT,     13,         DFLT,       DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           DFLT,    HYBRID, FLEXIBLEAUTOEXT, DFLT,    2,      DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    // TestType,               Descr,  Scheme,        RDim,     MultDepth,  SModSize,   DSize,    BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize,       SecLvl,  KSTech, ScalTech,        LDigits, PtMod, StdDev,   EvalAddCt, KSCt, MultTech, EncTech, PREMode, MultipartyMode
+    { PARAMGEN_HYBRID_UTBGVRNS, "01", {BGVRNS_SCHEME, DFLT,     2,          DFLT,       DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           DFLT,    HYBRID, FIXEDAUTO,       DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    { PARAMGEN_HYBRID_UTBGVRNS, "02", {BGVRNS_SCHEME, DFLT,     2,          DFLT,       DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           DFLT,    HYBRID, FLEXIBLEAUTO,    DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    { PARAMGEN_HYBRID_UTBGVRNS, "03", {BGVRNS_SCHEME, DFLT,     2,          DFLT,       DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           DFLT,    HYBRID, FLEXIBLEAUTOEXT, DFLT,    PTM,   DFLT,     DFLT,      10000, DFLT,    DFLT,    DFLT}, },
+    // multiparty noise flooding adds moduli to Q
+    { PARAMGEN_HYBRID_UTBGVRNS, "04", {BGVRNS_SCHEME, DFLT,     2,          DFLT,       DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           DFLT,    HYBRID, FIXEDAUTO,       DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT,    NOISE_FLOODING_MULTIPARTY}, },
 };
 // clang-format on
 //===========================================================================================================
@@ -1205,6 +1213,39 @@ class UTBGVRNS : public ::testing::TestWithParam<TEST_CASE_UTBGVRNS> {
             UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
         }
     }
+
+    // The parameter generation selects the moduli before GetNumPartQ() and GetNumPerPartQ() are set, so the noise
+    // estimate must not depend on them: running the parameter generation again on the generated parameters, where
+    // both are set, has to select the same moduli.
+    void UnitTest_ParamGenHybrid(const TEST_CASE_UTBGVRNS& testData, const std::string& failmsg = std::string()) {
+        try {
+            CryptoContext<Element> cc(UnitTestGenerateContext(testData.params));
+            const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersBGVRNS>(cc->GetCryptoParameters());
+
+            auto getModuli = [&cryptoParams]() {
+                std::vector<NativeInteger> moduli;
+                for (const auto& p : cryptoParams->GetElementParams()->GetParams())
+                    moduli.push_back(p->GetModulus());
+                return moduli;
+            };
+            const auto moduli = getModuli();
+
+            // the same arguments as for the first run: the test cases keep the default (0) ring dimension, first
+            // modulus size and scaling modulus size
+            cc->GetScheme()->ParamsGenBGVRNS(cryptoParams, cryptoParams->GetEvalAddCount(),
+                                             cryptoParams->GetKeySwitchCount(), 0,
+                                             cryptoParams->GetMultiplicativeDepth() + 1, 0, 0,
+                                             cryptoParams->GetNumPartQ(), cryptoParams->GetPRENumHops());
+
+            EXPECT_EQ(moduli, getModuli()) << failmsg << " the second run selects other moduli";
+        } catch (std::exception& e) {
+            std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
+            // make it fail
+            EXPECT_TRUE(0 == 1) << failmsg;
+        } catch (...) {
+            UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
+        }
+    }
 };
 //===========================================================================================================
 TEST_P(UTBGVRNS, BGVRNS) {
@@ -1248,39 +1289,12 @@ TEST_P(UTBGVRNS, BGVRNS) {
         case PARAMGEN_SIZEP_UTBGVRNS:
             UnitTest_ParamGenSizeP(test, test.buildTestName());
             break;
+        case PARAMGEN_HYBRID_UTBGVRNS:
+            UnitTest_ParamGenHybrid(test, test.buildTestName());
+            break;
         default:
             break;
     }
 }
 
 INSTANTIATE_TEST_SUITE_P(UnitTests, UTBGVRNS, ::testing::ValuesIn(testCasesUTBGVRNS), testName);
-
-// The HYBRID key-switching term of the noise estimate must use the number of digits and of towers per digit of the
-// parameters being generated. Running the parameter generation again on the generated parameters, where
-// GetNumPartQ() and GetNumPerPartQ() are already set, must therefore select the same moduli.
-TEST(UTBGVRNS_PARAMGEN, HybridKeySwitchingDigitTerm) {
-    for (auto scalTech : {FIXEDAUTO, FLEXIBLEAUTO, FLEXIBLEAUTOEXT}) {
-        CCParams<CryptoContextBGVRNS> parameters;
-        parameters.SetPlaintextModulus(65537);
-        parameters.SetMultiplicativeDepth(2);
-        parameters.SetScalingTechnique(scalTech);
-
-        CryptoContext<DCRTPoly> cc = GenCryptoContext(parameters);
-        const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersBGVRNS>(cc->GetCryptoParameters());
-
-        auto getModuli = [&cryptoParams]() {
-            std::vector<NativeInteger> moduli;
-            for (const auto& p : cryptoParams->GetElementParams()->GetParams())
-                moduli.push_back(p->GetModulus());
-            return moduli;
-        };
-        const auto moduli = getModuli();
-
-        cc->GetScheme()->ParamsGenBGVRNS(cryptoParams, parameters.GetEvalAddCount(), parameters.GetKeySwitchCount(),
-                                         2 * parameters.GetRingDim(), parameters.GetMultiplicativeDepth() + 1,
-                                         parameters.GetFirstModSize(), parameters.GetScalingModSize(),
-                                         cryptoParams->GetNumPartQ(), parameters.GetPRENumHops());
-
-        EXPECT_EQ(moduli, getModuli()) << "scaling technique: " << scalTech;
-    }
-}
