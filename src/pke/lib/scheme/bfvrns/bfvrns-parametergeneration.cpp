@@ -53,6 +53,8 @@ bool ParameterGenerationBFVRNS::ParamsGenBFVRNSInternal(std::shared_ptr<CryptoPa
                                                         uint32_t evalAddCount, uint32_t multiplicativeDepth,
                                                         uint32_t keySwitchCount, size_t dcrtBits, uint32_t nCustom,
                                                         uint32_t numDigits) const {
+    // discards the number of auxiliary moduli saved by EstimateLogP() if parameter generation throws
+    const CryptoParametersRNS::LogPEstimateGuard logPEstimateGuard;
     if (!cryptoParams)
         OPENFHE_THROW("No crypto parameters are supplied to BFVrns ParamsGen");
 

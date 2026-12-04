@@ -39,6 +39,7 @@ BGV implementation. See https://eprint.iacr.org/2021/204 for details.
 
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -48,6 +49,18 @@ BGV implementation. See https://eprint.iacr.org/2021/204 for details.
 #include "scheme/bgvrns/bgvrns-cryptoparameters.h"
 
 namespace lbcrypto {
+
+namespace {
+
+// Error for a CRT modulus that the noise estimates need to be larger than the native word allows
+std::string ModulusTooLargeMessage(const std::string& which, uint64_t plainModulus, uint32_t modSize) {
+    return "The " + which + " CRT modulus needs more than " + std::to_string(modSize) +
+           " bits for the plaintext modulus " + std::to_string(plainModulus) +
+           ". Reduce the plaintext modulus, the number of additions or key switches per level, or the digit size. " +
+           "We do not support moduli greater than " + std::to_string(DCRT_MODULUS::MAX_SIZE) + " bits.";
+}
+
+}  // namespace
 
 uint32_t ParameterGenerationBGVRNS::computeRingDimension(
         const std::shared_ptr<CryptoParametersBase<DCRTPoly>>& cryptoParams, uint32_t qBound,
@@ -145,7 +158,7 @@ BGVNoiseEstimates ParameterGenerationBGVRNS::computeNoiseEstimates(
                              noisePerLevel);
 }
 
-uint64_t ParameterGenerationBGVRNS::getCyclicOrder(const uint32_t ringDimension, const int plainModulus,
+uint64_t ParameterGenerationBGVRNS::getCyclicOrder(const uint32_t ringDimension, const PlaintextModulus plainModulus,
                                                    const ScalingTechnique scalTech) const {
     // Moduli need to be primes that are 1 (mod 2n)
     uint32_t cyclOrder = 2 * ringDimension;
@@ -153,8 +166,8 @@ uint64_t ParameterGenerationBGVRNS::getCyclicOrder(const uint32_t ringDimension,
 
     if (scalTech == FIXEDAUTO) {
         // In FIXEDAUTO, moduli also need to be 1 (mod t)
-        uint32_t plaintextModulus = plainModulus;
-        uint32_t pow2ptm = 1;  // The largest power of 2 dividing ptm (check whether it
+        PlaintextModulus plaintextModulus = plainModulus;
+        uint64_t pow2ptm = 1;  // The largest power of 2 dividing ptm (check whether it
                                // is larger than cyclOrder or not)
         while (plaintextModulus % 2 == 0) {
             plaintextModulus >>= 1;
@@ -164,7 +177,9 @@ uint64_t ParameterGenerationBGVRNS::getCyclicOrder(const uint32_t ringDimension,
         if (pow2ptm < cyclOrder)
             pow2ptm = cyclOrder;
 
-        lcmCyclOrderPtm = static_cast<uint64_t>(pow2ptm) * plaintextModulus;
+        if (plaintextModulus > std::numeric_limits<uint64_t>::max() / pow2ptm)
+            OPENFHE_THROW("The plaintext modulus is too large for FIXEDAUTO: lcm(2n, t) does not fit in 64 bits");
+        lcmCyclOrderPtm = pow2ptm * plaintextModulus;
     } else {
         lcmCyclOrderPtm = cyclOrder;
     }
@@ -198,10 +213,8 @@ std::pair<std::vector<NativeInteger>, uint32_t> ParameterGenerationBGVRNS::compu
     else
         firstModLowerBound = 2.0 * plainModulus * noiseEstimates.noisePerLevel - plainModulus;
     uint32_t firstModSize = std::ceil(std::log2(firstModLowerBound));
-    if (firstModSize >= DCRT_MODULUS::MAX_SIZE) {
-        OPENFHE_THROW(std::string("Reduce the number of additions or key switches per level or the digit size. ") +
-                      "We do not support moduli greater than " + std::to_string(DCRT_MODULUS::MAX_SIZE) + " bits.");
-    }
+    if (firstModSize >= DCRT_MODULUS::MAX_SIZE)
+        OPENFHE_THROW(ModulusTooLargeMessage("first", plainModulus, firstModSize));
 
     moduliQ[0] = FirstPrime<NativeInteger>(firstModSize, cyclOrder);
 
@@ -242,10 +255,8 @@ std::pair<std::vector<NativeInteger>, uint32_t> ParameterGenerationBGVRNS::compu
         }
 
         uint32_t modSize = std::ceil(std::log2(modLowerBound));
-        if (modSize >= DCRT_MODULUS::MAX_SIZE) {
-            OPENFHE_THROW(std::string("Reduce the number of additions or key switches per level or the digit size. ") +
-                          "We do not support moduli greater than " + std::to_string(DCRT_MODULUS::MAX_SIZE) + " bits.");
-        }
+        if (modSize >= DCRT_MODULUS::MAX_SIZE)
+            OPENFHE_THROW(ModulusTooLargeMessage("scaling", plainModulus, modSize));
 
         // Compute moduli.
         moduliQ[1] = FirstPrime<NativeInteger>(modSize, cyclOrder);
@@ -358,9 +369,11 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
                                                         uint32_t evalAddCount, uint32_t keySwitchCount,
                                                         uint32_t cyclOrder, uint32_t numPrimes, uint32_t firstModSize,
                                                         uint32_t dcrtBits, uint32_t numPartQ, uint32_t numHops) const {
+    // discards the number of auxiliary moduli saved by EstimateLogP() if parameter generation throws
+    const CryptoParametersRNS::LogPEstimateGuard logPEstimateGuard;
     const auto cryptoParamsBGVRNS = std::dynamic_pointer_cast<CryptoParametersBGVRNS>(cryptoParams);
 
-    uint32_t ptm = cryptoParamsBGVRNS->GetPlaintextModulus();
+    PlaintextModulus ptm = cryptoParamsBGVRNS->GetPlaintextModulus();
     KeySwitchTechnique ksTech = cryptoParamsBGVRNS->GetKeySwitchTechnique();
     ScalingTechnique scalTech = cryptoParamsBGVRNS->GetScalingTechnique();
     EncryptionTechnique encTech = cryptoParamsBGVRNS->GetEncryptionTechnique();
@@ -521,8 +534,8 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
         // FIXEDMANUAL mode
         cyclOrder = 2 * n;
         // For ModulusSwitching to work we need the moduli to be also congruent to 1 modulo ptm
-        uint32_t plaintextModulus = ptm;
-        uint32_t pow2ptm = 1;  // The largest power of 2 dividing ptm (check whether it
+        PlaintextModulus plaintextModulus = ptm;
+        uint64_t pow2ptm = 1;  // The largest power of 2 dividing ptm (check whether it
                                // is larger than cyclOrder or not)
         while (plaintextModulus % 2 == 0) {
             plaintextModulus >>= 1;
@@ -532,24 +545,64 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
         if (pow2ptm < cyclOrder)
             pow2ptm = cyclOrder;
 
-        modulusOrder = static_cast<uint64_t>(pow2ptm) * plaintextModulus;
+        if (plaintextModulus > std::numeric_limits<uint64_t>::max() / pow2ptm)
+            OPENFHE_THROW("The plaintext modulus is too large for FIXEDMANUAL: lcm(2n, t) does not fit in 64 bits");
+        modulusOrder = pow2ptm * plaintextModulus;
 
-        // Get the largest prime with size less or equal to firstModSize bits.
-        moduliQ[0] = LastPrime<NativeInteger>(firstModSize, modulusOrder);
-        rootsQ[0] = RootOfUnity<NativeInteger>(cyclOrder, moduliQ[0]);
+        // A prime that is 1 modulo modulusOrder must be larger than modulusOrder.
+        const uint32_t minModSize = (numPrimes > 1 && dcrtBits < firstModSize) ? dcrtBits : firstModSize;
+        if (GetMSB64(modulusOrder) > minModSize)
+            OPENFHE_THROW("The plaintext modulus is too large for FIXEDMANUAL: no modulus of " +
+                          std::to_string(minModSize) +
+                          " bits is 1 modulo lcm(2n, t) = " + std::to_string(modulusOrder));
 
-        if (numPrimes > 1) {
-            NativeInteger q =
-                    (firstModSize != dcrtBits) ? LastPrime<NativeInteger>(dcrtBits, modulusOrder) : moduliQ[0];
+        // Conservative limit of the plaintext modulus: a CRT modulus of the largest size must be above
+        // 2*t*V - t, where V is the bound of the fresh encryption noise (freshEncryptionNoise in
+        // computeNoiseEstimates()). The automatic scaling techniques select the first modulus by the same rule.
+        // It is not a necessary condition: Decrypt switches a ciphertext with several CRT moduli down to the
+        // first one, which leaves less noise than V. The limit is not applied to firstModSize.
+        const double Berr =
+                cryptoParamsBGVRNS->GetDistributionParameter() * std::sqrt(cryptoParamsBGVRNS->GetAssuranceMeasure());
+        const uint32_t thresholdParties = cryptoParamsBGVRNS->GetThresholdNumOfParties();
+        const double Bkey = (cryptoParamsBGVRNS->GetSecretKeyDist() == GAUSSIAN) ? std::sqrt(thresholdParties) * Berr :
+                                                                                   thresholdParties;
+        const double freshEncryptionNoise = Berr * (1. + 4. * std::sqrt(n) * Bkey);
+        const double freshModLowerBound = (2.0 * freshEncryptionNoise - 1.0) * ptm;
+        if (freshModLowerBound >= std::ldexp(1.0, DCRT_MODULUS::MAX_SIZE))
+            OPENFHE_THROW("Plaintext modulus t = " + std::to_string(ptm) +
+                          " exceeds the conservative fresh-ciphertext noise bound for ring dimension " +
+                          std::to_string(n) + " and the current noise parameters: satisfying the bound needs a " +
+                          std::to_string(static_cast<uint32_t>(std::floor(std::log2(freshModLowerBound))) + 1) +
+                          "-bit CRT modulus, and the largest supported size is " +
+                          std::to_string(DCRT_MODULUS::MAX_SIZE) + " bits");
 
-            moduliQ[1] = PreviousPrime<NativeInteger>(q, modulusOrder);
-            rootsQ[1] = RootOfUnity<NativeInteger>(cyclOrder, moduliQ[1]);
+        // Get the largest prime with size less or equal to firstModSize bits. Only about 2^size / modulusOrder
+        // candidates are 1 modulo modulusOrder, so the search fails when the plaintext modulus leaves too few.
+        try {
+            moduliQ[0] = LastPrime<NativeInteger>(firstModSize, modulusOrder);
 
-            for (size_t i = 2; i < numPrimes; i++) {
-                moduliQ[i] = PreviousPrime<NativeInteger>(moduliQ[i - 1], modulusOrder);
-                rootsQ[i] = RootOfUnity<NativeInteger>(cyclOrder, moduliQ[i]);
+            if (numPrimes > 1) {
+                NativeInteger q =
+                        (firstModSize != dcrtBits) ? LastPrime<NativeInteger>(dcrtBits, modulusOrder) : moduliQ[0];
+
+                moduliQ[1] = PreviousPrime<NativeInteger>(q, modulusOrder);
+                for (size_t i = 2; i < numPrimes; i++)
+                    moduliQ[i] = PreviousPrime<NativeInteger>(moduliQ[i - 1], modulusOrder);
             }
+        } catch (const OpenFHEException&) {
+            // a requested size above the maximum is reported by the prime search itself
+            if (firstModSize > DCRT_MODULUS::MAX_SIZE || dcrtBits > DCRT_MODULUS::MAX_SIZE)
+                throw;
+            OPENFHE_THROW(
+                    "The plaintext modulus is too large: there are not enough primes congruent to 1 modulo "
+                    "lcm(2n, t) = " +
+                    std::to_string(modulusOrder) + " for " + std::to_string(numPrimes) + " CRT moduli of " +
+                    std::to_string(firstModSize) + " (first) and " + std::to_string(dcrtBits) +
+                    " bits; decrease the plaintext modulus, the ring dimension or the number of moduli.");
         }
+
+        for (size_t i = 0; i < numPrimes; i++)
+            rootsQ[i] = RootOfUnity<NativeInteger>(cyclOrder, moduliQ[i]);
     }
     if (multipartyMode == NOISE_FLOODING_MULTIPARTY) {
         NativeInteger extraModulus = LastPrime<NativeInteger>(NoiseFlooding::MULTIPARTY_MOD_SIZE, modulusOrder);
@@ -587,41 +640,23 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
 
     // if no batch size was specified compute a default value
     if (encodingParams->GetBatchSize() == 0) {
-        // Check whether ptm and cyclOrder are coprime
-        uint32_t a, b, gcd;
-        if (cyclOrder > ptm) {
-            a = cyclOrder;
-            b = ptm;
-        } else {
-            b = cyclOrder;
-            a = ptm;
-        }
+        // Full packing by default. This is also the result for an even plaintext modulus, which is
+        // not coprime with the cyclotomic order (a power of two).
+        uint32_t batchSize = n;
+        if (ptm % 2 == 1) {
+            // For an odd plaintext modulus the batch size is n/d, where d is the multiplicative
+            // order of ptm modulo the cyclotomic order.
+            const uint64_t mask = cyclOrder - 1;  // x mod cyclOrder == x & mask
+            const uint64_t ptmMod = ptm & mask;
 
-        gcd = b;
-        while (b != 0) {
-            gcd = b;
-            b = a % b;
-            a = gcd;
-        }
+            uint32_t order = 1;
+            for (uint64_t power = ptmMod; power != 1; power = (power * ptmMod) & mask)
+                ++order;
 
-        // if ptm and CyclOrder are not coprime we set batchSize = n by default (for full packing)
-        uint32_t batchSize;
-        if (gcd != 1) {
-            batchSize = n;
-        } else {
-            // set batchsize to the actual batchsize i.e. n/d where d is the
-            // order of ptm mod CyclOrder
-            a = static_cast<uint64_t>(ptm) % cyclOrder;
-            b = 1;
-            while (a != 1) {
-                a = static_cast<uint64_t>(a * ptm) % cyclOrder;
-                b++;
-            }
-
-            if (n % b != 0)
+            if (n % order != 0)
                 OPENFHE_THROW("BGVrns.ParamsGen: something went wrong when computing the batchSize");
 
-            batchSize = n / b;
+            batchSize = n / order;
         }
 
         EncodingParams encodingParamsNew(

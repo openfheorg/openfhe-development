@@ -57,6 +57,8 @@ bool ParameterGenerationCKKSRNS::ParamsGenCKKSRNSInternal(std::shared_ptr<Crypto
                                                           uint32_t scalingModSize, uint32_t firstModSize,
                                                           uint32_t numPartQ,
                                                           CompressionLevel mPIntBootCiphertextCompressionLevel) const {
+    // discards the number of auxiliary moduli saved by EstimateLogP() if parameter generation throws
+    const CryptoParametersRNS::LogPEstimateGuard logPEstimateGuard;
     // the "const" modifier for cryptoParamsCKKSRNS and encodingParams below doesn't mean that the objects those 2 pointers
     // point to are const (not changeable). it means that the pointers themselves are const only.
     const auto cryptoParamsCKKSRNS = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cryptoParams);

@@ -265,6 +265,20 @@ class CryptoParametersRNS : public CryptoParametersRLWE<DCRTPoly> {
                                                     uint32_t compositeDegree = 1);
 
     /**
+     * Scope guard for parameter generation. EstimateLogP() saves the number of auxiliary moduli it estimated,
+     * and PrecomputeCRTTables() checks it against the number it selects. The guard discards the saved number
+     * when it is created and when it is destroyed, so that parameter generation that throws in between does not
+     * leave it behind for the next crypto context of the thread.
+     */
+    class LogPEstimateGuard {
+      public:
+        LogPEstimateGuard() noexcept;
+        ~LogPEstimateGuard() noexcept;
+        LogPEstimateGuard(const LogPEstimateGuard&) = delete;
+        LogPEstimateGuard& operator=(const LogPEstimateGuard&) = delete;
+    };
+
+    /**
      * Estimates the extra modulus bitsize needed for threshold FHE noise flooding (only for BGV and BFV)
      *
      * @return number of extra bits needed for noise flooding
