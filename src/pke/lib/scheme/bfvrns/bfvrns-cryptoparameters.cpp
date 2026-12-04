@@ -156,9 +156,10 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
             // in (-Q/2, Q/2], so its coefficients have a standard deviation of at most Q^2*sqrt(2*m*n)/12.
             // R >= 4*t*Q*sqrt(2*m*n) puts R/2 at 24 standard deviations of round(t*X/Q).
             // This is a statistical bound for ciphertext coefficients that are uniform modulo Q; the worst case
-            // (R > n*Q*t for m = 2, Sections 2.4 and 4.2 of https://eprint.iacr.org/2018/117) would add moduli
-            // for smaller t. A product of degree above maxRelinSkDeg sums more than m products, which lowers
-            // the margin (about 15 standard deviations for two degree-4 inputs with the default maxRelinSkDeg)
+            // (R > n*Q*t for m = 2, Sections 2.4 and 4.2 of https://eprint.iacr.org/2018/117) is sqrt(n)/8 times
+            // larger and would extend R at smaller t. A product of degree above maxRelinSkDeg sums more than m
+            // products, which lowers the margin (about 15 standard deviations for two degree-4 inputs with the
+            // default maxRelinSkDeg).
             const uint32_t m = GetMaxRelinSkDeg() / 2 + 1;
             const BigInteger minR =
                     modulusQ * BigInteger(t) * BigInteger(4 * static_cast<uint64_t>(std::ceil(std::sqrt(2.0 * m * n))));

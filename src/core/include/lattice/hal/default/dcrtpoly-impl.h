@@ -1560,7 +1560,7 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
             // (2 * sizeQ + sizeQ * (sizeQ + 1) / 2) * q_i * 2^{-53}
             // < 2^{qMSB + 2 * sizeQMSB - 53} <= 1/4, and the rounding will be correct.
             // The bound is about one bit conservative on purpose: counting half-ulps, the
-            // error stays below 1/8, half of the 1/4 that is needed, in both branches.
+            // error is at most 1/8, half of the 1/4 that is needed, for every t.
             if ((qMSB + sizeQMSB + tMSB) < 63) {
                 // No intermediate modulo reductions are needed in this case
                 // we fit in 63 bits, so we can do multiplications and
@@ -1681,7 +1681,7 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
             // (2 * sizeQ + sizeQ * (sizeQ + 1) / 2) * q_i * 2^{-53}
             // < 2^{qMSB + 2 * sizeQMSB - 53} <= 1/4, and the rounding will be correct.
             // The bound is about one bit conservative on purpose: counting half-ulps, the
-            // error stays below 1/8, half of the 1/4 that is needed, in both branches.
+            // error is at most 1/8, half of the 1/4 that is needed, for every t.
             if ((qMSB + tMSB + sizeQMSB) < 52) {
                 // No intermediate modulo reductions are needed in this case
                 // we fit in 52 bits, so we can do multiplications and
