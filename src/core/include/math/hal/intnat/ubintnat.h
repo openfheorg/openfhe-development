@@ -660,7 +660,12 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
     NativeIntegerT MultiplyAndRound(const NativeIntegerT& p, const NativeIntegerT& q) const {
         if (q.m_value == 0)
             OPENFHE_THROW("NativeIntegerT MultiplyAndRound: Divide by zero");
-        return static_cast<NativeInt>(p.ConvertToDouble() * (this->ConvertToDouble() / q.ConvertToDouble()) + 0.5);
+        const NativeInt h{q.m_value >> 1};
+        typeD prod;
+        MultD(m_value, p.m_value, prod);
+        prod.lo += h;
+        prod.hi += (prod.lo < h);
+        return {DivD(prod.hi, prod.lo, q.m_value)};
     }
 
     /**
@@ -672,10 +677,7 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
      * @return is the result of multiply and round operation.
      */
     NativeIntegerT& MultiplyAndRoundEq(const NativeIntegerT& p, const NativeIntegerT& q) {
-        if (q.m_value == 0)
-            OPENFHE_THROW("NativeIntegerT MultiplyAndRoundEq: Divide by zero");
-        return *this = static_cast<NativeInt>(p.ConvertToDouble() * (this->ConvertToDouble() / q.ConvertToDouble()) +
-                                              0.5);
+        return *this = MultiplyAndRound(p, q);
     }
 
     /**

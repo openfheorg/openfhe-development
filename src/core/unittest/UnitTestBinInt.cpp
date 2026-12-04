@@ -29,8 +29,10 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //==================================================================================
 
+#include <algorithm>
 #include <cstdint>
 #include <iostream>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -1258,4 +1260,33 @@ void GetInternalRepresentation(const std::string& msg) {
 
 TEST_F(UTBinInt, GetInternalRepresentation) {
     RUN_BIG_BACKENDS_INT(GetInternalRepresentation, "GetInternalRepresentation")
+}
+
+// NativeInteger::MultiplyAndRound returns r with r*q <= x*p + floor(q/2) < (r + 1)*q
+static void native_multiply_and_round_test() {
+    const uint32_t maxBits = std::min<uint32_t>(60, NativeInteger::MaxBits() - 4);
+    std::mt19937_64 rng(1);
+    auto random = [&rng](uint32_t bits) {
+        const uint64_t top = uint64_t(1) << (bits - 1);
+        return top | (rng() & (top - 1));
+    };
+
+    uint32_t wrong = 0;
+    for (uint32_t i = 0; i < 10000; ++i) {
+        const uint64_t q = random(2 + rng() % (maxBits - 1));
+        const uint64_t p = random(1 + rng() % maxBits);
+        const uint64_t x = rng() % q;
+        const BigInteger n = BigInteger(x) * BigInteger(p) + BigInteger(q >> 1);
+
+        NativeInteger y(x);
+        const BigInteger r(y.MultiplyAndRound(NativeInteger(p), NativeInteger(q)).ConvertToInt<uint64_t>());
+        wrong += !(r * BigInteger(q) <= n && n < (r + BigInteger(1)) * BigInteger(q));
+        y.MultiplyAndRoundEq(NativeInteger(p), NativeInteger(q));
+        wrong += (BigInteger(y.ConvertToInt<uint64_t>()) != r);
+    }
+    EXPECT_EQ(wrong, 0U);
+}
+
+TEST_F(UTBinInt, native_multiply_and_round) {
+    native_multiply_and_round_test();
 }
