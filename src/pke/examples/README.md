@@ -144,7 +144,7 @@ The default values for all the parameters can be found in [gen-cryptocontext-par
 
 If the set function is called for a parameter which is not available for the given scheme, then an exception will be thrown at run-time.
 
-**PlaintextModulus ptModulus (BGV/BFV only)** - impacts noise growth and has to be set by user as it can not be zero. The set method is `SetPlaintextModulus`. In BGV with **scalTech = FIXEDMANUAL** or **FIXEDAUTO** every ciphertext modulus has to be 1 modulo both the plaintext modulus and twice the ring dimension, so a large plaintext modulus leaves few or no suitable primes and parameter generation throws an exception.
+**PlaintextModulus ptModulus (BGV/BFV only)** - impacts noise growth and has to be set by user as it can not be zero. The set method is `SetPlaintextModulus`.
 
 **uint32_t digitSize** - used in digit decomposition and impacts noise growth. The set method is `SetDigitSize`.
 
