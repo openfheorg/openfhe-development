@@ -361,6 +361,8 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
                                                         uint32_t evalAddCount, uint32_t keySwitchCount,
                                                         uint32_t cyclOrder, uint32_t numPrimes, uint32_t firstModSize,
                                                         uint32_t dcrtBits, uint32_t numPartQ, uint32_t numHops) const {
+    // discards the number of auxiliary moduli saved by EstimateLogP() if parameter generation throws
+    const CryptoParametersRNS::LogPEstimateGuard logPEstimateGuard;
     const auto cryptoParamsBGVRNS = std::dynamic_pointer_cast<CryptoParametersBGVRNS>(cryptoParams);
 
     PlaintextModulus ptm = cryptoParamsBGVRNS->GetPlaintextModulus();

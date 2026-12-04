@@ -45,8 +45,9 @@
 
 namespace lbcrypto {
 namespace {
-// global used to validate the estimated sizeP value
-uint32_t sizeP_estimate_global{};
+// sizeP estimated by EstimateLogP(), saved for PrecomputeCRTTables() to validate the sizeP it selects; 0 if
+// there is no estimate. Parameter generation runs in one thread, so every thread has its own value.
+thread_local uint32_t sizeP_estimate_global{};
 
 // The HYBRID digit partition is uniform: ceil(sizeQ / numPartQ) towers go into every digit, so the last digit
 // comes out empty unless sizeQ > ceil(sizeQ / numPartQ) * (numPartQ - 1). Which counts satisfy that depends on
@@ -160,15 +161,12 @@ void CryptoParametersRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scaling
                                   4;
         if (static_cast<uint64_t>(sizeP) * auxBits - maxBits < margin)
             ++sizeP;
-        // validate the estimated sizeP value
-        if (sizeP_estimate_global > 0) {
-            if (sizeP > sizeP_estimate_global) {
-                auto str = "EstimateLogP() failure: expected sizeP [" + std::to_string(sizeP_estimate_global) +
-                           "], but got sizeP [" + std::to_string(sizeP) + "]";
-                OPENFHE_THROW(str);
-            }
-            // reset sizeP_estimate_global before the next use
-            sizeP_estimate_global = 0;
+        // validate the estimated sizeP value; it is reset before the next use, also when the validation fails
+        const uint32_t sizePEstimate = std::exchange(sizeP_estimate_global, 0);
+        if (sizePEstimate > 0 && sizeP > sizePEstimate) {
+            auto str = "EstimateLogP() failure: expected sizeP [" + std::to_string(sizePEstimate) +
+                       "], but got sizeP [" + std::to_string(sizeP) + "]";
+            OPENFHE_THROW(str);
         }
 
         uint64_t primeStep = FindAuxPrimeStep();
@@ -506,6 +504,14 @@ std::pair<double, uint32_t> CryptoParametersRNS::EstimateLogP(uint32_t numPartQ,
     sizeP_estimate_global = sizeP;
 
     return std::make_pair(sizeP * auxBits, sizeP);
+}
+
+CryptoParametersRNS::LogPEstimateGuard::LogPEstimateGuard() noexcept {
+    sizeP_estimate_global = 0;
+}
+
+CryptoParametersRNS::LogPEstimateGuard::~LogPEstimateGuard() noexcept {
+    sizeP_estimate_global = 0;
 }
 
 }  // namespace lbcrypto

@@ -114,3 +114,25 @@ TEST_F(UTGENERAL_CRYPTOCONTEXTS, coexisting_ckks_cryptocontexts) {
     EXPECT_TRUE(checkEquality(values, results->GetRealPackedValue(), epsilon))
             << "static data for the first cryptocontext may be overriden";
 }
+
+// Parameter generation that throws must not affect the next crypto context. BGV estimates the number of
+// auxiliary moduli of HYBRID key switching and then rejects the plaintext modulus: lcm(2n, t) does not fit in
+// 64 bits. The CKKS context needs more auxiliary moduli than that estimate, which used to be left behind.
+TEST_F(UTGENERAL_CRYPTOCONTEXTS, cryptocontext_after_rejected_parameters) {
+    CCParams<CryptoContextBGVRNS> parametersBGV;
+    parametersBGV.SetPlaintextModulus((uint64_t(1) << 52) + 1);
+    parametersBGV.SetMultiplicativeDepth(2);
+    parametersBGV.SetScalingTechnique(FIXEDMANUAL);
+    parametersBGV.SetKeySwitchTechnique(HYBRID);
+    parametersBGV.SetRingDim(4096);
+    parametersBGV.SetSecurityLevel(HEStd_NotSet);
+    EXPECT_THROW(GenCryptoContext(parametersBGV), OpenFHEException);
+
+    CCParams<CryptoContextCKKSRNS> parametersCKKS;
+    parametersCKKS.SetMultiplicativeDepth(10);
+    parametersCKKS.SetScalingModSize(50);
+    parametersCKKS.SetKeySwitchTechnique(HYBRID);
+    parametersCKKS.SetRingDim(4096);
+    parametersCKKS.SetSecurityLevel(HEStd_NotSet);
+    EXPECT_NO_THROW(GenCryptoContext(parametersCKKS));
+}
