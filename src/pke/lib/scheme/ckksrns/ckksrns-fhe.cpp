@@ -3872,12 +3872,12 @@ void FHECKKSRNS::FitToNativeVector(uint32_t ringDim, const std::vector<int64_t>&
     if (e >= 1) {
         const uint64_t half{static_cast<uint64_t>(bigBound) >> 1};
         const uint64_t diffR{(static_cast<uint64_t>(bigBound) - q) % q};
-        const uint64_t mu{static_cast<uint64_t>((static_cast<unsigned __int128>(1) << (64 + e)) / q)};
+        const uint64_t mu{static_cast<uint64_t>((static_cast<uint128_t>(1) << (64 + e)) / q)};
         for (uint32_t i = 0; i < dslots; ++i) {
             const uint64_t v{static_cast<uint64_t>(vec[i])};
             uint64_t av{v};
             if (av >= q) {
-                av -= static_cast<uint64_t>((static_cast<unsigned __int128>(v) * mu) >> 64 >> e) * q;
+                av -= static_cast<uint64_t>((static_cast<uint128_t>(v) * mu) >> 64 >> e) * q;
                 if (av >= q)
                     av -= q;
             }
@@ -4761,7 +4761,7 @@ std::vector<NativeInteger> RaiseConstantModq(double x, const std::shared_ptr<DCR
         R *= static_cast<long double>(params[j]->GetModulus().ConvertToDouble());
     std::vector<NativeInteger> constants(size);
 #if defined(HAVE_INT128) || NATIVEINT == 128
-    const unsigned __int128 c = static_cast<unsigned __int128>(std::roundl(static_cast<long double>(x) * R));
+    const uint128_t c = static_cast<uint128_t>(std::roundl(static_cast<long double>(x) * R));
     for (uint32_t i = 0; i < size; ++i)
         constants[i] =
                 NativeInteger(static_cast<BasicInteger>(c % params[i]->GetModulus().ConvertToInt<BasicInteger>()));

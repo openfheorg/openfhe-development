@@ -36,8 +36,10 @@ BFV implementation. See https://eprint.iacr.org/2021/204 for details.
 #include "scheme/bfvrns/bfvrns-cryptoparameters.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace lbcrypto {
@@ -65,6 +67,9 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
 
     const auto BarrettBase128Bit(BigInteger(1).LShiftEq(128));
     for (const auto& p : paramsQ) {
+        if (t >= p->GetModulus())
+            OPENFHE_THROW("BFV needs a plaintext modulus smaller than every CRT modulus: " + t.ToString() +
+                          " is not smaller than " + p->GetModulus().ToString());
         m_tInvModq.emplace_back(t.ModInverse(p->GetModulus()));
         m_modqBarrettMu.emplace_back((BarrettBase128Bit / BigInteger(p->GetModulus())).ConvertToInt<DoubleNativeInt>());
         moduliQ.emplace_back(p->GetModulus());
@@ -95,6 +100,10 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
 
     // BFVrns : Encrypt : With extra
     if (encTech == EXTENDED) {
+        if (t >= modulusr)
+            OPENFHE_THROW("BFV with EXTENDED encryption needs a plaintext modulus smaller than " + modulusr.ToString() +
+                          ", the modulus it adds to the CRT moduli");
+
         std::vector<NativeInteger> moduliQr(sizeQ + 1);
         std::vector<NativeInteger> rootsQr(sizeQ + 1);
 
@@ -139,6 +148,30 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
             moduliR[j] = PreviousPrime<NativeInteger>(moduliR[j - 1], 2 * n);
             rootsR[j] = RootOfUnity<NativeInteger>(2 * n, moduliR[j]);
             m_modrBarrettMu[j] = (BarrettBase128Bit / BigInteger(moduliR[j])).ConvertToInt<DoubleNativeInt>();
+        }
+
+        if (multTech == HPS) {
+            // EvalMult switches round(t*X/Q) from R to Q, which needs |round(t*X/Q)| < R/2. A component X of the
+            // tensor product sums up to m = maxRelinSkDeg/2 + 1 products of polynomials with coefficients uniform
+            // in (-Q/2, Q/2], so its coefficients have a standard deviation of at most Q^2*sqrt(2*m*n)/12.
+            // R >= 4*t*Q*sqrt(2*m*n) puts R/2 at 24 standard deviations of round(t*X/Q).
+            // This is a statistical bound for ciphertext coefficients that are uniform modulo Q; the worst case
+            // (R > n*Q*t for m = 2, Sections 2.4 and 4.2 of https://eprint.iacr.org/2018/117) is sqrt(n)/8 times
+            // larger and would extend R at smaller t. A product of degree above maxRelinSkDeg sums more than m
+            // products, which lowers the margin (about 15 standard deviations for two degree-4 inputs with the
+            // default maxRelinSkDeg).
+            const uint32_t m = GetMaxRelinSkDeg() / 2 + 1;
+            const BigInteger minR =
+                    modulusQ * BigInteger(t) * BigInteger(4 * static_cast<uint64_t>(std::ceil(std::sqrt(2.0 * m * n))));
+            BigInteger prodR(1);
+            for (const auto& r : moduliR)
+                prodR = prodR * BigInteger(r);
+            while (prodR < minR) {
+                moduliR.push_back(PreviousPrime<NativeInteger>(moduliR.back(), 2 * n));
+                rootsR.push_back(RootOfUnity<NativeInteger>(2 * n, moduliR.back()));
+                prodR = prodR * BigInteger(moduliR.back());
+                ++sizeR;
+            }
         }
 
         ChineseRemainderTransformFTT<NativeVector>().PreCompute(rootsR, 2 * n, moduliR);
@@ -406,13 +439,16 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
         /////////////////////////////////////
 
         uint32_t qMSB = (*std::max_element(moduliQ.begin(), moduliQ.end())).GetMSB();
+        if (qMSB > MAX_MODULUS_SIZE64)
+            OPENFHE_THROW("BFV decryption with HPS multiplication supports CRT moduli of at most " +
+                          std::to_string(MAX_MODULUS_SIZE64) + " bits");
 
         uint32_t sizeQMSB = GetMSB64(sizeQ);
 
         m_tQHatInvModqDivqModt.resize(sizeQ);
         m_tQHatInvModqDivqModtPrecon.resize(sizeQ);
         m_tQHatInvModqDivqFrac.resize(sizeQ);
-        if (qMSB + sizeQMSB < 52) {
+        if (qMSB + 2 * sizeQMSB < 52) {
             for (uint32_t i = 0; i < sizeQ; ++i) {
                 BigInteger qi(moduliQ[i].ConvertToInt());
                 BigInteger tQHatInvModqi =
@@ -631,6 +667,13 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
     /////////////////////////////////////
 
     if (multTech == BEHZ) {
+        // Decrypt works modulo t*gamma with ModMulFastConst and ModAddFast, which are exact for moduli that have
+        // fewer bits than NativeInteger
+        const uint32_t maxBitsT = NativeInteger::MaxBits() - GetMSB(m_gamma);
+        if (t.GetMSB() > maxBitsT)
+            OPENFHE_THROW("BFV with BEHZ multiplication supports plaintext moduli of at most " +
+                          std::to_string(maxBitsT) + " bits; use HPS, HPSPOVERQ or HPSPOVERQLEVELED for larger ones");
+
         m_moduliQ = moduliQ;
         m_numq = sizeQ;
 
@@ -817,7 +860,7 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
 
         m_tgamma = tgamma;
 
-        // Populate [-1/q_i]_{t*gamma} (t*gamma < 2^58)
+        // Populate [-1/q_i]_{t*gamma}
         m_negInvqModtgamma.resize(m_numq);
         m_negInvqModtgammaPrecon.resize(m_numq);
         for (uint32_t i = 0; i < m_numq; ++i) {

@@ -1547,13 +1547,20 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
     // For power of two t we can do modulo reduction easily
     if (IsPowerOfTwo(t.ConvertToInt())) {
         uint64_t tMinus1 = t.ConvertToInt() - 1;
-        // We try to keep floating point error of
-        // \sum x_i*tQHatInvModqDivqFrac[i] small.
-        if (qMSB + sizeQMSB < 52) {
-            // In our settings x_i <= q_i/2 and for double type floating point
-            // error is bounded by 2^{-53}. Thus the floating point error is bounded
-            // by sizeQ * q_i/2 * 2^{-53}. In case of qMSB + sizeQMSB < 52 the error
-            // is bounded by 1/4, and the rounding will be correct.
+        // The floating point error of \sum x_i*tQHatInvModqDivqFrac[i] has to stay
+        // below 1/4. The message is encoded as round(Q*m/t), for which decryption is
+        // correct for noise below Q/(2t) - 1/2 (Eq. (8) in https://eprint.iacr.org/2021/204).
+        // Parameter generation keeps the noise below Q/(4t), half of that, as in Eq. (10)
+        // of https://eprint.iacr.org/2018/117, so t*x/Q is within 1/4 of an integer.
+        if (qMSB + 2 * sizeQMSB < 52) {
+            // Here x_i < q_i < 2^{qMSB}, the fractions are in [0, 1), and every
+            // product and every partial sum is rounded to a double with a relative
+            // error of at most 2^{-53}. The partial sums grow up to sizeQ * q_i, so
+            // the floating point error is bounded by
+            // (2 * sizeQ + sizeQ * (sizeQ + 1) / 2) * q_i * 2^{-53}
+            // < 2^{qMSB + 2 * sizeQMSB - 53} <= 1/4, and the rounding will be correct.
+            // The bound is about one bit conservative on purpose: counting half-ulps, the
+            // error is at most 1/8, half of the 1/4 that is needed, for every t.
             if ((qMSB + sizeQMSB + tMSB) < 63) {
                 // No intermediate modulo reductions are needed in this case
                 // we fit in 63 bits, so we can do multiplications and
@@ -1577,15 +1584,14 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
                     coefficients[ri] = intSum.ConvertToInt() & tMinus1;
                 }
             } else {
-                // In case of qMSB + sizeQMSB >= 52 we decompose x_i in the basis
+                // In case of qMSB + 2 * sizeQMSB >= 52 we decompose x_i in the basis
                 // B=2^{qMSB/2} And split the sum \sum x_i*tQHatInvModqDivqFrac[i] to
                 // the sum \sum xLo_i*tQHatInvModqDivqFrac[i] +
                 // xHi_i*tQHatInvModqBDivqFrac[i] with also precomputed
                 // tQHatInvModqBDivqFrac = Frac{t*QHatInv_i*B/q_i} In our settings q_i <
-                // 2^60, so xLo_i, xHi_i < 2^30 and for double type floating point error
-                // is bounded by 2^{-53}. Thus the floating point error is bounded by
-                // sizeQ * 2^30 * 2^{-53}. We always have sizeQ < 2^11, which means the
-                // error is bounded by 1/4, and the rounding will be correct.
+                // 2^60, so xLo_i, xHi_i < 2^30, and the same bound over the 2 * sizeQ
+                // terms gives a floating point error below 2^{2 * sizeQMSB - 21}.
+                // For sizeQ < 2^9 the error is below 1/4, and the rounding will be correct.
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
                 for (uint32_t ri = 0; ri < ringDim; ++ri) {
                     double floatSum = 0.5;
@@ -1660,20 +1666,27 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
         }
     } else {
         // non-power of two: modular reduction is more expensive
-        double td = t.ConvertToInt();
-        double tInv = 1. / td;
-        // We try to keep floating point error of
-        // \sum x_i*tQHatInvModqDivqFrac[i] small.
-        if (qMSB + sizeQMSB < 52) {
-            // In our settings x_i <= q_i/2 and for double type floating point
-            // error is bounded by 2^{-53}. Thus the floating point error is bounded
-            // by sizeQ * q_i/2 * 2^{-53}. In case of qMSB + sizeQMSB < 52 the error
-            // is bounded by 1/4, and the rounding will be correct.
+        // the reduced terms are summed without reduction when the sum fits in 63 bits
+        const bool lazySum = (tMSB + sizeQMSB) < 63;
+        // The floating point error of \sum x_i*tQHatInvModqDivqFrac[i] has to stay
+        // below 1/4. The message is encoded as round(Q*m/t), for which decryption is
+        // correct for noise below Q/(2t) - 1/2 (Eq. (8) in https://eprint.iacr.org/2021/204).
+        // Parameter generation keeps the noise below Q/(4t), half of that, as in Eq. (10)
+        // of https://eprint.iacr.org/2018/117, so t*x/Q is within 1/4 of an integer.
+        if (qMSB + 2 * sizeQMSB < 52) {
+            // Here x_i < q_i < 2^{qMSB}, the fractions are in [0, 1), and every
+            // product and every partial sum is rounded to a double with a relative
+            // error of at most 2^{-53}. The partial sums grow up to sizeQ * q_i, so
+            // the floating point error is bounded by
+            // (2 * sizeQ + sizeQ * (sizeQ + 1) / 2) * q_i * 2^{-53}
+            // < 2^{qMSB + 2 * sizeQMSB - 53} <= 1/4, and the rounding will be correct.
+            // The bound is about one bit conservative on purpose: counting half-ulps, the
+            // error is at most 1/8, half of the 1/4 that is needed, for every t.
             if ((qMSB + tMSB + sizeQMSB) < 52) {
                 // No intermediate modulo reductions are needed in this case
                 // we fit in 52 bits, so we can do multiplications and
                 // additions without modulo reduction, and do modulo reduction
-                // only once using floating point techniques
+                // only once
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
                 for (uint32_t ri = 0; ri < ringDim; ++ri) {
                     double floatSum = 0.0;
@@ -1687,23 +1700,19 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
                         tmp.MulEqFast(tQHatInvModqDivqModt[i]);
                         intSum.AddEqFast(tmp);
                     }
-                    // compute modulo reduction by finding the quotient using doubles
-                    // and then substracting quotient * t
-                    floatSum += intSum.ConvertToInt();
-                    floatSum -= td * static_cast<uint64_t>(floatSum * tInv);
                     // rounding
-                    coefficients[ri] = static_cast<uint64_t>(floatSum + 0.5);
+                    intSum += static_cast<uint64_t>(floatSum + 0.5);
+                    coefficients[ri] = intSum.Mod(t);
                 }
             } else {
-                // In case of qMSB + sizeQMSB >= 52 we decompose x_i in the basis
+                // In case of qMSB + 2 * sizeQMSB >= 52 we decompose x_i in the basis
                 // B=2^{qMSB/2} And split the sum \sum x_i*tQHatInvModqDivqFrac[i] to
                 // the sum \sum xLo_i*tQHatInvModqDivqFrac[i] +
                 // xHi_i*tQHatInvModqBDivqFrac[i] with also precomputed
                 // tQHatInvModqBDivqFrac = Frac{t*QHatInv_i*B/q_i} In our settings q_i <
-                // 2^60, so xLo_i, xHi_i < 2^30 and for double type floating point error
-                // is bounded by 2^{-53}. Thus the floating point error is bounded by
-                // sizeQ * 2^30 * 2^{-53}. We always have sizeQ < 2^11, which means the
-                // error is bounded by 1/4, and the rounding will be correct.
+                // 2^60, so xLo_i, xHi_i < 2^30, and the same bound over the 2 * sizeQ
+                // terms gives a floating point error below 2^{2 * sizeQMSB - 21}.
+                // For sizeQ < 2^9 the error is below 1/4, and the rounding will be correct.
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
                 for (uint32_t ri = 0; ri < ringDim; ++ri) {
                     double floatSum{0.0};
@@ -1711,15 +1720,16 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
                     for (uint32_t i = 0; i < sizeQ; ++i) {
                         const auto& tmp = m_vectors[i][ri];
                         floatSum += tmp.ConvertToDouble() * tQHatInvModqDivqFrac[i];
-                        intSum.AddEqFast(
-                                tmp.ModMulFastConst(tQHatInvModqDivqModt[i], t, tQHatInvModqDivqModtPrecon[i]));
+                        const NativeInteger term =
+                                tmp.ModMulFastConst(tQHatInvModqDivqModt[i], t, tQHatInvModqDivqModtPrecon[i]);
+                        if (lazySum)
+                            intSum.AddEqFast(term);
+                        else
+                            intSum.ModAddFastEq(term, t);
                     }
-                    // compute modulo reduction by finding the quotient using doubles
-                    // and then substracting quotient * t
-                    floatSum += intSum.ConvertToDouble();
-                    floatSum -= td * static_cast<uint64_t>(floatSum * tInv);
                     // rounding
-                    coefficients[ri] = static_cast<uint64_t>(floatSum + 0.5);
+                    intSum += static_cast<uint64_t>(floatSum + 0.5);
+                    coefficients[ri] = intSum.Mod(t);
                 }
             }
         } else {
@@ -1728,7 +1738,7 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
                 // No intermediate modulo reductions are needed in this case
                 // we fit in 52 bits, so we can do multiplications and
                 // additions without modulo reduction, and do modulo reduction
-                // only once using floating point techniques
+                // only once
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
                 for (uint32_t ri = 0; ri < ringDim; ++ri) {
                     double floatSum = 0.0;
@@ -1748,12 +1758,9 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
                         intSum.AddEqFast(tmpLo);
                         intSum.AddEqFast(tmpHi);
                     }
-                    // compute modulo reduction by finding the quotient using doubles
-                    // and then substracting quotient * t
-                    floatSum += intSum.ConvertToInt();
-                    floatSum -= td * static_cast<uint64_t>(floatSum * tInv);
                     // rounding
-                    coefficients[ri] = static_cast<uint64_t>(floatSum + 0.5);
+                    intSum += static_cast<uint64_t>(floatSum + 0.5);
+                    coefficients[ri] = intSum.Mod(t);
                 }
             } else {
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_SCALE_TO_POLY))
@@ -1771,15 +1778,17 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
 
                         tmpLo.ModMulFastConstEq(tQHatInvModqDivqModt[i], t, tQHatInvModqDivqModtPrecon[i]);
                         tmpHi.ModMulFastConstEq(tQHatInvModqBDivqModt[i], t, tQHatInvModqBDivqModtPrecon[i]);
-                        intSum.AddEqFast(tmpLo);
-                        intSum.AddEqFast(tmpHi);
+                        if (lazySum) {
+                            intSum.AddEqFast(tmpLo);
+                            intSum.AddEqFast(tmpHi);
+                        } else {
+                            intSum.ModAddFastEq(tmpLo, t);
+                            intSum.ModAddFastEq(tmpHi, t);
+                        }
                     }
-                    // compute modulo reduction by finding the quotient using doubles
-                    // and then substracting quotient * t
-                    floatSum += intSum.ConvertToInt();
-                    floatSum -= td * static_cast<uint64_t>(floatSum * tInv);
                     // rounding
-                    coefficients[ri] = static_cast<uint64_t>(floatSum + 0.5);
+                    intSum += static_cast<uint64_t>(floatSum + 0.5);
+                    coefficients[ri] = intSum.Mod(t);
                 }
             }
         }
@@ -1977,7 +1986,7 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
         const std::vector<NativeInteger>& tgammaQHatModq, const std::vector<NativeInteger>& tgammaQHatModqPrecon,
         const std::vector<NativeInteger>& negInvqModtgamma,
         const std::vector<NativeInteger>& negInvqModtgammaPrecon) const {
-    constexpr uint64_t gammaMinus1 = (1 << 26) - 1;
+    constexpr uint64_t gammaHalf = 1 << 25;
 
     uint32_t ringDim = m_params->GetRingDimension();
     uint32_t sizeQ = m_vectors.size();
@@ -1985,15 +1994,11 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
 
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(THREADS_CRT_BASIS_SWITCH))
     for (uint32_t k = 0; k < ringDim; ++k) {
-        // TODO: this accumulation is only correct when NativeInteger holds >= 64 bits:
-        // it works mod tgamma = t*2^26 (intermediates < 2^58 per the note below), which does
-        // not fit a 32-bit word for any t > 3 -- under NATIVE_SIZE=32 the NativeInteger
-        // construction of tgamma truncates SILENTLY. Fix is to accumulate in uint64_t
-        // regardless of the native word size, or to reject NATIVE_SIZE=32 here explicitly.
-        NativeInteger s = 0;
+        // tgamma = t*2^26 has to have fewer bits than NativeInteger; CryptoParametersBFVRNS rejects larger t
+        NativeInteger s = gammaHalf;
         for (uint32_t i = 0; i < sizeQ; ++i) {
             // xi*t*gamma*(q/qi)^-1 mod qi
-            // -tmp/qi mod gamma*t < 2^58
+            // -tmp/qi mod gamma*t
             const NativeInteger& qi = moduliQ[i];
             s.ModAddFastEq(m_vectors[i][k]
                                    .ModMulFastConst(tgammaQHatModq[i], qi, tgammaQHatModqPrecon[i])
@@ -2001,16 +2006,10 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
                            tgamma);
         }
 
-        // Compute s + s & (gamma-1)
-        s += NativeInteger(s.ConvertToInt() & gammaMinus1);
-
         // shift by log(gamma) to get the result
         coefficients[k] = s >> 26;
     }
 
-    // Setting the root of unity to ONE as the calculation is expensive
-    // It is assumed that no polynomial multiplications in evaluation
-    // representation are performed after this
     DCRTPolyImpl::PolyType result(
             std::make_shared<DCRTPolyImpl::PolyType::Params>(m_params->GetCyclotomicOrder(), t.ConvertToInt(), 1));
     result.SetValues(std::move(coefficients), Format::COEFFICIENT);
@@ -2249,6 +2248,7 @@ void DCRTPolyImpl<VecType>::FastBaseConvSK(
         const auto& moduliQj = moduliQ[j];
         const auto& bModqj = BModq[j];
         const auto& bModqjPrecon = BModqPrecon[j];
+        const NativeInteger negMskModqj = moduliQj - moduliBsk[sizeBskm1].Mod(moduliQj);
         for (uint32_t k = 0; k < n; ++k) {
 #if defined(HAVE_INT128) && NATIVEINT == 64
             DoubleNativeInt result = 0;
@@ -2268,7 +2268,7 @@ void DCRTPolyImpl<VecType>::FastBaseConvSK(
             // do (m_vector - alphaskx*M) mod q
             NativeInteger alphaskBModqj = alphaskxVector[k];
             if (alphaskBModqj > mskDivTwo)
-                alphaskBModqj = alphaskBModqj.ModSubFast(moduliBsk[sizeBskm1], moduliQ[j]);
+                alphaskBModqj.AddEqFast(negMskModqj);
             alphaskBModqj.ModMulFastConstEq(bModqj, moduliQ[j], bModqjPrecon);
             m_vectors[j][k] = m_vectors[j][k].ModSubFast(alphaskBModqj, moduliQ[j]);
         }

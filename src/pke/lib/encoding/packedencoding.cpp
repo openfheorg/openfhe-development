@@ -125,9 +125,15 @@ bool PackedEncoding::Encode() {
 
             // Sets the values for all other RNS limbs
             for (size_t j = 1; j < nativeParams.size(); j++) {
+                const NativeInteger& qj = nativeParams[j]->GetModulus();
+                NativeVector values(firstElement.GetValues());
+                values.SetModulus(qj);
+                if (qj < NativeInteger(mod)) {
+                    for (uint32_t i = 0; i < values.GetLength(); ++i)
+                        values[i].ModEq(qj);
+                }
                 NativePoly tempPoly(nativeParams[j], Format::COEFFICIENT);
-                tempPoly.SetValues(NativeVector(firstElement.GetValues(), nativeParams[j]->GetModulus()),
-                                   Format::COEFFICIENT);
+                tempPoly.SetValues(std::move(values), Format::COEFFICIENT);
                 this->encodedVectorDCRT.SetElementAtIndex(j, std::move(tempPoly));
             }
             // Setting the first limb at the end make sure firstElement is available during the main loop
