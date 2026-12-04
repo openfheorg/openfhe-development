@@ -50,6 +50,18 @@ BGV implementation. See https://eprint.iacr.org/2021/204 for details.
 
 namespace lbcrypto {
 
+namespace {
+
+// Error for a CRT modulus that the noise estimates need to be larger than the native word allows
+std::string ModulusTooLargeMessage(const std::string& which, uint64_t plainModulus, uint32_t modSize) {
+    return "The " + which + " CRT modulus needs more than " + std::to_string(modSize) +
+           " bits for the plaintext modulus " + std::to_string(plainModulus) +
+           ". Reduce the plaintext modulus, the number of additions or key switches per level, or the digit size. " +
+           "We do not support moduli greater than " + std::to_string(DCRT_MODULUS::MAX_SIZE) + " bits.";
+}
+
+}  // namespace
+
 uint32_t ParameterGenerationBGVRNS::computeRingDimension(
         const std::shared_ptr<CryptoParametersBase<DCRTPoly>>& cryptoParams, uint32_t qBound,
         uint32_t cyclOrder) const {
@@ -201,10 +213,8 @@ std::pair<std::vector<NativeInteger>, uint32_t> ParameterGenerationBGVRNS::compu
     else
         firstModLowerBound = 2.0 * plainModulus * noiseEstimates.noisePerLevel - plainModulus;
     uint32_t firstModSize = std::ceil(std::log2(firstModLowerBound));
-    if (firstModSize >= DCRT_MODULUS::MAX_SIZE) {
-        OPENFHE_THROW(std::string("Reduce the number of additions or key switches per level or the digit size. ") +
-                      "We do not support moduli greater than " + std::to_string(DCRT_MODULUS::MAX_SIZE) + " bits.");
-    }
+    if (firstModSize >= DCRT_MODULUS::MAX_SIZE)
+        OPENFHE_THROW(ModulusTooLargeMessage("first", plainModulus, firstModSize));
 
     moduliQ[0] = FirstPrime<NativeInteger>(firstModSize, cyclOrder);
 
@@ -245,10 +255,8 @@ std::pair<std::vector<NativeInteger>, uint32_t> ParameterGenerationBGVRNS::compu
         }
 
         uint32_t modSize = std::ceil(std::log2(modLowerBound));
-        if (modSize >= DCRT_MODULUS::MAX_SIZE) {
-            OPENFHE_THROW(std::string("Reduce the number of additions or key switches per level or the digit size. ") +
-                          "We do not support moduli greater than " + std::to_string(DCRT_MODULUS::MAX_SIZE) + " bits.");
-        }
+        if (modSize >= DCRT_MODULUS::MAX_SIZE)
+            OPENFHE_THROW(ModulusTooLargeMessage("scaling", plainModulus, modSize));
 
         // Compute moduli.
         moduliQ[1] = FirstPrime<NativeInteger>(modSize, cyclOrder);
@@ -548,22 +556,53 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
                           std::to_string(minModSize) +
                           " bits is 1 modulo lcm(2n, t) = " + std::to_string(modulusOrder));
 
-        // Get the largest prime with size less or equal to firstModSize bits.
-        moduliQ[0] = LastPrime<NativeInteger>(firstModSize, modulusOrder);
-        rootsQ[0] = RootOfUnity<NativeInteger>(cyclOrder, moduliQ[0]);
+        // Conservative limit of the plaintext modulus: a CRT modulus of the largest size must be above
+        // 2*t*V - t, where V is the bound of the fresh encryption noise (freshEncryptionNoise in
+        // computeNoiseEstimates()). The automatic scaling techniques select the first modulus by the same rule.
+        // It is not a necessary condition: Decrypt switches a ciphertext with several CRT moduli down to the
+        // first one, which leaves less noise than V. The limit is not applied to firstModSize.
+        const double Berr =
+                cryptoParamsBGVRNS->GetDistributionParameter() * std::sqrt(cryptoParamsBGVRNS->GetAssuranceMeasure());
+        const uint32_t thresholdParties = cryptoParamsBGVRNS->GetThresholdNumOfParties();
+        const double Bkey = (cryptoParamsBGVRNS->GetSecretKeyDist() == GAUSSIAN) ? std::sqrt(thresholdParties) * Berr :
+                                                                                   thresholdParties;
+        const double freshEncryptionNoise = Berr * (1. + 4. * std::sqrt(n) * Bkey);
+        const double freshModLowerBound = (2.0 * freshEncryptionNoise - 1.0) * ptm;
+        if (freshModLowerBound >= std::ldexp(1.0, DCRT_MODULUS::MAX_SIZE))
+            OPENFHE_THROW("Plaintext modulus t = " + std::to_string(ptm) +
+                          " exceeds the conservative fresh-ciphertext noise bound for ring dimension " +
+                          std::to_string(n) + " and the current noise parameters: satisfying the bound needs a " +
+                          std::to_string(static_cast<uint32_t>(std::floor(std::log2(freshModLowerBound))) + 1) +
+                          "-bit CRT modulus, and the largest supported size is " +
+                          std::to_string(DCRT_MODULUS::MAX_SIZE) + " bits");
 
-        if (numPrimes > 1) {
-            NativeInteger q =
-                    (firstModSize != dcrtBits) ? LastPrime<NativeInteger>(dcrtBits, modulusOrder) : moduliQ[0];
+        // Get the largest prime with size less or equal to firstModSize bits. Only about 2^size / modulusOrder
+        // candidates are 1 modulo modulusOrder, so the search fails when the plaintext modulus leaves too few.
+        try {
+            moduliQ[0] = LastPrime<NativeInteger>(firstModSize, modulusOrder);
 
-            moduliQ[1] = PreviousPrime<NativeInteger>(q, modulusOrder);
-            rootsQ[1] = RootOfUnity<NativeInteger>(cyclOrder, moduliQ[1]);
+            if (numPrimes > 1) {
+                NativeInteger q =
+                        (firstModSize != dcrtBits) ? LastPrime<NativeInteger>(dcrtBits, modulusOrder) : moduliQ[0];
 
-            for (size_t i = 2; i < numPrimes; i++) {
-                moduliQ[i] = PreviousPrime<NativeInteger>(moduliQ[i - 1], modulusOrder);
-                rootsQ[i] = RootOfUnity<NativeInteger>(cyclOrder, moduliQ[i]);
+                moduliQ[1] = PreviousPrime<NativeInteger>(q, modulusOrder);
+                for (size_t i = 2; i < numPrimes; i++)
+                    moduliQ[i] = PreviousPrime<NativeInteger>(moduliQ[i - 1], modulusOrder);
             }
+        } catch (const OpenFHEException&) {
+            // a requested size above the maximum is reported by the prime search itself
+            if (firstModSize > DCRT_MODULUS::MAX_SIZE || dcrtBits > DCRT_MODULUS::MAX_SIZE)
+                throw;
+            OPENFHE_THROW(
+                    "The plaintext modulus is too large: there are not enough primes congruent to 1 modulo "
+                    "lcm(2n, t) = " +
+                    std::to_string(modulusOrder) + " for " + std::to_string(numPrimes) + " CRT moduli of " +
+                    std::to_string(firstModSize) + " (first) and " + std::to_string(dcrtBits) +
+                    " bits; decrease the plaintext modulus, the ring dimension or the number of moduli.");
         }
+
+        for (size_t i = 0; i < numPrimes; i++)
+            rootsQ[i] = RootOfUnity<NativeInteger>(cyclOrder, moduliQ[i]);
     }
     if (multipartyMode == NOISE_FLOODING_MULTIPARTY) {
         NativeInteger extraModulus = LastPrime<NativeInteger>(NoiseFlooding::MULTIPARTY_MOD_SIZE, modulusOrder);
