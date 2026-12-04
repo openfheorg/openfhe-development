@@ -125,8 +125,6 @@ std::vector<int64_t> BFVrnsAutomorphismPackedArray(uint32_t i, TEST_ESTIMATED_RE
 }
 
 TEST_F(UTBFVRNS_AUTOMORPHISM, Test_BFVrns_Automorphism_PowerOf2) {
-    PackedEncoding::Destroy();
-
     for (auto index : initIndexList) {
         auto morphedVector = BFVrnsAutomorphismPackedArray(index);
         EXPECT_TRUE(CheckAutomorphism(morphedVector, vector8));
@@ -134,8 +132,6 @@ TEST_F(UTBFVRNS_AUTOMORPHISM, Test_BFVrns_Automorphism_PowerOf2) {
 }
 
 TEST_F(UTBFVRNS_AUTOMORPHISM, Test_BFVrns_Automorphism_PowerOf2_INVALID_INPUT_DATA) {
-    PackedEncoding::Destroy();
-
     for (auto index : initIndexList) {
         auto morphedVector = BFVrnsAutomorphismPackedArray(index, INVALID_INPUT_DATA);
         EXPECT_FALSE(CheckAutomorphism(morphedVector, vector8));
@@ -143,8 +139,6 @@ TEST_F(UTBFVRNS_AUTOMORPHISM, Test_BFVrns_Automorphism_PowerOf2_INVALID_INPUT_DA
 }
 
 TEST_F(UTBFVRNS_AUTOMORPHISM, Test_BFVrns_Automorphism_PowerOf2_INVALID_PRIVATE_KEY) {
-    PackedEncoding::Destroy();
-
     try {
         for (auto index : initIndexList) {
             auto morphedVector = BFVrnsAutomorphismPackedArray(index, INVALID_PRIVATE_KEY);
@@ -157,8 +151,6 @@ TEST_F(UTBFVRNS_AUTOMORPHISM, Test_BFVrns_Automorphism_PowerOf2_INVALID_PRIVATE_
 }
 
 TEST_F(UTBFVRNS_AUTOMORPHISM, Test_BFVrns_Automorphism_PowerOf2_INVALID_PUBLIC_KEY) {
-    PackedEncoding::Destroy();
-
     try {
         for (auto index : initIndexList) {
             auto morphedVector = BFVrnsAutomorphismPackedArray(index, INVALID_PUBLIC_KEY);
@@ -171,8 +163,6 @@ TEST_F(UTBFVRNS_AUTOMORPHISM, Test_BFVrns_Automorphism_PowerOf2_INVALID_PUBLIC_K
 }
 
 TEST_F(UTBFVRNS_AUTOMORPHISM, Test_BFVrns_Automorphism_PowerOf2_INVALID_EVAL_KEY) {
-    PackedEncoding::Destroy();
-
     try {
         for (auto index : initIndexList) {
             auto morphedVector = BFVrnsAutomorphismPackedArray(index, INVALID_EVAL_KEY);
@@ -185,8 +175,6 @@ TEST_F(UTBFVRNS_AUTOMORPHISM, Test_BFVrns_Automorphism_PowerOf2_INVALID_EVAL_KEY
 }
 
 TEST_F(UTBFVRNS_AUTOMORPHISM, Test_BFVrns_Automorphism_PowerOf2_INVALID_INDEX) {
-    PackedEncoding::Destroy();
-
     try {
         for (auto index : initIndexList) {
             auto morphedVector = BFVrnsAutomorphismPackedArray(index, INVALID_INDEX);

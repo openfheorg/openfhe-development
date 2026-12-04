@@ -39,11 +39,9 @@
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
-#include <map>
 #include <memory>
 #include <numeric>
 #include <type_traits>
-#include <utility>
 #include <vector>
 
 #include "encoding/encodingparams.h"
@@ -52,8 +50,23 @@
 
 namespace lbcrypto {
 
-/// STL pair (plaintext modulus, cyclotomic order) used as a key for some tables in PackedEncoding
-using ModulusM = std::pair<NativeInteger, uint64_t>;
+/// Values PackedEncoding precomputes for one cyclotomic order and one set of encoding parameters
+struct PackedEncodingPrecomp {
+    // cyclotomic order
+    uint32_t m{0};
+    // plaintext modulus
+    NativeInteger modulus;
+    // initial root of unity for plaintext space
+    NativeInteger root;
+    // modulus and root of unity to be used for Arbitrary CRT
+    NativeInteger bigModulus;
+    NativeInteger bigRoot;
+    // primitive root used in packing
+    uint32_t generator{0};
+    // permutations that interchange the automorphism and crt ordering
+    std::vector<uint32_t> toCRTPerm;
+    std::vector<uint32_t> fromCRTPerm;
+};
 
 /**
  * @class PackedEncoding
@@ -127,16 +140,6 @@ class PackedEncoding : public PlaintextImpl {
     PackedEncoding() : PlaintextImpl(std::shared_ptr<Poly::Params>(0), nullptr, PACKED_ENCODING), value() {}
 
     /**
-     * @brief Gets the generator of the automorphism group used for slot rotations of the packed encoding with the
-     * given cyclotomic order (set by SetParams).
-     * @param m the cyclotomic order
-     * @return the generator
-     */
-    static uint32_t GetAutomorphismGenerator(uint32_t m) {
-        return m_automorphismGenerator[m];
-    }
-
-    /**
      * @brief Encodes the slot values into the polynomial (inverse number-theoretic transform modulo the plaintext
      * modulus, with the CRT permutation of the slots).
      * @return true on success
@@ -183,26 +186,12 @@ class PackedEncoding : public PlaintextImpl {
     static void SetParams(uint32_t m, EncodingParams params);
 
     /**
-     * @brief Method to set encoding params (this method should eventually be
-     * replaced by void SetParams(uint32_t m, EncodingParams params);)
-     * @param m the encoding cyclotomic order.
-     * @param modulus is the plaintext modulus
-     */
-    static void SetParams(uint32_t m, const PlaintextModulus& modulus)
-            __attribute__((deprecated("use SetParams(uint32_t m, EncodingParams p)")));
-
-    /**
      * SetLength of the plaintext to the given size
      * @param siz the new number of elements
      */
     void SetLength(size_t siz) override {
         value.resize(siz);
     }
-
-    /**
-     * @brief Destructor method.
-     */
-    static void Destroy();
 
   protected:
     /**
@@ -245,20 +234,9 @@ class PackedEncoding : public PlaintextImpl {
     }
 
   private:
-    // initial root of unity for plaintext space
-    static std::map<ModulusM, NativeInteger> m_initRoot;
-    // modulus and root of unity to be used for Arbitrary CRT
-    static std::map<ModulusM, NativeInteger> m_bigModulus;
-    static std::map<ModulusM, NativeInteger> m_bigRoot;
+    std::shared_ptr<const PackedEncodingPrecomp> GetPrecomp(uint32_t m, const PlaintextModulus& modulus) const;
 
-    // stores the list of primitive roots used in packing.
-    static std::map<uint32_t, uint32_t> m_automorphismGenerator;
-    static std::map<uint32_t, std::vector<uint32_t>> m_toCRTPerm;
-    static std::map<uint32_t, std::vector<uint32_t>> m_fromCRTPerm;
-
-    static void SetParams_2n(uint32_t m, NativeInteger modulusNI);
-
-    static void SetParams_2n(uint32_t m, EncodingParams params);
+    static void SetParams_2n(uint32_t m, EncodingParams params, PackedEncodingPrecomp& precomp);
 
     /**
      * @brief Packs the slot values into aggregate plaintext space.
