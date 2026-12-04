@@ -135,10 +135,40 @@ INSTANTIATE_TEST_SUITE_P(BGVLargePlaintextModulus, UTBGVRNS_LARGE_PTM,
                                            std::make_tuple(4296540161ULL, FIXEDAUTO),
                                            std::make_tuple(4296540161ULL, FLEXIBLEAUTO)));
 
+// Parameter generation must reject the plaintext modulus with the given error. The text is checked because other
+// steps of parameter generation throw for the same parameters when the check is missing.
+static void CheckRejected(uint64_t t, uint32_t scalingModSize, const std::string& expected) {
+    CCParams<CryptoContextBGVRNS> parameters;
+    parameters.SetPlaintextModulus(t);
+    parameters.SetMultiplicativeDepth(2);
+    parameters.SetScalingTechnique(FIXEDMANUAL);
+    if (scalingModSize != 0)
+        parameters.SetScalingModSize(scalingModSize);
+    parameters.SetRingDim(4096);
+    parameters.SetSecurityLevel(HEStd_NotSet);
+    std::string msg;
+    try {
+        GenCryptoContext(parameters);
+    } catch (const OpenFHEException& e) {
+        msg = e.what();
+    }
+    EXPECT_NE(msg.find(expected), std::string::npos) << "exception message: \"" << msg << "\"";
+}
+
+// With FIXEDMANUAL no modulus of scalingModSize bits is 1 mod t when t has more bits than that. The prime
+// search must not be started with such a step: for NATIVE_SIZE = 32 the step does not fit in NativeInteger.
+TEST_F(UTBGVRNS_LARGE_PTM, FixedManualModulusSmallerThanStep) {
+    CheckRejected(4296540161ULL, 30, "no modulus of 30 bits is 1 modulo lcm(2n, t)");
+}
+
+// lcm(2n, t) does not fit in 64 bits for n = 4096 and must not wrap around: the moduli would not be 1 mod t
+TEST_F(UTBGVRNS_LARGE_PTM, FixedManualLcmOverflow) {
+    CheckRejected((uint64_t(1) << 52) + 1, 0, "too large for FIXEDMANUAL: lcm(2n, t) does not fit in 64 bits");
+}
+
 // t = 2^33 is 0 modulo 2^32: parameter generation must neither reject it as zero nor loop forever
 // while removing factors of 2 (HYBRID key switching also derives the step of the special primes from t)
-TEST(UTBGVRNS_LARGE_PTM_POW2, ContextGeneration) {
-    OpenFHEParallelControls.UnitTestStart();
+TEST_F(UTBGVRNS_LARGE_PTM, PowerOfTwoContextGeneration) {
     const uint64_t t = uint64_t(1) << 33;
     for (ScalingTechnique scalTech : {FIXEDMANUAL, FIXEDAUTO}) {
         CCParams<CryptoContextBGVRNS> parameters;
@@ -150,9 +180,9 @@ TEST(UTBGVRNS_LARGE_PTM_POW2, ContextGeneration) {
         parameters.SetSecurityLevel(HEStd_NotSet);
         CryptoContext<DCRTPoly> cc;
         ASSERT_NO_THROW(cc = GenCryptoContext(parameters));
-        for (const auto& p : cc->GetElementParams()->GetParams())
+        // the moduli of Q and the special primes of P
+        const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersBGVRNS>(cc->GetCryptoParameters());
+        for (const auto& p : cryptoParams->GetParamsQP()->GetParams())
             EXPECT_EQ(p->GetModulus().ConvertToInt<uint64_t>() % t, 1u) << "modulus " << p->GetModulus();
     }
-    CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
-    OpenFHEParallelControls.UnitTestStop();
 }
