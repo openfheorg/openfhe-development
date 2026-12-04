@@ -465,6 +465,28 @@ TEST_F(UTBinInt, basic_math) {
 }
 
 template <typename T>
+void divided_by_same_length_test(const std::string& msg) {
+    // 2^70 + 3 and 2^70 + 5: more than one limb, the same bit length and the same most significant limb
+    T a("1180591620717411303427");
+    T b("1180591620717411303429");
+
+    EXPECT_EQ(a.DividedBy(b), T("0")) << msg << " Failure testing divided_by_a_less_than_b";
+    EXPECT_EQ(b.DividedBy(a), T("1")) << msg << " Failure testing divided_by_a_greater_than_b";
+    EXPECT_EQ(a.DividedBy(a), T("1")) << msg << " Failure testing divided_by_a_equals_b";
+
+    T c(a);
+    c.DividedByEq(b);
+    EXPECT_EQ(c, T("0")) << msg << " Failure testing divided_by_eq_a_less_than_b";
+    T d(b);
+    d.DividedByEq(a);
+    EXPECT_EQ(d, T("1")) << msg << " Failure testing divided_by_eq_a_greater_than_b";
+}
+
+TEST_F(UTBinInt, divided_by_same_length) {
+    RUN_BIG_BACKENDS_INT(divided_by_same_length_test, "divided_by_same_length")
+}
+
+template <typename T>
 void basic_compare_test(const std::string& msg) {
     /************************************************/
     /* TESTING BASIC COMPARATOR METHODS AND OPERATORS */
