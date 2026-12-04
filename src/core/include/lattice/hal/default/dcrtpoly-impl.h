@@ -1548,8 +1548,10 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
     if (IsPowerOfTwo(t.ConvertToInt())) {
         uint64_t tMinus1 = t.ConvertToInt() - 1;
         // The floating point error of \sum x_i*tQHatInvModqDivqFrac[i] has to stay
-        // below 1/4: parameter generation keeps the noise below Q/(4t), so t*x/Q is
-        // within 1/4 of an integer (Eq. (10) in https://eprint.iacr.org/2018/117).
+        // below 1/4. The message is encoded as round(Q*m/t), for which decryption is
+        // correct for noise below Q/(2t) - 1/2 (Eq. (8) in https://eprint.iacr.org/2021/204).
+        // Parameter generation keeps the noise below Q/(4t), half of that, as in Eq. (10)
+        // of https://eprint.iacr.org/2018/117, so t*x/Q is within 1/4 of an integer.
         if (qMSB + 2 * sizeQMSB < 52) {
             // Here x_i < q_i < 2^{qMSB}, the fractions are in [0, 1), and every
             // product and every partial sum is rounded to a double with a relative
@@ -1557,6 +1559,8 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
             // the floating point error is bounded by
             // (2 * sizeQ + sizeQ * (sizeQ + 1) / 2) * q_i * 2^{-53}
             // < 2^{qMSB + 2 * sizeQMSB - 53} <= 1/4, and the rounding will be correct.
+            // The bound is about one bit conservative on purpose: counting half-ulps, the
+            // error stays below 1/8, half of the 1/4 that is needed, in both branches.
             if ((qMSB + sizeQMSB + tMSB) < 63) {
                 // No intermediate modulo reductions are needed in this case
                 // we fit in 63 bits, so we can do multiplications and
@@ -1665,8 +1669,10 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
         // the reduced terms are summed without reduction when the sum fits in 63 bits
         const bool lazySum = (tMSB + sizeQMSB) < 63;
         // The floating point error of \sum x_i*tQHatInvModqDivqFrac[i] has to stay
-        // below 1/4: parameter generation keeps the noise below Q/(4t), so t*x/Q is
-        // within 1/4 of an integer (Eq. (10) in https://eprint.iacr.org/2018/117).
+        // below 1/4. The message is encoded as round(Q*m/t), for which decryption is
+        // correct for noise below Q/(2t) - 1/2 (Eq. (8) in https://eprint.iacr.org/2021/204).
+        // Parameter generation keeps the noise below Q/(4t), half of that, as in Eq. (10)
+        // of https://eprint.iacr.org/2018/117, so t*x/Q is within 1/4 of an integer.
         if (qMSB + 2 * sizeQMSB < 52) {
             // Here x_i < q_i < 2^{qMSB}, the fractions are in [0, 1), and every
             // product and every partial sum is rounded to a double with a relative
@@ -1674,6 +1680,8 @@ typename DCRTPolyImpl<VecType>::PolyType DCRTPolyImpl<VecType>::ScaleAndRound(
             // the floating point error is bounded by
             // (2 * sizeQ + sizeQ * (sizeQ + 1) / 2) * q_i * 2^{-53}
             // < 2^{qMSB + 2 * sizeQMSB - 53} <= 1/4, and the rounding will be correct.
+            // The bound is about one bit conservative on purpose: counting half-ulps, the
+            // error stays below 1/8, half of the 1/4 that is needed, in both branches.
             if ((qMSB + tMSB + sizeQMSB) < 52) {
                 // No intermediate modulo reductions are needed in this case
                 // we fit in 52 bits, so we can do multiplications and

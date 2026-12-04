@@ -372,7 +372,7 @@ class UTBFVRNS : public ::testing::TestWithParam<TEST_CASE_UTBFVRNS> {
                 a[i] = static_cast<int64_t>(rng() % t) - ti / 2;
                 b[i] = static_cast<int64_t>(rng() % t) - ti / 2;
                 sum[i] = (a[i] + b[i]) % ti;
-                prod[i] = static_cast<int64_t>((static_cast<__int128>(a[i]) * b[i]) % ti);
+                prod[i] = static_cast<int64_t>((static_cast<int128_t>(a[i]) * b[i]) % ti);
             }
             auto pa = cc->MakePackedPlaintext(a);
             auto pb = cc->MakePackedPlaintext(b);

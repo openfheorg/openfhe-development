@@ -154,7 +154,11 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
             // EvalMult switches round(t*X/Q) from R to Q, which needs |round(t*X/Q)| < R/2. A component X of the
             // tensor product sums up to m = maxRelinSkDeg/2 + 1 products of polynomials with coefficients uniform
             // in (-Q/2, Q/2], so its coefficients have a standard deviation of at most Q^2*sqrt(2*m*n)/12.
-            // R >= 4*t*Q*sqrt(2*m*n) puts R/2 at 24 standard deviations of round(t*X/Q)
+            // R >= 4*t*Q*sqrt(2*m*n) puts R/2 at 24 standard deviations of round(t*X/Q).
+            // This is a statistical bound for ciphertext coefficients that are uniform modulo Q; the worst case
+            // (R > n*Q*t for m = 2, Sections 2.4 and 4.2 of https://eprint.iacr.org/2018/117) would add moduli
+            // for smaller t. A product of degree above maxRelinSkDeg sums more than m products, which lowers
+            // the margin (about 15 standard deviations for two degree-4 inputs with the default maxRelinSkDeg)
             const uint32_t m = GetMaxRelinSkDeg() / 2 + 1;
             const BigInteger minR =
                     modulusQ * BigInteger(t) * BigInteger(4 * static_cast<uint64_t>(std::ceil(std::sqrt(2.0 * m * n))));
@@ -434,8 +438,9 @@ void CryptoParametersBFVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
         /////////////////////////////////////
 
         uint32_t qMSB = (*std::max_element(moduliQ.begin(), moduliQ.end())).GetMSB();
-        if (qMSB > 63)
-            OPENFHE_THROW("BFV decryption with HPS multiplication supports CRT moduli of at most 63 bits");
+        if (qMSB > MAX_MODULUS_SIZE64)
+            OPENFHE_THROW("BFV decryption with HPS multiplication supports CRT moduli of at most " +
+                          std::to_string(MAX_MODULUS_SIZE64) + " bits");
 
         uint32_t sizeQMSB = GetMSB64(sizeQ);
 

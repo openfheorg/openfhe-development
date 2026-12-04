@@ -269,7 +269,8 @@ TEST_F(UTBFVRNS_CRT, BFVrns_BEHZMult_LargePlaintextModulus) {
     BFVrns_TestMultLargePlaintextModulus(BEHZ, 27, 30);
 }
 
-// HPSPOVERQLEVELED uses HYBRID key switching here: with BV its results are wrong for large plaintext moduli (#1407)
+// HPSPOVERQLEVELED uses HYBRID key switching here: with BV, relinearization drops towers by the multiplication
+// criterion, which leaves too little room for the BV key-switching noise when t is large
 TEST_F(UTBFVRNS_CRT, BFVrns_HPSMult_60BitPlaintextModulus) {
     BFVrns_TestMultLargePlaintextModulus(HPS, 60, 60);
     BFVrns_TestMultLargePlaintextModulus(HPSPOVERQ, 60, 60);

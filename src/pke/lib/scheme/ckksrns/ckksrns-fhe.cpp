@@ -4761,7 +4761,7 @@ std::vector<NativeInteger> RaiseConstantModq(double x, const std::shared_ptr<DCR
         R *= static_cast<long double>(params[j]->GetModulus().ConvertToDouble());
     std::vector<NativeInteger> constants(size);
 #if defined(HAVE_INT128) || NATIVEINT == 128
-    const unsigned __int128 c = static_cast<unsigned __int128>(std::roundl(static_cast<long double>(x) * R));
+    const uint128_t c = static_cast<uint128_t>(std::roundl(static_cast<long double>(x) * R));
     for (uint32_t i = 0; i < size; ++i)
         constants[i] =
                 NativeInteger(static_cast<BasicInteger>(c % params[i]->GetModulus().ConvertToInt<BasicInteger>()));
