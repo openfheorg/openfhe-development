@@ -1257,6 +1257,9 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Encodes a vector of integers into a coefficient-packed plaintext.
      *
+     * The plaintext modulus t has to be below 2^32 and every value has to lie in (-t/2, t/2]; an exception is thrown
+     * otherwise. MakePackedPlaintext has no 32-bit limit.
+     *
      * @param value           Input vector to encode.
      * @param noiseScaleDeg   Degree of the scaling factor to encode the plaintext at.
      * @param level           Encryption level for the input vector.
