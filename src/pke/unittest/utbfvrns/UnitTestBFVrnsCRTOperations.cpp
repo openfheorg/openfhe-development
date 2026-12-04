@@ -198,10 +198,14 @@ TEST_F(UTBFVRNS_CRT, BFVrns_TestMultiplicativeDepthLimitation_HPSPOVERQLEVELED) 
     }
 }
 
-// EvalMult and EvalSquare for the largest plaintext modulus of ptmBits bits and CRT moduli of dcrtBits bits
-void BFVrns_TestMultLargePlaintextModulus(MultiplicationTechnique technique, uint32_t ptmBits, uint32_t dcrtBits) {
+// EvalMult and EvalSquare for the largest plaintext modulus of ptmBits bits and CRT moduli of dcrtBits bits. The CRT
+// moduli are the largest primes of dcrtBits bits, so for ptmBits = dcrtBits the plaintext modulus is taken below them
+void BFVrns_TestMultLargePlaintextModulus(MultiplicationTechnique technique, uint32_t ptmBits, uint32_t dcrtBits,
+                                          KeySwitchTechnique ksTech = BV) {
     const uint32_t ringDim = 1 << 10;
-    const NativeInteger t = LastPrime<NativeInteger>(ptmBits, 2 * ringDim);
+    NativeInteger t = LastPrime<NativeInteger>(ptmBits, 2 * ringDim);
+    for (uint32_t i = 0; ptmBits == dcrtBits && i < 8; ++i)
+        t = PreviousPrime<NativeInteger>(t, 2 * ringDim);
     const uint64_t ptm = t.ConvertToInt<uint64_t>();
 
     CCParams<CryptoContextBFVRNS> parameters;
@@ -209,6 +213,7 @@ void BFVrns_TestMultLargePlaintextModulus(MultiplicationTechnique technique, uin
     parameters.SetMultiplicativeDepth(1);
     parameters.SetScalingModSize(dcrtBits);
     parameters.SetMultiplicationTechnique(technique);
+    parameters.SetKeySwitchTechnique(ksTech);
     parameters.SetSecurityLevel(SecurityLevel::HEStd_NotSet);
     parameters.SetRingDim(ringDim);
 
@@ -262,6 +267,13 @@ TEST_F(UTBFVRNS_CRT, BFVrns_HPSMult_LargePlaintextModulus) {
 TEST_F(UTBFVRNS_CRT, BFVrns_BEHZMult_LargePlaintextModulus) {
     BFVrns_TestMultLargePlaintextModulus(BEHZ, 37, 40);
     BFVrns_TestMultLargePlaintextModulus(BEHZ, 27, 30);
+}
+
+// HPSPOVERQLEVELED uses HYBRID key switching here: with BV its results are wrong for large plaintext moduli (#1407)
+TEST_F(UTBFVRNS_CRT, BFVrns_HPSMult_60BitPlaintextModulus) {
+    BFVrns_TestMultLargePlaintextModulus(HPS, 60, 60);
+    BFVrns_TestMultLargePlaintextModulus(HPSPOVERQ, 60, 60);
+    BFVrns_TestMultLargePlaintextModulus(HPSPOVERQLEVELED, 60, 60, HYBRID);
 }
 
 // Packed encoding, encryption and operations with a plaintext for a plaintext modulus above half of the first CRT modulus
