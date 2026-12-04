@@ -567,17 +567,8 @@ NativeVectorT<IntegerType> NativeVectorT<IntegerType>::MultWithOutMod(const Nati
 template <class IntegerType>
 NativeVectorT<IntegerType> NativeVectorT<IntegerType>::MultiplyAndRound(const IntegerType& p,
                                                                         const IntegerType& q) const {
-    auto halfQ{m_modulus.m_value >> 1};
-    auto mv{m_modulus};
     auto ans(*this);
-    for (size_t i = 0; i < ans.m_data.size(); ++i) {
-        if (ans[i].m_value > halfQ) {
-            auto&& tmp{mv - ans[i]};
-            ans[i] = mv - tmp.MultiplyAndRound(p, q);
-        } else {
-            ans[i] = ans[i].MultiplyAndRound(p, q).Mod(mv);
-        }
-    }
+    ans.MultiplyAndRoundEq(p, q);
     return ans;
 }
 
@@ -585,6 +576,27 @@ template <class IntegerType>
 NativeVectorT<IntegerType>& NativeVectorT<IntegerType>::MultiplyAndRoundEq(const IntegerType& p, const IntegerType& q) {
     auto halfQ{m_modulus.m_value >> 1};
     auto mv{m_modulus};
+    if (p < q && ((q.m_value | mv.m_value) >> (IntegerType::MaxBits() - 1)) == 0) {
+        const BasicInt pv{p.m_value};
+        const BasicInt qv{q.m_value};
+        const BasicInt pInv{p.PrepModMulConst(q).m_value};
+        const BasicInt up{qv - (qv >> 1)};
+        const BasicInt mvp1{mv.m_value + 1};
+        const size_t size{m_data.size()};
+        for (size_t i = 0; i < size; ++i) {
+            const BasicInt x{m_data[i].m_value};
+            const BasicInt neg{topBitMask(static_cast<BasicInt>(halfQ - x))};
+            const BasicInt y{(x ^ neg) + (neg & mvp1)};
+            BasicInt a{IntegerType::MultDHi(y, pInv)};
+            BasicInt r{y * pv - a * qv};
+            const BasicInt c{topBitMask(static_cast<BasicInt>(r - qv))};
+            a += 1 + c;
+            r -= qv & ~c;
+            a += 1 + topBitMask(static_cast<BasicInt>(r - up));
+            m_data[i].m_value = (a ^ neg) + (neg & mvp1);
+        }
+        return *this;
+    }
     for (size_t i = 0; i < m_data.size(); ++i) {
         if (m_data[i].m_value > halfQ) {
             auto&& tmp{mv - m_data[i]};

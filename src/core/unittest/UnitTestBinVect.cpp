@@ -29,9 +29,12 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //==================================================================================
 
+#include <algorithm>
 #include <cstdint>
 #include <iostream>
+#include <random>
 #include <string>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "lattice/lat-hal.h"
@@ -586,4 +589,43 @@ void modmul_vector(const std::string& msg) {
 
 TEST(UTBinVect, modmul_vector) {
     RUN_BIG_BACKENDS(modmul_vector, "modmul_vector")
+}
+
+// NativeVector::MultiplyAndRound maps x to r and q - x to q - r with r*q <= x*p + floor(q/2) < (r + 1)*q,
+// for p below and above q
+static void native_multiply_and_round_test() {
+    const uint32_t maxBits = std::min<uint32_t>(60, NativeInteger::MaxBits() - 4);
+    const uint32_t length = 64;
+    std::mt19937_64 rng(1);
+
+    uint32_t wrong = 0;
+    for (uint32_t i = 0; i < 400; ++i) {
+        const uint32_t bits = 20 + rng() % (maxBits - 19);
+        const uint64_t q = (uint64_t(1) << (bits - 1)) | (rng() & ((uint64_t(1) << (bits - 1)) - 1)) | 1;
+        const uint64_t p = (i & 1) ? 1 + rng() % (q - 1) : q + rng() % 1000;
+        auto rounded = [p, q](uint64_t x, uint64_t r) {
+            const BigInteger n = BigInteger(x) * BigInteger(p) + BigInteger(q >> 1);
+            return BigInteger(r) * BigInteger(q) <= n && n < (BigInteger(r) + BigInteger(1)) * BigInteger(q);
+        };
+
+        NativeVector v(length, NativeInteger(q));
+        std::vector<uint64_t> x(length);
+        for (uint32_t j = 0; j < length; ++j) {
+            x[j] = rng() % q;
+            v[j] = NativeInteger(x[j]);
+        }
+
+        const NativeVector a = v.MultiplyAndRound(NativeInteger(p), NativeInteger(q));
+        v.MultiplyAndRoundEq(NativeInteger(p), NativeInteger(q));
+        for (uint32_t j = 0; j < length; ++j) {
+            const uint64_t r = a[j].ConvertToInt<uint64_t>();
+            wrong += !((x[j] > (q >> 1)) ? rounded(q - x[j], q - r) : rounded(x[j], r));
+            wrong += (v[j] != a[j]);
+        }
+    }
+    EXPECT_EQ(wrong, 0U);
+}
+
+TEST(UTBinVect, native_multiply_and_round) {
+    native_multiply_and_round_test();
 }

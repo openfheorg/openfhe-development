@@ -365,6 +365,72 @@ TEST_F(UTBFVRNS_CRT, BFVrns_Compress_TowersLeft) {
     EXPECT_EQ(result->GetPackedValue(), vectorOfInts);
 }
 
+// Decrypt after Compress rounds t*x/q0 with NativePoly::MultiplyAndRound, which has to be exact for a large plaintext modulus
+TEST_F(UTBFVRNS_CRT, BFVrns_Compress_LargePlaintextModulus) {
+    const uint32_t ringDim = 1 << 10;
+    for (uint64_t ptm : {9007199255658497ULL, 288230376147386369ULL}) {
+        CCParams<CryptoContextBFVRNS> parameters;
+        parameters.SetPlaintextModulus(ptm);
+        parameters.SetMultiplicativeDepth(3);
+        parameters.SetSecurityLevel(SecurityLevel::HEStd_NotSet);
+        parameters.SetRingDim(ringDim);
+
+        CryptoContext<DCRTPoly> cryptoContext = GenCryptoContext(parameters);
+        cryptoContext->Enable(PKE);
+        cryptoContext->Enable(LEVELEDSHE);
+
+        KeyPair<DCRTPoly> keyPair = cryptoContext->KeyGen();
+
+        std::mt19937_64 rng(1);
+        std::vector<int64_t> vectorOfInts(ringDim);
+        for (auto& v : vectorOfInts)
+            v = static_cast<int64_t>(rng() % ptm) - static_cast<int64_t>(ptm / 2);
+
+        auto ciphertext = cryptoContext->Encrypt(keyPair.publicKey, cryptoContext->MakePackedPlaintext(vectorOfInts));
+
+        Plaintext result;
+        cryptoContext->Decrypt(keyPair.secretKey, cryptoContext->Compress(ciphertext, 2), &result);
+        EXPECT_EQ(result->GetPackedValue(), vectorOfInts) << "Decrypt after Compress fails for t = " << ptm;
+    }
+}
+
+// Decrypt of a compressed ciphertext keeps the fraction 1 - t/q0 of the noise budget, so Compress is limited to
+// plaintext moduli of at most half of the CRT moduli
+TEST_F(UTBFVRNS_CRT, BFVrns_Compress_PlaintextModulusLimit) {
+    const uint32_t ringDim = 1 << 10;
+    NativeInteger t = LastPrime<NativeInteger>(60, 2 * ringDim);
+    for (uint32_t i = 0; i < 8; ++i)
+        t = PreviousPrime<NativeInteger>(t, 2 * ringDim);
+    const uint64_t ptm = t.ConvertToInt<uint64_t>();
+
+    CCParams<CryptoContextBFVRNS> parameters;
+    parameters.SetPlaintextModulus(ptm);
+    parameters.SetMultiplicativeDepth(2);
+    parameters.SetSecurityLevel(SecurityLevel::HEStd_NotSet);
+    parameters.SetRingDim(ringDim);
+
+    CryptoContext<DCRTPoly> cryptoContext = GenCryptoContext(parameters);
+    cryptoContext->Enable(PKE);
+    cryptoContext->Enable(LEVELEDSHE);
+    ASSERT_GE(cryptoContext->GetElementParams()->GetParams().size(), 3U);
+
+    KeyPair<DCRTPoly> keyPair = cryptoContext->KeyGen();
+
+    std::mt19937_64 rng(1);
+    std::vector<int64_t> vectorOfInts(ringDim);
+    for (auto& v : vectorOfInts)
+        v = static_cast<int64_t>(rng() % ptm) - static_cast<int64_t>(ptm / 2);
+
+    auto ciphertext = cryptoContext->Encrypt(keyPair.publicKey, cryptoContext->MakePackedPlaintext(vectorOfInts));
+
+    EXPECT_THROW(cryptoContext->Compress(ciphertext, 2), OpenFHEException);
+    EXPECT_THROW(cryptoContext->Compress(ciphertext, 1), OpenFHEException);
+
+    Plaintext result;
+    cryptoContext->Decrypt(keyPair.secretKey, ciphertext, &result);
+    EXPECT_EQ(result->GetPackedValue(), vectorOfInts);
+}
+
 #if NATIVEINT == 64
 // BEHZ decryption works modulo t * 2^26 in native integers, so the plaintext modulus has at most 37 bits
 TEST_F(UTBFVRNS_CRT, BFVrns_BEHZ_PlaintextModulusLimit) {
