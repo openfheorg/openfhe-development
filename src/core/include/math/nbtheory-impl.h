@@ -392,6 +392,10 @@ IntType NextPrime(const IntType& q, uint64_t m) {
         if ((qNew += M) < q)
             OPENFHE_THROW("Overflow growing candidate");
     }
+    if constexpr (std::is_same_v<IntType, NativeInteger>) {
+        if (qNew.GetMSB() > MAX_MODULUS_SIZE)
+            OPENFHE_THROW("Next prime exceeds maximum allowed length " + std::to_string(MAX_MODULUS_SIZE));
+    }
     return qNew;
 }
 
