@@ -373,8 +373,7 @@ Ciphertext<Element> AdvancedSHEBase<Element>::EvalInnerProduct(
         const std::map<uint32_t, EvalKey<Element>>& evalSumKeyMap, const EvalKey<Element> evalMultKey) const {
     // the multiplication relinearizes with the key for s^2 only, so it needs 2-element ciphertexts
     if (ciphertext1->NumberCiphertextElements() != 2 || ciphertext2->NumberCiphertextElements() != 2)
-        OPENFHE_THROW(
-                "Ciphertext should be relinearized before. Use Relinearize() for ciphertexts with more than 2 elements.");
+        OPENFHE_THROW("Ciphertext should be relinearized before.");
 
     auto algo = ciphertext1->GetCryptoContext()->GetScheme();
 
@@ -530,8 +529,7 @@ Ciphertext<Element> AdvancedSHEBase<Element>::EvalSumRadixFold(
 
     // this operation can be performed on 2-element ciphertexts only
     if (ciphertext->NumberCiphertextElements() != 2)
-        OPENFHE_THROW(
-                "Ciphertext should be relinearized before. Use Relinearize() for ciphertexts with more than 2 elements.");
+        OPENFHE_THROW("Ciphertext should be relinearized before.");
 
     constexpr uint32_t radix = PARTIAL_SUM_RADIX;
     auto algo = ciphertext->GetCryptoContext()->GetScheme();

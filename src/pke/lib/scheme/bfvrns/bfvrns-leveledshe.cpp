@@ -746,8 +746,7 @@ Ciphertext<DCRTPoly> LeveledSHEBFVRNS::EvalAutomorphism(ConstCiphertext<DCRTPoly
                                                         CALLER_INFO_ARGS_CPP) const {
     // this operation can be performed on 2-element ciphertexts only
     if (ciphertext->NumberCiphertextElements() != 2)
-        OPENFHE_THROW(
-                "Ciphertext should be relinearized before. Use Relinearize() for ciphertexts with more than 2 elements.");
+        OPENFHE_THROW("Ciphertext should be relinearized before.");
 
     uint32_t N = ciphertext->GetElements()[0].GetRingDimension();
     std::vector<uint32_t> vec(N);
@@ -801,8 +800,7 @@ Ciphertext<DCRTPoly> LeveledSHEBFVRNS::EvalFastRotation(ConstCiphertext<DCRTPoly
 
     // this operation can be performed on 2-element ciphertexts only
     if (ciphertext->NumberCiphertextElements() != 2)
-        OPENFHE_THROW(
-                "Ciphertext should be relinearized before. Use Relinearize() for ciphertexts with more than 2 elements.");
+        OPENFHE_THROW("Ciphertext should be relinearized before.");
 
     const auto cc = ciphertext->GetCryptoContext();
 

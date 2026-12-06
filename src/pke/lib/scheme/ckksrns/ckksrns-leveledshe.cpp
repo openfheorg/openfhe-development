@@ -655,8 +655,7 @@ Ciphertext<DCRTPoly> LeveledSHECKKSRNS::EvalFastRotationExt(
         bool addFirst, const std::map<uint32_t, EvalKey<DCRTPoly>>& evalKeys) const {
     // this operation can be performed on 2-element ciphertexts only
     if (ciphertext->NumberCiphertextElements() != 2)
-        OPENFHE_THROW(
-                "Ciphertext should be relinearized before. Use Relinearize() for ciphertexts with more than 2 elements.");
+        OPENFHE_THROW("Ciphertext should be relinearized before.");
 
     //  if (index == 0) {
     //    Ciphertext<DCRTPoly> result = ciphertext->Clone();

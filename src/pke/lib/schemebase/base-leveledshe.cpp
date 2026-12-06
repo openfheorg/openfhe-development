@@ -410,8 +410,7 @@ Ciphertext<Element> LeveledSHEBase<Element>::EvalAutomorphism(ConstCiphertext<El
                                                               CALLER_INFO_ARGS_CPP) const {
     // this operation can be performed on 2-element ciphertexts only
     if (ciphertext->NumberCiphertextElements() != 2)
-        OPENFHE_THROW(
-                "Ciphertext should be relinearized before. Use Relinearize() for ciphertexts with more than 2 elements.");
+        OPENFHE_THROW("Ciphertext should be relinearized before.");
 
     // verify if the key i exists in the evalKeyMap
     auto evalKeyIterator = evalKeyMap.find(i);
@@ -495,8 +494,7 @@ Ciphertext<Element> LeveledSHEBase<Element>::EvalFastRotation(
 
     // this operation can be performed on 2-element ciphertexts only
     if (ciphertext->NumberCiphertextElements() != 2)
-        OPENFHE_THROW(
-                "Ciphertext should be relinearized before. Use Relinearize() for ciphertexts with more than 2 elements.");
+        OPENFHE_THROW("Ciphertext should be relinearized before.");
 
     uint32_t autoIndex = FindAutomorphismIndex(index, m);
     const auto cc = ciphertext->GetCryptoContext();
