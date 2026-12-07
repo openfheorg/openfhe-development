@@ -91,8 +91,8 @@ bool PackedEncoding::Encode() {
         }
 
         if (this->typeFlag == IsNativePoly) {
-            PlaintextModulus q = this->GetElementModulus().ConvertToInt();
-            if (q < mod) {
+            const NativeInteger& q = this->encodedNativeVector.GetModulus();
+            if (q < NativeInteger(mod)) {
                 OPENFHE_THROW(
                         "the plaintext modulus size is larger than the size of "
                         "NativePoly modulus; increase the NativePoly modulus.");
@@ -104,8 +104,8 @@ bool PackedEncoding::Encode() {
             tempVector.SetModulus(q);
             this->encodedNativeVector.SetValues(std::move(tempVector), Format::COEFFICIENT);
         } else {
-            PlaintextModulus q = this->encodedVectorDCRT.GetParams()->GetParams()[0]->GetModulus().ConvertToInt();
-            if (q < mod) {
+            const NativeInteger& q = this->encodedVectorDCRT.GetParams()->GetParams()[0]->GetModulus();
+            if (q < NativeInteger(mod)) {
                 OPENFHE_THROW(
                         "the plaintext modulus size is larger than the size of "
                         "CRT moduli; either decrease the plaintext modulus or "

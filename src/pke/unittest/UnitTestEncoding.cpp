@@ -244,6 +244,56 @@ TEST_F(UTGENERAL_ENCODING, packed_int_ptxt_encoding_DCRTPoly_prime_cyclotomics_n
     EXPECT_EQ(se.GetPackedValue(), vectorOfInts1) << "packed int - prime cyclotomics";
 }
 
+#if NATIVEINT == 128
+// Packed encoding must not narrow a modulus of the element to 64 bits.
+TEST_F(UTGENERAL_ENCODING, packed_int_ptxt_encoding_DCRTPoly_modulus_above_64_bits) {
+    const uint32_t m = 16;
+    const PlaintextModulus p = 65537;
+
+    std::vector<NativeInteger> moduli(2);
+    std::vector<NativeInteger> rootsOfUnity(2);
+    moduli[0] = LastPrime<NativeInteger>(66, m);
+    rootsOfUnity[0] = RootOfUnity(m, moduli[0]);
+    moduli[1] = PreviousPrime(moduli[0], m);
+    rootsOfUnity[1] = RootOfUnity(m, moduli[1]);
+    ASSERT_GT(moduli[0].GetMSB(), 64u);
+    ASSERT_GT(moduli[1].GetMSB(), 64u);
+
+    auto paramsDCRT = std::make_shared<ILDCRTParams<BigInteger>>(m, moduli, rootsOfUnity);
+    EncodingParams ep(std::make_shared<EncodingParamsImpl>(p));
+    PackedEncoding::SetParams(m, ep);
+
+    const std::vector<int64_t> vectorOfInts = {1, 2, -3, 4, 5, 6, -7, 8};
+    PackedEncoding se(paramsDCRT, ep, vectorOfInts);
+
+    ASSERT_NO_THROW(se.Encode());
+    se.GetElement<DCRTPoly>().SetFormat(Format::COEFFICIENT);
+    se.Decode();
+
+    EXPECT_EQ(se.GetPackedValue(), vectorOfInts) << "packed int - DCRTPoly with moduli above 64 bits";
+}
+
+TEST_F(UTGENERAL_ENCODING, packed_int_ptxt_encoding_NativePoly_modulus_above_64_bits) {
+    const uint32_t m = 16;
+    const PlaintextModulus p = 65537;
+
+    const NativeInteger modulus = LastPrime<NativeInteger>(66, m);
+    ASSERT_GT(modulus.GetMSB(), 64u);
+
+    auto paramsNative = std::make_shared<ILNativeParams>(m, modulus, RootOfUnity(m, modulus));
+    EncodingParams ep(std::make_shared<EncodingParamsImpl>(p));
+    PackedEncoding::SetParams(m, ep);
+
+    const std::vector<int64_t> vectorOfInts = {1, 2, -3, 4, 5, 6, -7, 8};
+    PackedEncoding se(paramsNative, ep, vectorOfInts);
+
+    ASSERT_NO_THROW(se.Encode());
+    se.Decode();
+
+    EXPECT_EQ(se.GetPackedValue(), vectorOfInts) << "packed int - NativePoly with a modulus above 64 bits";
+}
+#endif  // NATIVEINT == 128
+
 TEST_F(UTGENERAL_ENCODING, string_encoding) {
     std::string value = "Hello, world!";
     uint32_t m = 64;
