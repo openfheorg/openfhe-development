@@ -598,6 +598,31 @@ class UTGENERAL_EVALMULT : public ::testing::TestWithParam<TEST_CASE_UTGENERAL_E
             else
                 checkEquality(plaintextMult->GetPackedValue(), plaintextResult->GetPackedValue(), eps, errMsg);
 
+            ////////////////////////////////////////////////////////////
+            // KeySwitch switches only the last element, so it has to reject a ciphertext
+            // that was not relinearized
+            ////////////////////////////////////////////////////////////
+            auto keyPair2 = cryptoContext->KeyGen();
+            auto keySwitchKey = cryptoContext->KeySwitchGen(keyPair.secretKey, keyPair2.secretKey);
+
+            EXPECT_THROW(cryptoContext->KeySwitch(ciphertextMul12, keySwitchKey), OpenFHEException)
+                    << failmsg << " KeySwitch did not throw for a 3-element ciphertext.";
+            auto ciphertextMul12Copy = ciphertextMul12->Clone();
+            EXPECT_THROW(cryptoContext->KeySwitchInPlace(ciphertextMul12Copy, keySwitchKey), OpenFHEException)
+                    << failmsg << " KeySwitchInPlace did not throw for a 3-element ciphertext.";
+
+            auto ciphertextSwitched = cryptoContext->KeySwitch(ciphertextMult, keySwitchKey);
+            Plaintext plaintextSwitched;
+            cryptoContext->Decrypt(keyPair2.secretKey, ciphertextSwitched, &plaintextSwitched);
+            plaintextSwitched->SetLength(plaintextResult->GetLength());
+
+            errMsg = failmsg + " KeySwitch after relinearization failed.";
+            if (CKKSRNS_SCHEME == testData.params.schemeId)
+                checkEquality(plaintextSwitched->GetCKKSPackedValue(), plaintextResult->GetCKKSPackedValue(), eps,
+                              errMsg);
+            else
+                checkEquality(plaintextSwitched->GetPackedValue(), plaintextResult->GetPackedValue(), eps, errMsg);
+
             ciphertextMult = ciphertextMul12;
             cryptoContext->Relinearize(ciphertextMult);
             cryptoContext->Decrypt(keyPair.secretKey, ciphertextMult, &plaintextMult);

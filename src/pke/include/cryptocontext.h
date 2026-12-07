@@ -1513,25 +1513,29 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Applies key switching to a ciphertext using the given evaluation key.
      *
-     * @param ciphertext  Input ciphertext.
+     * @param ciphertext  Input ciphertext; must have 2 elements (use Relinearize first otherwise).
      * @param evalKey     Evaluation key for key switching.
      * @return Ciphertext after key switching.
      */
     Ciphertext<Element> KeySwitch(ConstCiphertext<Element>& ciphertext, const EvalKey<Element>& evalKey) const {
         ValidateCiphertext(ciphertext);
         ValidateKey(evalKey);
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("KeySwitch requires a ciphertext with 2 elements; call Relinearize first");
         return m_scheme->KeySwitch(ciphertext, evalKey);
     }
 
     /**
      * @brief Applies key switching in place on the given ciphertext.
      *
-     * @param ciphertext  Ciphertext to modify.
+     * @param ciphertext  Ciphertext to modify; must have 2 elements (use Relinearize first otherwise).
      * @param evalKey     Evaluation key for key switching.
      */
     void KeySwitchInPlace(Ciphertext<Element>& ciphertext, const EvalKey<Element>& evalKey) const {
         ValidateCiphertext(ciphertext);
         ValidateKey(evalKey);
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("KeySwitchInPlace requires a ciphertext with 2 elements; call Relinearize first");
         m_scheme->KeySwitchInPlace(ciphertext, evalKey);
     }
 
