@@ -504,9 +504,9 @@ static std::vector<TEST_CASE_UTGENERAL_SHE> testCases = {
 #endif
     // ==========================================
     // TestType,              Descr, Scheme,         RDim, MultDepth, SModSize, DSize, BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize, SecLvl, KSTech, ScalTech, LDigits, PtMod,   StdDev, EvalAddCt, KSCt, MultTech, EncTech, PREMode
-    { NON_RELINEARIZED_INPUT, "01", {BGVRNS_SCHEME,  DFLT, 3,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   DFLT,   DFLT,     DFLT,    PTM_LRG, DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
-    { NON_RELINEARIZED_INPUT, "02", {BFVRNS_SCHEME,  DFLT, 3,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   DFLT,   DFLT,     DFLT,    PTM_LRG, DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
-    { NON_RELINEARIZED_INPUT, "03", {CKKSRNS_SCHEME, DFLT, 3,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   DFLT,   DFLT,     DFLT,    DFLT,    DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    { NON_RELINEARIZED_INPUT, "01", {BGVRNS_SCHEME,  DFLT, 3,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   DFLT,   DFLT,     DFLT,    PTM_LRG, DFLT,   DFLT,      DFLT, DFLT,     DFLT,    INDCPA}, },
+    { NON_RELINEARIZED_INPUT, "02", {BFVRNS_SCHEME,  DFLT, 3,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   DFLT,   DFLT,     DFLT,    PTM_LRG, DFLT,   DFLT,      DFLT, DFLT,     DFLT,    INDCPA}, },
+    { NON_RELINEARIZED_INPUT, "03", {CKKSRNS_SCHEME, DFLT, 3,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   DFLT,   DFLT,     DFLT,    DFLT,    DFLT,   DFLT,      DFLT, DFLT,     DFLT,    INDCPA}, },
 };
 // clang-format on
 //===========================================================================================================
@@ -1288,6 +1288,15 @@ class UTGENERAL_SHE : public ::testing::TestWithParam<TEST_CASE_UTGENERAL_SHE> {
                     << failmsg << " EvalInnerProduct(ct, ct3)";
             EXPECT_THROW(cc->EvalInnerProduct(ct3, pt, size), OpenFHEException)
                     << failmsg << " EvalInnerProduct(ct3, pt)";
+
+            // the product has 4 elements, and EvalMultKeyGen generates the key for s^2 only
+            EXPECT_THROW(cc->EvalMultMany({ct3, ct}), OpenFHEException) << failmsg << " EvalMultMany({ct3, ct})";
+            EXPECT_THROW(cc->EvalMultMany({ct, ct3}), OpenFHEException) << failmsg << " EvalMultMany({ct, ct3})";
+
+            // the re-encryption key switches only the last element
+            KeyPair<Element> kp2 = cc->KeyGen();
+            EvalKey<Element> reKey = cc->ReKeyGen(kp.secretKey, kp2.publicKey);
+            EXPECT_THROW(cc->ReEncrypt(ct3, reKey), OpenFHEException) << failmsg << " ReEncrypt";
         } catch (std::exception& e) {
             std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
             // make it fail

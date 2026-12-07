@@ -566,6 +566,11 @@ class UTCKKSRNS_BOOT : public ::testing::TestWithParam<TEST_CASE_UTCKKSRNS_BOOT>
             checkEquality(result6->GetCKKSPackedValue(), temp6, eps,
                           failmsg + " EvalAtIndex after Bootstrapping for fully packed ciphertexts fails for " +
                                   ((StCFlag) ? "StC-first" : "ModRaise-first") + " version.");
+
+            // bootstrapping handles 2-element ciphertexts only
+            auto ciphertext3 = cc->EvalMultNoRelin(ciphertext1, ciphertext1);
+            EXPECT_THROW(cc->EvalBootstrap(ciphertext3), OpenFHEException)
+                    << failmsg << " Bootstrapping a non-relinearized ciphertext does not throw.";
         } catch (std::exception& e) {
             std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
             // make it fail

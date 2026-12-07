@@ -316,6 +316,10 @@ template <class Element>
 void LeveledSHEBase<Element>::RelinearizeInPlace(Ciphertext<Element>& ciphertext,
                                                  const std::vector<EvalKey<Element>>& evalKeyVec) const {
     auto& cv = ciphertext->GetElements();
+    // a ciphertext with k elements needs the keys for s^2, ..., s^(k-1)
+    if (cv.size() > evalKeyVec.size() + 2)
+        OPENFHE_THROW("Insufficient value was used for maxRelinSkDeg to generate keys for Relinearize");
+
     for (auto& c : cv)
         c.SetFormat(Format::EVALUATION);
 

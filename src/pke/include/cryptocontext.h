@@ -3877,6 +3877,9 @@ class CryptoContextImpl : public Serializable {
      */
     Ciphertext<Element> EvalBootstrap(ConstCiphertext<Element>& ciphertext, uint32_t numIterations = 1,
                                       uint32_t precision = 0, bool correctionApplied = false) const {
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
+
         return m_scheme->EvalBootstrap(ciphertext, numIterations, precision, correctionApplied);
     }
 

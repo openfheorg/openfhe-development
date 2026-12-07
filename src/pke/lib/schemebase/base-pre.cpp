@@ -51,6 +51,10 @@ EvalKey<Element> PREBase<Element>::ReKeyGen(const PrivateKey<Element> oldPrivate
 template <class Element>
 Ciphertext<Element> PREBase<Element>::ReEncrypt(ConstCiphertext<Element> ciphertext, const EvalKey<Element> evalKey,
                                                 const PublicKey<Element> publicKey) const {
+    // the re-encryption key switches only the last element
+    if (ciphertext->NumberCiphertextElements() != 2)
+        OPENFHE_THROW("Ciphertext should be relinearized before.");
+
     auto algo = ciphertext->GetCryptoContext()->GetScheme();
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersRNS>(ciphertext->GetCryptoParameters());
 
