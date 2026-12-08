@@ -119,6 +119,9 @@ bool ParameterGenerationBFVRNS::ParamsGenBFVRNSInternal(std::shared_ptr<CryptoPa
             return Berr * (1. + 2. * delta(n) * Bkey);
     };
 
+    // number of towers in P from the latest estimate for HYBRID key switching; validated in PrecomputeCRTTables()
+    uint32_t sizePEstimate = 0;
+
     // GAUSSIAN security constraint
     auto nRLWE = [&](double logq) -> double {
         if (stdLevel == HEStd_NotSet) {
@@ -136,6 +139,7 @@ bool ParameterGenerationBFVRNS::ParamsGenBFVRNSInternal(std::shared_ptr<CryptoPa
                 auto hybridKSInfo =
                         CryptoParametersRNS::EstimateLogP(numPartQ, dcrtBits, dcrtBits, 0, k, auxBits, scalTech);
                 logq += std::get<0>(hybridKSInfo);
+                sizePEstimate = std::get<1>(hybridKSInfo);
             }
             return static_cast<double>(
                     StdLatticeParm::FindRingDim(distType, stdLevel, static_cast<uint32_t>(std::ceil(logq))));
@@ -376,6 +380,7 @@ bool ParameterGenerationBFVRNS::ParamsGenBFVRNSInternal(std::shared_ptr<CryptoPa
 
     uint32_t numPartQ = ComputeNumLargeDigits(numDigits, sizeQ - 1);
 
+    cryptoParamsBFVRNS->SetSizePEstimate(sizePEstimate);
     cryptoParamsBFVRNS->PrecomputeCRTTables(ksTech, scalTech, encTech, multTech, numPartQ, auxBits, 0);
 
     // Validate the ring dimension found using estimated logQ(P) against actual logQ(P)
