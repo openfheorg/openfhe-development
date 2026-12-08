@@ -650,12 +650,12 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
     }
 
     /**
-     * Multiply and Rounding operation. Returns [x*p/q] where [] is the rounding
-     * operation.
+     * Multiply and round: returns round(x*p/q), rounding halves up.
      *
      * @param p is the numerator to be multiplied.
      * @param q is the denominator to be divided.
      * @return is the result of multiply and round operation.
+     * @throw OpenFHEException if q is 0 or the result does not fit in one word.
      */
     NativeIntegerT MultiplyAndRound(const NativeIntegerT& p, const NativeIntegerT& q) const {
         if (q.m_value == 0)
@@ -665,6 +665,8 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
         MultD(m_value, p.m_value, prod);
         prod.lo += h;
         prod.hi += (prod.lo < h);
+        if (prod.hi >= q.m_value)
+            OPENFHE_THROW("NativeIntegerT MultiplyAndRound: the result does not fit in one word");
         return {DivD(prod.hi, prod.lo, q.m_value)};
     }
 

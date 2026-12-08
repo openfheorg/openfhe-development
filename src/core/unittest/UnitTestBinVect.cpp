@@ -591,8 +591,64 @@ TEST(UTBinVect, modmul_vector) {
     RUN_BIG_BACKENDS(modmul_vector, "modmul_vector")
 }
 
-// NativeVector::MultiplyAndRound maps x to r and q - x to q - r with r*q <= x*p + floor(q/2) < (r + 1)*q,
-// for p below and above q
+// MultiplyAndRound returns a value below the vector modulus mv, which may differ from q: a negative input whose
+// rounded magnitude is 0 maps to 0, and for p > q a rounded magnitude above mv is reduced before it is negated
+template <typename V>
+void multiply_and_round_reduced(const std::string& msg) {
+    using Integer = typename V::Integer;
+    const uint32_t length = 64;
+    std::mt19937_64 rng(2);
+
+    uint32_t wrong = 0;
+    for (uint32_t i = 0; i < 60; ++i) {
+        auto random = [&rng](uint32_t bits) {
+            const uint64_t top = uint64_t(1) << (bits - 1);
+            return top | (rng() & (top - 1));
+        };
+        const uint64_t mv = random(20 + rng() % 31);
+        const uint64_t q = random(20 + rng() % 31);
+        uint64_t p;
+        switch (i % 3) {
+            case 0:
+                p = 1 + rng() % 3;
+                break;
+            case 1:
+                p = 1 + rng() % (q - 1);
+                break;
+            default:
+                p = q * (2 + rng() % 1000) + rng() % q;
+                break;
+        }
+        const Integer P(std::to_string(p));
+        const Integer Q(std::to_string(q));
+        const Integer MV(std::to_string(mv));
+
+        V v(length, MV);
+        std::vector<uint64_t> x(length);
+        for (uint32_t j = 0; j < length; ++j) {
+            x[j] = (j < 2) ? mv - 1 - j : rng() % mv;
+            v.at(j) = Integer(std::to_string(x[j]));
+        }
+        const V a = v.MultiplyAndRound(P, Q);
+        v.MultiplyAndRoundEq(P, Q);
+
+        for (uint32_t j = 0; j < length; ++j) {
+            const bool negative = x[j] > (mv >> 1);
+            const Integer y(std::to_string(negative ? mv - x[j] : x[j]));
+            const Integer r = (y * P + Integer(std::to_string(q >> 1))).DividedBy(Q).Mod(MV);
+            const Integer expected = (negative && r != Integer("0")) ? MV - r : r;
+            wrong += (a.at(j) != expected) + (v.at(j) != expected);
+        }
+    }
+    EXPECT_EQ(wrong, 0U) << msg;
+}
+
+TEST(UTBinVect, multiply_and_round_reduced) {
+    RUN_BIG_BACKENDS(multiply_and_round_reduced, "multiply_and_round_reduced")
+}
+
+// NativeVector::MultiplyAndRound maps x to r and q - x to q - r (to 0 for r = 0) with
+// r*q <= x*p + floor(q/2) < (r + 1)*q, for p below and above q
 static void native_multiply_and_round_test() {
     const uint32_t maxBits = std::min<uint32_t>(60, NativeInteger::MaxBits() - 4);
     const uint32_t length = 64;
@@ -619,7 +675,7 @@ static void native_multiply_and_round_test() {
         v.MultiplyAndRoundEq(NativeInteger(p), NativeInteger(q));
         for (uint32_t j = 0; j < length; ++j) {
             const uint64_t r = a[j].ConvertToInt<uint64_t>();
-            wrong += !((x[j] > (q >> 1)) ? rounded(q - x[j], q - r) : rounded(x[j], r));
+            wrong += !((x[j] > (q >> 1)) ? rounded(q - x[j], (r == 0) ? 0 : q - r) : rounded(x[j], r));
             wrong += (v[j] != a[j]);
         }
     }
@@ -628,4 +684,57 @@ static void native_multiply_and_round_test() {
 
 TEST(UTBinVect, native_multiply_and_round) {
     native_multiply_and_round_test();
+}
+
+// NativeVector::MultiplyAndRound returns a value below the vector modulus mv, which may differ from q: a negative
+// input whose rounded magnitude is 0 maps to 0, and for p > q a rounded magnitude above mv is reduced before it is
+// negated
+static void native_multiply_and_round_reduced_test() {
+    const uint32_t maxBits = std::min<uint32_t>(50, NativeInteger::MaxBits() - 12);
+    const uint32_t length = 64;
+    std::mt19937_64 rng(2);
+
+    uint32_t wrong = 0;
+    for (uint32_t i = 0; i < 400; ++i) {
+        auto random = [&rng](uint32_t bits) {
+            const uint64_t top = uint64_t(1) << (bits - 1);
+            return top | (rng() & (top - 1));
+        };
+        const uint64_t mv = random(20 + rng() % (maxBits - 19));
+        const uint64_t q = random(20 + rng() % (maxBits - 19));
+        uint64_t p;
+        switch (i % 3) {
+            case 0:
+                p = 1 + rng() % 3;
+                break;
+            case 1:
+                p = 1 + rng() % (q - 1);
+                break;
+            default:
+                p = q * (2 + rng() % 1000) + rng() % q;
+                break;
+        }
+
+        NativeVector v(length, NativeInteger(mv));
+        std::vector<uint64_t> x(length);
+        for (uint32_t j = 0; j < length; ++j) {
+            x[j] = (j < 2) ? mv - 1 - j : rng() % mv;
+            v[j] = NativeInteger(x[j]);
+        }
+        v.MultiplyAndRoundEq(NativeInteger(p), NativeInteger(q));
+
+        for (uint32_t j = 0; j < length; ++j) {
+            const bool negative = x[j] > (mv >> 1);
+            const BigInteger y(negative ? mv - x[j] : x[j]);
+            const BigInteger n = y * BigInteger(p) + BigInteger(q >> 1);
+            const uint64_t r = n.DividedBy(BigInteger(q)).Mod(BigInteger(mv)).ConvertToInt<uint64_t>();
+            const uint64_t expected = (negative && r != 0) ? mv - r : r;
+            wrong += (v[j].ConvertToInt<uint64_t>() != expected);
+        }
+    }
+    EXPECT_EQ(wrong, 0U);
+}
+
+TEST(UTBinVect, native_multiply_and_round_reduced) {
+    native_multiply_and_round_reduced_test();
 }

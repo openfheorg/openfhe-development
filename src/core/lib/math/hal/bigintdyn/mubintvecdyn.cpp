@@ -472,7 +472,7 @@ mubintvec<ubint_el_t> mubintvec<ubint_el_t>::MultiplyAndRound(const ubint_el_t& 
     for (size_t i = 0; i < ans.m_data.size(); ++i) {
         if (ans.m_data[i] > halfQ) {
             auto&& tmp{mv - ans[i]};
-            ans[i] = mv - tmp.MultiplyAndRound(p, q);
+            ans[i] = (mv - tmp.MultiplyAndRound(p, q).Mod(mv)).Mod(mv);
         } else {
             ans[i] = ans[i].MultiplyAndRound(p, q).Mod(mv);
         }
@@ -487,7 +487,7 @@ mubintvec<ubint_el_t>& mubintvec<ubint_el_t>::MultiplyAndRoundEq(const ubint_el_
     for (size_t i = 0; i < m_data.size(); ++i) {
         if (m_data[i] > halfQ) {
             auto&& tmp{mv - m_data[i]};
-            m_data[i] = mv - tmp.MultiplyAndRound(p, q);
+            m_data[i] = (mv - tmp.MultiplyAndRound(p, q).Mod(mv)).Mod(mv);
         } else {
             m_data[i] = m_data[i].MultiplyAndRound(p, q).Mod(mv);
         }
