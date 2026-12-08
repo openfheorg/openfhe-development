@@ -316,6 +316,10 @@ template <class Element>
 void LeveledSHEBase<Element>::RelinearizeInPlace(Ciphertext<Element>& ciphertext,
                                                  const std::vector<EvalKey<Element>>& evalKeyVec) const {
     auto& cv = ciphertext->GetElements();
+    // a ciphertext with k elements needs the keys for s^2, ..., s^(k-1)
+    if (cv.size() > evalKeyVec.size() + 2)
+        OPENFHE_THROW("Insufficient value was used for maxRelinSkDeg to generate keys for Relinearize");
+
     for (auto& c : cv)
         c.SetFormat(Format::EVALUATION);
 
@@ -491,6 +495,10 @@ Ciphertext<Element> LeveledSHEBase<Element>::EvalFastRotation(
         const std::shared_ptr<std::vector<Element>> digits) const {
     if (index == 0)
         return ciphertext->Clone();
+
+    // this operation can be performed on 2-element ciphertexts only
+    if (ciphertext->NumberCiphertextElements() != 2)
+        OPENFHE_THROW("Ciphertext should be relinearized before.");
 
     uint32_t autoIndex = FindAutomorphismIndex(index, m);
     const auto cc = ciphertext->GetCryptoContext();

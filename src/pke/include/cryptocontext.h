@@ -2072,6 +2072,9 @@ class CryptoContextImpl : public Serializable {
         if (evalKeyVec.empty())
             OPENFHE_THROW("Evaluation key has not been generated for EvalMult");
 
+        if (ciphertext1->NumberCiphertextElements() > 2 || ciphertext2->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
+
         return m_scheme->EvalMult(ciphertext1, ciphertext2, evalKeyVec[0]);
     }
 
@@ -2089,6 +2092,9 @@ class CryptoContextImpl : public Serializable {
         if (evalKeyVec.empty())
             OPENFHE_THROW("Evaluation key has not been generated for EvalMultMutable");
 
+        if (ciphertext1->NumberCiphertextElements() > 2 || ciphertext2->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
+
         return m_scheme->EvalMultMutable(ciphertext1, ciphertext2, evalKeyVec[0]);
     }
 
@@ -2104,6 +2110,9 @@ class CryptoContextImpl : public Serializable {
         const auto& evalKeyVec = CryptoContextImpl<Element>::GetEvalMultKeyVector(ciphertext1->GetKeyTag());
         if (evalKeyVec.empty())
             OPENFHE_THROW("Evaluation key has not been generated for EvalMultMutableInPlace");
+
+        if (ciphertext1->NumberCiphertextElements() > 2 || ciphertext2->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
 
         m_scheme->EvalMultMutableInPlace(ciphertext1, ciphertext2, evalKeyVec[0]);
     }
@@ -2121,6 +2130,9 @@ class CryptoContextImpl : public Serializable {
         if (evalKeyVec.empty())
             OPENFHE_THROW("Evaluation key has not been generated for EvalSquare");
 
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
+
         return m_scheme->EvalSquare(ciphertext, evalKeyVec[0]);
     }
 
@@ -2137,6 +2149,9 @@ class CryptoContextImpl : public Serializable {
         if (evalKeyVec.empty())
             OPENFHE_THROW("Evaluation key has not been generated for EvalSquareMutable");
 
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
+
         return m_scheme->EvalSquareMutable(ciphertext, evalKeyVec[0]);
     }
 
@@ -2151,6 +2166,9 @@ class CryptoContextImpl : public Serializable {
         const auto& evalKeyVec = CryptoContextImpl<Element>::GetEvalMultKeyVector(ciphertext->GetKeyTag());
         if (evalKeyVec.empty())
             OPENFHE_THROW("Evaluation key has not been generated for EvalSquareInPlace");
+
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
 
         m_scheme->EvalSquareInPlace(ciphertext, evalKeyVec[0]);
     }
@@ -2732,6 +2750,9 @@ class CryptoContextImpl : public Serializable {
         auto evalKeyVec = CryptoContextImpl<Element>::GetEvalMultKeyVector(ciphertext1->GetKeyTag());
         if (evalKeyVec.empty())
             OPENFHE_THROW("Evaluation key has not been generated for EvalMult");
+
+        if (ciphertext1->NumberCiphertextElements() > 2 || ciphertext2->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
 
         return m_scheme->ComposedEvalMult(ciphertext1, ciphertext2, evalKeyVec[0]);
     }
@@ -3856,6 +3877,9 @@ class CryptoContextImpl : public Serializable {
      */
     Ciphertext<Element> EvalBootstrap(ConstCiphertext<Element>& ciphertext, uint32_t numIterations = 1,
                                       uint32_t precision = 0, bool correctionApplied = false) const {
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
+
         return m_scheme->EvalBootstrap(ciphertext, numIterations, precision, correctionApplied);
     }
 
