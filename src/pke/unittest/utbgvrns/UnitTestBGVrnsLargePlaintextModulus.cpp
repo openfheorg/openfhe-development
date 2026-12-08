@@ -137,14 +137,8 @@ INSTANTIATE_TEST_SUITE_P(BGVLargePlaintextModulus, UTBGVRNS_LARGE_PTM,
                                            std::make_tuple(4296540161ULL, FIXEDAUTO),
                                            std::make_tuple(4296540161ULL, FLEXIBLEAUTO),
                                            std::make_tuple(4296540161ULL, FLEXIBLEAUTOEXT),
-                                           std::make_tuple(137439010817ULL, FLEXIBLEAUTOEXT)));
-
-#if NATIVEINT == 64
-// With NATIVEINT == 128 this FIXEDMANUAL context uses CRT moduli above 64 bits, which the packed-encoding DCRT path
-// currently narrows to PlaintextModulus. Enable the case there when packed encoding preserves the native width.
-INSTANTIATE_TEST_SUITE_P(BGVLargePlaintextModulusFixedManual64, UTBGVRNS_LARGE_PTM,
-                         ::testing::Values(std::make_tuple(137439010817ULL, FIXEDMANUAL)));
-#endif
+                                           std::make_tuple(137439010817ULL, FLEXIBLEAUTOEXT),
+                                           std::make_tuple(137439010817ULL, FIXEDMANUAL)));
 
 // Parameter generation must reject the plaintext modulus with the given error. The text is checked because other
 // steps of parameter generation throw for the same parameters when the check is missing.
@@ -176,6 +170,14 @@ TEST_F(UTBGVRNS_LARGE_PTM, FixedManualModulusSmallerThanStep) {
 // lcm(2n, t) does not fit in 64 bits for n = 4096 and must not wrap around: the moduli would not be 1 mod t
 TEST_F(UTBGVRNS_LARGE_PTM, FixedManualLcmOverflow) {
     CheckRejected((uint64_t(1) << 52) + 1, 0, "too large for FIXEDMANUAL: lcm(2n, t) does not fit in 64 bits");
+}
+
+// The plaintext encodings decode to int64_t, so a plaintext modulus above 2^63 - 1 must be rejected. The check
+// comes first: with NATIVE_SIZE = 128 such a modulus would otherwise pass parameter generation.
+TEST_F(UTBGVRNS_LARGE_PTM, PlaintextModulusAboveInt64Max) {
+    const std::string expected = "plaintext moduli above 2^63 - 1 are not supported";
+    for (ScalingTechnique scalTech : {FIXEDMANUAL, FIXEDAUTO, FLEXIBLEAUTO, FLEXIBLEAUTOEXT})
+        CheckRejected((uint64_t(1) << 63) + 1, 0, expected, scalTech);
 }
 
 // The three tests below depend on the 60-bit limit of the CRT moduli for NATIVE_SIZE = 64

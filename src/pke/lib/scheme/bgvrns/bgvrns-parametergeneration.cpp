@@ -380,6 +380,10 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
     MultipartyMode multipartyMode = cryptoParamsBGVRNS->GetMultipartyMode();
     if (!ptm)
         OPENFHE_THROW("plaintextModulus cannot be zero.");
+    // the plaintext encodings return int64_t values and compute t/2 in int64_t when decoding
+    if (ptm > static_cast<PlaintextModulus>(std::numeric_limits<int64_t>::max()))
+        OPENFHE_THROW("The plaintext modulus " + std::to_string(ptm) +
+                      " is too large: plaintext moduli above 2^63 - 1 are not supported");
 
     if ((PREMode != INDCPA) && (PREMode != FIXED_NOISE_HRA) && (PREMode != NOISE_FLOODING_HRA) &&
         (PREMode != NOT_SET)) {
@@ -642,23 +646,41 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
 
     // if no batch size was specified compute a default value
     if (encodingParams->GetBatchSize() == 0) {
-        // Full packing by default. This is also the result for an even plaintext modulus, which is
-        // not coprime with the cyclotomic order (a power of two).
-        uint32_t batchSize = n;
-        if (ptm % 2 == 1) {
-            // For an odd plaintext modulus the batch size is n/d, where d is the multiplicative
-            // order of ptm modulo the cyclotomic order.
-            const uint64_t mask = cyclOrder - 1;  // x mod cyclOrder == x & mask
-            const uint64_t ptmMod = ptm & mask;
+        // Check whether ptm and cyclOrder are coprime
+        uint64_t a, b, gcd;
+        if (cyclOrder > ptm) {
+            a = cyclOrder;
+            b = ptm;
+        } else {
+            b = cyclOrder;
+            a = ptm;
+        }
 
-            uint32_t order = 1;
-            for (uint64_t power = ptmMod; power != 1; power = (power * ptmMod) & mask)
-                ++order;
+        gcd = b;
+        while (b != 0) {
+            gcd = b;
+            b = a % b;
+            a = gcd;
+        }
 
-            if (n % order != 0)
+        // if ptm and CyclOrder are not coprime we set batchSize = n by default (for full packing)
+        uint32_t batchSize;
+        if (gcd != 1) {
+            batchSize = n;
+        } else {
+            // set batchsize to the actual batchsize i.e. n/d where d is the
+            // order of ptm mod CyclOrder
+            a = static_cast<uint64_t>(ptm) % cyclOrder;
+            b = 1;
+            while (a != 1) {
+                a = (a * (ptm % cyclOrder)) % cyclOrder;
+                b++;
+            }
+
+            if (n % b != 0)
                 OPENFHE_THROW("BGVrns.ParamsGen: something went wrong when computing the batchSize");
 
-            batchSize = n / order;
+            batchSize = n / b;
         }
 
         EncodingParams encodingParamsNew(
