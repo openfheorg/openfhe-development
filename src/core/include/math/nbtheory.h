@@ -331,6 +331,7 @@ IntType LastPrime(uint32_t nBits, uint64_t m);
  * @param m the ring parameter (cyclotomic order).
  *
  * @return the next prime modulus.
+ * @throws OpenFHEException if a NativeInteger result has more than MAX_MODULUS_SIZE bits
  */
 template <typename IntType>
 IntType NextPrime(const IntType& q, uint64_t m);
