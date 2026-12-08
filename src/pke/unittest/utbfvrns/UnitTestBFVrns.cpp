@@ -49,6 +49,7 @@ enum TEST_CASE_TYPE : int {
     EVAL_FAST_ROTATION = 0,
     COMPRESSED_BFV = 1,
     PACKED_SMALL_Q0 = 2,
+    NORELIN_ADD_SUB = 3,
 };
 
 static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
@@ -62,6 +63,9 @@ static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
             break;
         case PACKED_SMALL_Q0:
             typeName = "PACKED_SMALL_Q0";
+            break;
+        case NORELIN_ADD_SUB:
+            typeName = "NORELIN_ADD_SUB";
             break;
         default:
             typeName = "UNKNOWN";
@@ -124,6 +128,16 @@ static std::vector<TEST_CASE_UTBFVRNS> testCases = {
     // TestType,         Descr,  Scheme,        RDim, MultDepth, SModSize, DSize, BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize, SecLvl, KSTech, ScalTech, LDigits, PtMod,   StdDev, EvalAddCt, KSCt, MultTech,         EncTech, PREMode
     { PACKED_SMALL_Q0,    "01", {BFVRNS_SCHEME, DFLT, 2,         21,       DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   DFLT,   DFLT,     DFLT,    1179649, DFLT,   DFLT,      DFLT, DFLT,             DFLT,    DFLT}},
     { PACKED_SMALL_Q0,    "02", {BFVRNS_SCHEME, DFLT, 2,         22,       DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   DFLT,   DFLT,     DFLT,    2752513, DFLT,   DFLT,      DFLT, DFLT,             DFLT,    DFLT}},
+    // ==========================================
+    // TestType,         Descr,  Scheme,        RDim, MultDepth, SModSize, DSize, BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize, SecLvl, KSTech, ScalTech, LDigits, PtMod, StdDev, EvalAddCt, KSCt, MultTech,         EncTech, PREMode
+    { NORELIN_ADD_SUB,    "01", {BFVRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   BV,     DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, HPSPOVERQLEVELED, DFLT,    DFLT}},
+    { NORELIN_ADD_SUB,    "02", {BFVRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   HYBRID, DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, HPSPOVERQLEVELED, DFLT,    DFLT}},
+    { NORELIN_ADD_SUB,    "03", {BFVRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   BV,     DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, HPSPOVERQ,        DFLT,    DFLT}},
+    { NORELIN_ADD_SUB,    "04", {BFVRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   HYBRID, DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, HPSPOVERQ,        DFLT,    DFLT}},
+    { NORELIN_ADD_SUB,    "05", {BFVRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   BV,     DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, HPS,              DFLT,    DFLT}},
+    { NORELIN_ADD_SUB,    "06", {BFVRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   HYBRID, DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, HPS,              DFLT,    DFLT}},
+    { NORELIN_ADD_SUB,    "07", {BFVRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   BV,     DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, BEHZ,             DFLT,    DFLT}},
+    { NORELIN_ADD_SUB,    "08", {BFVRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   HYBRID, DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, BEHZ,             DFLT,    DFLT}},
 };
 // clang-format on
 //===========================================================================================================
@@ -392,6 +406,38 @@ class UTBFVRNS : public ::testing::TestWithParam<TEST_CASE_UTBFVRNS> {
             UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
         }
     }
+
+    // The output of EvalMultNoRelin can be added to and subtracted from a regular ciphertext, in either order.
+    void UnitTest_NoRelinAddSub(const TEST_CASE_UTBFVRNS& testData, const std::string& failmsg = std::string()) {
+        try {
+            CryptoContext<Element> cc(UnitTestGenerateContext(testData.params));
+
+            auto kp = cc->KeyGen();
+            cc->EvalMultKeyGen(kp.secretKey);
+
+            const int64_t t = static_cast<int64_t>(cc->GetCryptoParameters()->GetPlaintextModulus());
+            const std::vector<int64_t> a = {1, 2, 3, 4, 5, 6, 7, 8};
+            const std::vector<int64_t> sqPlusA = {2, 6, 12, 20, 30, 42, 56, 72};
+            const std::vector<int64_t> sqMinusA = {0, 2, 6, 12, 20, 30, 42, 56};
+            const std::vector<int64_t> aMinusSq = {0, -2, -6, -12, -20, -30, -42, -56};
+
+            auto ct = cc->Encrypt(kp.publicKey, cc->MakePackedPlaintext(a));
+            auto ct3 = cc->EvalMultNoRelin(ct, ct);
+
+            CheckDecrypt(cc, kp.secretKey, cc->EvalAdd(ct3, ct), sqPlusA, t, failmsg + " EvalAdd(ct3, ct)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalAdd(ct, ct3), sqPlusA, t, failmsg + " EvalAdd(ct, ct3)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalSub(ct3, ct), sqMinusA, t, failmsg + " EvalSub(ct3, ct)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalSub(ct, ct3), aMinusSq, t, failmsg + " EvalSub(ct, ct3)");
+            CheckDecrypt(cc, kp.secretKey, cc->Relinearize(cc->EvalAdd(ct3, ct)), sqPlusA, t,
+                         failmsg + " Relinearize(EvalAdd(ct3, ct))");
+        } catch (std::exception& e) {
+            std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
+            // make it fail
+            EXPECT_TRUE(0 == 1) << failmsg;
+        } catch (...) {
+            UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
+        }
+    }
 };
 //===========================================================================================================
 TEST_P(UTBFVRNS, BFVRNS) {
@@ -407,6 +453,9 @@ TEST_P(UTBFVRNS, BFVRNS) {
             break;
         case PACKED_SMALL_Q0:
             UnitTest_PackedSmallQ0(test, test.buildTestName());
+            break;
+        case NORELIN_ADD_SUB:
+            UnitTest_NoRelinAddSub(test, test.buildTestName());
             break;
         default:
             break;
