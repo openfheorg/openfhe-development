@@ -88,6 +88,28 @@ class PlaintextImpl {
     uint32_t slots{0};                                  ///< number of slots (CKKS)
 
     /**
+     * Converts polynomial coefficients reduced modulo the plaintext modulus
+     * to signed values centered around zero.
+     *
+     * @param poly polynomial with coefficients in [0, mod)
+     * @param mod plaintext modulus
+     * @param vec vector to store the centered values in (-mod/2, mod/2]
+     */
+    template <typename P>
+    void FillVec(const P& poly, const PlaintextModulus& mod, std::vector<int64_t>& vec) const {
+        vec.clear();
+        vec.reserve(poly.GetLength());
+
+        // unsigned arithmetic: the plaintext modulus may exceed INT64_MAX
+        const uint64_t half = mod >> 1;
+        for (size_t i = 0; i < poly.GetLength(); ++i) {
+            uint64_t val = poly[i].template ConvertToInt<uint64_t>();
+            // mod - val < mod/2, so the centered value always fits in int64_t
+            vec.push_back(val > half ? -static_cast<int64_t>(mod - val) : static_cast<int64_t>(val));
+        }
+    }
+
+    /**
      * @brief PrintValue() is called by operator<<
      * @param out stream to print to
      */

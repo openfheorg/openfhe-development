@@ -178,27 +178,6 @@ bool PackedEncoding::Encode() {
     return true;
 }
 
-template <typename T>
-static void fillVec(const T& poly, const PlaintextModulus& mod, std::vector<int64_t>& vec) {
-    vec.clear();
-    vec.reserve(poly.GetLength());
-
-    int64_t half = int64_t(mod) / 2;
-    // const typename T::Integer &q = poly.GetModulus();
-    // typename T::Integer qHalf = q>>1;
-
-    for (size_t i = 0; i < poly.GetLength(); i++) {
-        int64_t val = poly[i].ConvertToInt();
-        /*if (poly[i] > qHalf)
-            val = (-(q-poly[i]).ConvertToInt());
-    else
-            val = poly[i].ConvertToInt();*/
-        if (val > half)
-            val -= mod;
-        vec.push_back(val);
-    }
-}
-
 bool PackedEncoding::Decode() {
     auto ptm = this->encodingParams->GetPlaintextModulus();
 
@@ -209,7 +188,7 @@ bool PackedEncoding::Decode() {
             NativePoly firstElement = encodedNativeVector;
             firstElement = firstElement.Times(scfInv);
             firstElement = firstElement.Mod(ptm);
-            fillVec(firstElement, ptm, this->value);
+            FillVec(firstElement, ptm, this->value);
             // clears the values containing information about the noise
             this->GetElement<NativePoly>().SetValuesToZero();
         } else {
@@ -217,13 +196,13 @@ bool PackedEncoding::Decode() {
             this->Unpack(&firstElement, ptm);
             firstElement = firstElement.Times(scfInv);
             firstElement = firstElement.Mod(ptm);
-            fillVec(firstElement, ptm, this->value);
+            FillVec(firstElement, ptm, this->value);
             // clears the values containing information about the noise
             this->GetElement<DCRTPoly>().SetValuesToZero();
         }
     } else {
         this->Unpack(&this->GetElement<Poly>(), ptm);
-        fillVec(this->encodedVector, ptm, this->value);
+        FillVec(this->encodedVector, ptm, this->value);
         // clears the values containing information about the noise
         this->GetElement<Poly>().SetValuesToZero();
     }
