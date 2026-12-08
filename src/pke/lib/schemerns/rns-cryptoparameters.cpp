@@ -181,9 +181,16 @@ void CryptoParametersRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scaling
         // m_modulusP holds the product of special primes P = p1*p2*...pk
         std::vector<NativeInteger> moduliP(sizeP);
         std::vector<NativeInteger> rootsP(sizeP);
-        // firstP contains a prime whose size is PModSize.
-        NativeInteger firstP = FirstPrime<NativeInteger>(auxBits, primeStep);
-        NativeInteger pPrev = firstP;
+        // The special primes are searched downwards from the smallest value that is 1 modulo primeStep and
+        // not below 2^auxBits. FirstPrime cannot provide the starting point, as it throws for
+        // auxBits = MAX_MODULUS_SIZE.
+        if (auxBits > MAX_MODULUS_SIZE)
+            OPENFHE_THROW("Requested bit length " + std::to_string(auxBits) + " exceeds maximum allowed length " +
+                          std::to_string(MAX_MODULUS_SIZE));
+        NativeInteger pPrev = NativeInteger(1) << auxBits;
+        if (NativeInteger r = pPrev.Mod(primeStep); r > NativeInteger(0))
+            pPrev += NativeInteger(primeStep) - r;
+        pPrev += NativeInteger(1);
         BigInteger modulusP(1);
         for (uint32_t i = 0; i < sizeP; i++) {
             // The following loop makes sure that moduli in

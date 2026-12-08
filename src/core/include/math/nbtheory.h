@@ -306,6 +306,8 @@ void PrimeFactorize(IntType n, std::set<IntType>& primeFactors);
  * @param m the ring parameter (cyclotomic order).
  *
  * @return the first prime modulus.
+ * @throws OpenFHEException for NativeInteger if the prime has more than MAX_MODULUS_SIZE bits,
+ * which is always the case for nBits >= MAX_MODULUS_SIZE.
  */
 template <typename IntType>
 IntType FirstPrime(uint32_t nBits, uint64_t m);

@@ -152,6 +152,18 @@ TEST(UTNbTheory, first_prime_overflow) {
     EXPECT_THROW(LastPrime<NativeInteger>(nBits, m), OpenFHEException)
             << "did not detect overflow and throw exception for Native";
 
+    // FirstPrime returns a prime with at least nBits + 1 bits, which must not exceed MAX_MODULUS_SIZE
+    EXPECT_THROW(FirstPrime<NativeInteger>(MAX_MODULUS_SIZE, m), OpenFHEException)
+            << "returned a prime above MAX_MODULUS_SIZE for Native";
+    EXPECT_EQ(FirstPrime<NativeInteger>(MAX_MODULUS_SIZE - 1, m).GetMSB(), uint32_t(MAX_MODULUS_SIZE));
+#if NATIVEINT != 128
+    // 2^(MAX_MODULUS_SIZE - 1) + 1 is divisible by 3, so no prime q = 1 mod 2^(MAX_MODULUS_SIZE - 1)
+    // has MAX_MODULUS_SIZE bits (m does not fit in 64 bits for 128-bit native integers)
+    EXPECT_THROW(FirstPrime<NativeInteger>(MAX_MODULUS_SIZE - 1, uint64_t(1) << (MAX_MODULUS_SIZE - 1)),
+                 OpenFHEException)
+            << "returned a prime above MAX_MODULUS_SIZE for Native";
+#endif
+
 #ifdef WITH_BE2
     nBits = BigIntegerBitLength + 10;
 

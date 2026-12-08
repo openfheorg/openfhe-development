@@ -99,9 +99,10 @@ TEST(UTMaxModulus, mod_mul_family_at_max_modulus_size) {
         EXPECT_EQ(NativeInteger(3).ModExp(q - 1, q), NativeInteger(1)) << "ModExp bits=" << bits;
     }
 
-    // FirstPrime scans candidates (and returns a prime) one bit ABOVE the cap, so
-    // Miller-Rabin's ModExp/ModMul must be exact at MAX_MODULUS_SIZE + 1 bits
-    NativeInteger p1{FirstPrime<NativeInteger>(MAX_MODULUS_SIZE, 65536)};
-    EXPECT_EQ(p1.GetMSB(), uint32_t(MAX_MODULUS_SIZE) + 1);
-    EXPECT_EQ(NativeInteger(3).ModExp(p1 - 1, p1), NativeInteger(1)) << "ModExp above cap";
+    // FirstPrime returns a prime one bit above the requested size, so the largest
+    // request it accepts is MAX_MODULUS_SIZE - 1
+    EXPECT_THROW(FirstPrime<NativeInteger>(MAX_MODULUS_SIZE, 65536), OpenFHEException);
+    NativeInteger p1{FirstPrime<NativeInteger>(MAX_MODULUS_SIZE - 1, 65536)};
+    EXPECT_EQ(p1.GetMSB(), uint32_t(MAX_MODULUS_SIZE));
+    EXPECT_EQ(NativeInteger(3).ModExp(p1 - 1, p1), NativeInteger(1)) << "ModExp at cap";
 }
