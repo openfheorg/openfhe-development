@@ -407,7 +407,8 @@ class UTBFVRNS : public ::testing::TestWithParam<TEST_CASE_UTBFVRNS> {
         }
     }
 
-    // The output of EvalMultNoRelin can be added to and subtracted from a regular ciphertext, in either order.
+    // The output of EvalMultNoRelin and of the scheme-level EvalSquare without a key can be added to and subtracted
+    // from regular ciphertexts and plaintexts, in either order, and multiplied by a plaintext.
     void UnitTest_NoRelinAddSub(const TEST_CASE_UTBFVRNS& testData, const std::string& failmsg = std::string()) {
         try {
             CryptoContext<Element> cc(UnitTestGenerateContext(testData.params));
@@ -420,8 +421,12 @@ class UTBFVRNS : public ::testing::TestWithParam<TEST_CASE_UTBFVRNS> {
             const std::vector<int64_t> sqPlusA = {2, 6, 12, 20, 30, 42, 56, 72};
             const std::vector<int64_t> sqMinusA = {0, 2, 6, 12, 20, 30, 42, 56};
             const std::vector<int64_t> aMinusSq = {0, -2, -6, -12, -20, -30, -42, -56};
+            const std::vector<int64_t> cube = {1, 8, 27, 64, 125, 216, 343, 512};
+            const std::vector<int64_t> cubePlusSq = {2, 12, 36, 80, 150, 252, 392, 576};
+            const std::vector<int64_t> twoSqPlusA = {3, 10, 21, 36, 55, 78, 105, 136};
 
-            auto ct = cc->Encrypt(kp.publicKey, cc->MakePackedPlaintext(a));
+            auto pt = cc->MakePackedPlaintext(a);
+            auto ct = cc->Encrypt(kp.publicKey, pt);
             auto ct3 = cc->EvalMultNoRelin(ct, ct);
 
             CheckDecrypt(cc, kp.secretKey, cc->EvalAdd(ct3, ct), sqPlusA, t, failmsg + " EvalAdd(ct3, ct)");
@@ -430,6 +435,19 @@ class UTBFVRNS : public ::testing::TestWithParam<TEST_CASE_UTBFVRNS> {
             CheckDecrypt(cc, kp.secretKey, cc->EvalSub(ct, ct3), aMinusSq, t, failmsg + " EvalSub(ct, ct3)");
             CheckDecrypt(cc, kp.secretKey, cc->Relinearize(cc->EvalAdd(ct3, ct)), sqPlusA, t,
                          failmsg + " Relinearize(EvalAdd(ct3, ct))");
+            CheckDecrypt(cc, kp.secretKey, cc->Relinearize(cc->EvalAdd(cc->EvalAdd(ct3, ct3), ct)), twoSqPlusA, t,
+                         failmsg + " Relinearize(EvalAdd(EvalAdd(ct3, ct3), ct))");
+
+            CheckDecrypt(cc, kp.secretKey, cc->EvalAdd(ct3, pt), sqPlusA, t, failmsg + " EvalAdd(ct3, pt)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalSub(ct3, pt), sqMinusA, t, failmsg + " EvalSub(ct3, pt)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalSub(pt, ct3), aMinusSq, t, failmsg + " EvalSub(pt, ct3)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalMult(ct3, pt), cube, t, failmsg + " EvalMult(ct3, pt)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalMult(cc->EvalAdd(ct3, ct), pt), cubePlusSq, t,
+                         failmsg + " EvalMult(EvalAdd(ct3, ct), pt)");
+
+            auto sq = cc->GetScheme()->EvalSquare(ct);
+            CheckDecrypt(cc, kp.secretKey, cc->EvalAdd(sq, ct), sqPlusA, t, failmsg + " EvalAdd(EvalSquare(ct), ct)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalSub(ct, sq), aMinusSq, t, failmsg + " EvalSub(ct, EvalSquare(ct))");
         } catch (std::exception& e) {
             std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
             // make it fail

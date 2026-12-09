@@ -68,9 +68,10 @@ void LeveledSHEBFVRNS::EvalAddInPlace(Ciphertext<DCRTPoly>& ciphertext, ConstPla
     auto&& tInvModq = cryptoParams->GettInvModq();
     auto&& t = cryptoParams->GetPlaintextModulus();
     pt.TimesQovert(cryptoParams->GetElementParams(), tInvModq, t, NegQModt, NegQModtPrecon);
-    pt.SetFormat(EVALUATION);
 
-    ciphertext->GetElements()[0] += pt;
+    auto& c0 = ciphertext->GetElements()[0];
+    pt.SetFormat(c0.GetFormat());
+    c0 += pt;
 }
 
 void LeveledSHEBFVRNS::EvalSubInPlace(Ciphertext<DCRTPoly>& ciphertext, ConstPlaintext& plaintext) const {
@@ -88,9 +89,10 @@ void LeveledSHEBFVRNS::EvalSubInPlace(Ciphertext<DCRTPoly>& ciphertext, ConstPla
     auto&& tInvModq = cryptoParams->GettInvModq();
     auto&& t = cryptoParams->GetPlaintextModulus();
     pt.TimesQovert(cryptoParams->GetElementParams(), tInvModq, t, NegQModt, NegQModtPrecon);
-    pt.SetFormat(EVALUATION);
 
-    ciphertext->GetElements()[0] -= pt;
+    auto& c0 = ciphertext->GetElements()[0];
+    pt.SetFormat(c0.GetFormat());
+    c0 -= pt;
 }
 
 uint32_t FindLevelsToDrop(uint32_t multiplicativeDepth, std::shared_ptr<CryptoParametersBase<DCRTPoly>> cryptoParams,
@@ -885,8 +887,6 @@ void LeveledSHEBFVRNS::RelinearizeCore(Ciphertext<DCRTPoly>& ciphertext, const E
         }
     }
 
-    if (cryptoParams->GetKeySwitchTechnique() != BV)
-        cv[sel].SetFormat(Format::EVALUATION, DCRTPoly::THREADS_CRT_BASIS_SWITCH);
     auto ab = algo->KeySwitchCore(cv[sel], evalKey);
 
     if (l < sizeQ - 1) {
