@@ -114,3 +114,27 @@ TEST_F(UTGENERAL_CRYPTOCONTEXTS, coexisting_ckks_cryptocontexts) {
     EXPECT_TRUE(checkEquality(values, results->GetRealPackedValue(), epsilon))
             << "static data for the first cryptocontext may be overriden";
 }
+
+// A context generation that throws after estimating the size of P must not affect the contexts generated later
+TEST_F(UTGENERAL_CRYPTOCONTEXTS, failed_cryptocontext_generation) {
+    // HEStd_NotSet with an explicit ring dimension: the size of P is not estimated for this context
+    CCParams<CryptoContextCKKSRNS> parametersCKKS;
+    parametersCKKS.SetMultiplicativeDepth(25);
+    parametersCKKS.SetScalingModSize(50);
+    parametersCKKS.SetSecurityLevel(HEStd_NotSet);
+    parametersCKKS.SetRingDim(1 << 12);
+
+    // estimates the size of P and then fails on the batch size, which is larger than the ring dimension
+    CCParams<CryptoContextBGVRNS> parametersBGV;
+    parametersBGV.SetMultiplicativeDepth(1);
+    parametersBGV.SetPlaintextModulus(65537);
+    parametersBGV.SetBatchSize(1 << 20);
+    EXPECT_THROW(GenCryptoContext(parametersBGV), OpenFHEException);
+
+    CryptoContext<DCRTPoly> cc;
+    EXPECT_NO_THROW(cc = GenCryptoContext(parametersCKKS));
+    ASSERT_NE(cc, nullptr);
+
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersRNS>(cc->GetCryptoParameters());
+    EXPECT_GT(cryptoParams->GetParamsP()->GetParams().size(), 1U);
+}

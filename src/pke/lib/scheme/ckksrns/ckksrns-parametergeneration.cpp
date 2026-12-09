@@ -117,6 +117,8 @@ bool ParameterGenerationCKKSRNS::ParamsGenCKKSRNSInternal(std::shared_ptr<Crypto
     uint32_t n = cyclOrder / 2;
 
     DistributionType distType = StdLatticeParm::GetDistributionType(cryptoParamsCKKSRNS->GetSecretKeyDist(), stdLevel);
+    // number of towers in P estimated for HYBRID key switching; validated in PrecomputeCRTTables()
+    uint32_t sizePEstimate = 0;
     if (stdLevel != HEStd_NotSet) {
         uint32_t qBound = firstModSize + (numPrimes - 1) * scalingModSize + extraModSize;
 
@@ -126,10 +128,13 @@ bool ParameterGenerationCKKSRNS::ParamsGenCKKSRNSInternal(std::shared_ptr<Crypto
             ++qBound;
 
         // Estimate ciphertext modulus Q*P bound (in case of HYBRID P*Q)
-        if (ksTech == HYBRID)
-            qBound += std::get<0>(CryptoParametersRNS::EstimateLogP(numPartQ, firstModSize, scalingModSize,
-                                                                    extraModSize, numPrimes, auxBits, scalTech, true,
-                                                                    false, compositeDegree));
+        if (ksTech == HYBRID) {
+            auto hybridKSInfo =
+                    CryptoParametersRNS::EstimateLogP(numPartQ, firstModSize, scalingModSize, extraModSize, numPrimes,
+                                                      auxBits, scalTech, true, false, compositeDegree);
+            qBound += std::get<0>(hybridKSInfo);
+            sizePEstimate = std::get<1>(hybridKSInfo);
+        }
 
         uint32_t he_std_n = StdLatticeParm::FindRingDim(distType, stdLevel, qBound);
 
@@ -182,6 +187,7 @@ bool ParameterGenerationCKKSRNS::ParamsGenCKKSRNSInternal(std::shared_ptr<Crypto
         cryptoParamsCKKSRNS->SetEncodingParams(encodingParamsNew);
     }
 
+    cryptoParamsCKKSRNS->SetSizePEstimate(sizePEstimate);
     cryptoParamsCKKSRNS->PrecomputeCRTTables(ksTech, scalTech, encTech, multTech, numPartQ, auxBits, extraModSize);
 
     // Validate the ring dimension found using estimated logQ(P) against actual logQ(P)

@@ -265,6 +265,17 @@ class CryptoParametersRNS : public CryptoParametersRLWE<DCRTPoly> {
                                                     uint32_t compositeDegree = 1);
 
     /**
+     * Sets the number of auxiliary RNS limbs estimated by EstimateLogP() during parameter generation.
+     * The next call to PrecomputeCRTTables() throws if it needs more limbs than estimated and then clears
+     * the estimate.
+     *
+     * @param sizePEstimate estimated number of auxiliary RNS limbs; 0 disables the check.
+     */
+    void SetSizePEstimate(uint32_t sizePEstimate) {
+        m_sizePEstimate = sizePEstimate;
+    }
+
+    /**
      * Estimates the extra modulus bitsize needed for threshold FHE noise flooding (only for BGV and BFV)
      *
      * @return number of extra bits needed for noise flooding
@@ -1695,6 +1706,10 @@ class CryptoParametersRNS : public CryptoParametersRLWE<DCRTPoly> {
     // Stores the partition size {PartQ} = {Q_1,...,Q_l}
     // where each Q_i is the product of q_j
     uint32_t m_numPartQ = 0;
+
+    // Number of towers in P estimated by EstimateLogP() during parameter generation; 0 if there is no estimate.
+    // Validated and cleared by PrecomputeCRTTables(); not serialized.
+    uint32_t m_sizePEstimate = 0;
 
     // Stores [P]_{q_i}, used in GHS key switching
     std::vector<NativeInteger> m_PModq;

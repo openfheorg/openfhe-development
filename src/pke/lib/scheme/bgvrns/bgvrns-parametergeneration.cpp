@@ -451,6 +451,8 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
         qBound += cryptoParamsBGVRNS->EstimateMultipartyFloodingLogQ();
 
     uint32_t auxTowers = 0;
+    // number of towers in P from the latest estimate; validated in PrecomputeCRTTables()
+    uint32_t sizePEstimate = 0;
     if (ksTech == HYBRID) {
         // we add an extra bit to account for the special logic of selecting the RNS moduli in BGV
         // ignore the case when there is only one max size modulus
@@ -470,6 +472,7 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
                                                   scalTech, addOne, isNoiseFloodingMultiparty);
         qBound += std::get<0>(hybridKSInfo);
         auxTowers = std::get<1>(hybridKSInfo);
+        sizePEstimate = auxTowers;
     }
 
     // HE Standards compliance logic/check
@@ -508,6 +511,7 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
                         (scalTech == FLEXIBLEAUTOEXT) ? std::log2(moduliQ[moduliQ.size() - 1].ConvertToDouble()) : 0,
                         numPrimesEst, auxBits, scalTech, true, isNoiseFloodingMultiparty);
                 newQBound += std::get<0>(hybridKSInfo);
+                sizePEstimate = std::get<1>(hybridKSInfo);
             }
         } while (qBound < newQBound);
 
@@ -628,6 +632,7 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
                 std::make_shared<EncodingParamsImpl>(encodingParams->GetPlaintextModulus(), batchSize));
         cryptoParamsBGVRNS->SetEncodingParams(encodingParamsNew);
     }
+    cryptoParamsBGVRNS->SetSizePEstimate(sizePEstimate);
     cryptoParamsBGVRNS->PrecomputeCRTTables(ksTech, scalTech, encTech, multTech, numPartQ, auxBits, 0);
 
     // Validate the ring dimension found using estimated logQ(P) against actual logQ(P)

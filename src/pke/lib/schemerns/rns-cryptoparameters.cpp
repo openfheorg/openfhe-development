@@ -45,9 +45,6 @@
 
 namespace lbcrypto {
 namespace {
-// global used to validate the estimated sizeP value
-uint32_t sizeP_estimate_global{};
-
 // The HYBRID digit partition is uniform: ceil(sizeQ / numPartQ) towers go into every digit, so the last digit
 // comes out empty unless sizeQ > ceil(sizeQ / numPartQ) * (numPartQ - 1). Which counts satisfy that depends on
 // sizeQ, and the valid ones thin out as numPartQ approaches it, so a chain that loses a tower can invalidate a
@@ -160,15 +157,11 @@ void CryptoParametersRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scaling
                                   4;
         if (static_cast<uint64_t>(sizeP) * auxBits - maxBits < margin)
             ++sizeP;
-        // validate the estimated sizeP value
-        if (sizeP_estimate_global > 0) {
-            if (sizeP > sizeP_estimate_global) {
-                auto str = "EstimateLogP() failure: expected sizeP [" + std::to_string(sizeP_estimate_global) +
-                           "], but got sizeP [" + std::to_string(sizeP) + "]";
-                OPENFHE_THROW(str);
-            }
-            // reset sizeP_estimate_global before the next use
-            sizeP_estimate_global = 0;
+        // validate the sizeP value estimated during parameter generation; the estimate is used only once
+        const uint32_t sizePEstimate = std::exchange(m_sizePEstimate, 0);
+        if (sizePEstimate > 0 && sizeP > sizePEstimate) {
+            OPENFHE_THROW("EstimateLogP() failure: expected sizeP [" + std::to_string(sizePEstimate) +
+                          "], but got sizeP [" + std::to_string(sizeP) + "]");
         }
 
         uint64_t primeStep = FindAuxPrimeStep();
@@ -502,8 +495,6 @@ std::pair<double, uint32_t> CryptoParametersRNS::EstimateLogP(uint32_t numPartQ,
                               4;
     if (static_cast<uint64_t>(sizeP) * auxBits - maxBits < margin)
         ++sizeP;
-
-    sizeP_estimate_global = sizeP;
 
     return std::make_pair(sizeP * auxBits, sizeP);
 }
