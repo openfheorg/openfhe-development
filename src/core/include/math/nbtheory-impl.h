@@ -337,10 +337,7 @@ IntType FirstPrime(uint32_t nBits, uint64_t m) {
     if constexpr (std::is_same_v<IntType, NativeInteger>) {
         // the result is not below 2^nBits, so it has at least nBits + 1 bits
         if (nBits >= MAX_MODULUS_SIZE)
-            OPENFHE_THROW("A prime not below 2^" + std::to_string(nBits) + " exceeds maximum allowed length " +
-                          std::to_string(MAX_MODULUS_SIZE) + ". Use LastPrime<NativeInteger>(" +
-                          std::to_string(MAX_MODULUS_SIZE) + ", m) to search below 2^" +
-                          std::to_string(MAX_MODULUS_SIZE) + " instead.");
+            OPENFHE_THROW("nBits has to be below " + std::to_string(MAX_MODULUS_SIZE) + "; use LastPrime instead");
     }
 
     IntType M(m);
@@ -353,9 +350,7 @@ IntType FirstPrime(uint32_t nBits, uint64_t m) {
         if constexpr (std::is_same_v<IntType, NativeInteger>) {
             // stop before testing a candidate above the supported modulus size
             if (qNew.GetMSB() > MAX_MODULUS_SIZE)
-                OPENFHE_THROW("Requested " + std::to_string(nBits) + " bits, but no prime of at most " +
-                              std::to_string(MAX_MODULUS_SIZE) + " bits is 1 modulo " + std::to_string(m) +
-                              " and not below 2^" + std::to_string(nBits));
+                OPENFHE_THROW("No prime found below 2^" + std::to_string(MAX_MODULUS_SIZE));
         }
         if (MillerRabinPrimalityTest(qNew))
             return qNew;
