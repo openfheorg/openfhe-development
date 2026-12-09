@@ -567,17 +567,8 @@ NativeVectorT<IntegerType> NativeVectorT<IntegerType>::MultWithOutMod(const Nati
 template <class IntegerType>
 NativeVectorT<IntegerType> NativeVectorT<IntegerType>::MultiplyAndRound(const IntegerType& p,
                                                                         const IntegerType& q) const {
-    auto halfQ{m_modulus.m_value >> 1};
-    auto mv{m_modulus};
     auto ans(*this);
-    for (size_t i = 0; i < ans.m_data.size(); ++i) {
-        if (ans[i].m_value > halfQ) {
-            auto&& tmp{mv - ans[i]};
-            ans[i] = mv - tmp.MultiplyAndRound(p, q);
-        } else {
-            ans[i] = ans[i].MultiplyAndRound(p, q).Mod(mv);
-        }
-    }
+    ans.MultiplyAndRoundEq(p, q);
     return ans;
 }
 
@@ -585,10 +576,36 @@ template <class IntegerType>
 NativeVectorT<IntegerType>& NativeVectorT<IntegerType>::MultiplyAndRoundEq(const IntegerType& p, const IntegerType& q) {
     auto halfQ{m_modulus.m_value >> 1};
     auto mv{m_modulus};
+    if (p < q && ((q.m_value | mv.m_value) >> (IntegerType::MaxBits() - 1)) == 0) {
+        const BasicInt pv{p.m_value};
+        const BasicInt qv{q.m_value};
+        const BasicInt pInv{p.PrepModMulConst(q).m_value};
+        const BasicInt up{qv - (qv >> 1)};
+        const BasicInt mvv{mv.m_value};
+        const BasicInt mvp1{mvv + 1};
+        const size_t size{m_data.size()};
+        for (size_t i = 0; i < size; ++i) {
+            const BasicInt x{m_data[i].m_value};
+            const BasicInt neg{topBitMask(static_cast<BasicInt>(halfQ - x))};
+            const BasicInt y{(x ^ neg) + (neg & mvp1)};
+            BasicInt a{IntegerType::MultDHi(y, pInv)};
+            BasicInt r{y * pv - a * qv};
+            const BasicInt c{topBitMask(static_cast<BasicInt>(r - qv))};
+            a += 1 + c;
+            r -= qv & ~c;
+            a += 1 + topBitMask(static_cast<BasicInt>(r - up));
+            // -a for a negative input, and the modulus is added only to a negative value: unlike mv - a, this maps
+            // a rounded magnitude of 0 to 0 and not to the modulus
+            const BasicInt s{(a ^ neg) - neg};
+            m_data[i].m_value = s + (mvv & topBitMask(s));
+        }
+        return *this;
+    }
     for (size_t i = 0; i < m_data.size(); ++i) {
         if (m_data[i].m_value > halfQ) {
-            auto&& tmp{mv - m_data[i]};
-            m_data[i] = mv - tmp.MultiplyAndRound(p, q);
+            // reduce before negating: for p > q the rounded magnitude can exceed the modulus
+            auto r{(mv - m_data[i]).MultiplyAndRound(p, q).Mod(mv)};
+            m_data[i] = (r.m_value == 0) ? r : mv - r;
         } else {
             m_data[i] = m_data[i].MultiplyAndRound(p, q).Mod(mv);
         }

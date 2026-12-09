@@ -2837,10 +2837,14 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Compresses a ciphertext by reducing its modulus to lower communication cost.
      *
+     * In BFV, decryption of a compressed ciphertext rounds in the first RNS limb q0, so the plaintext modulus t
+     * has to be at most q0/2. With a larger plaintext modulus, Compress throws.
+     *
      * @param ciphertext     Input ciphertext.
      * @param towersLeft     Number of RNS limbs to retain.
      * @param noiseScaleDeg  Noise scale degree the ciphertext is reduced to before dropping limbs (must not exceed towersLeft).
      * @return Compressed ciphertext.
+     * @throw OpenFHEException in BFV if 2t exceeds q0, or if towersLeft limbs leave no room for the noise.
      */
     Ciphertext<Element> Compress(ConstCiphertext<Element>& ciphertext, uint32_t towersLeft = 1,
                                  size_t noiseScaleDeg = 1) const {

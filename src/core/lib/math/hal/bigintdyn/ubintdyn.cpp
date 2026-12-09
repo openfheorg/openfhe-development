@@ -194,8 +194,8 @@ ubint<limb_t> ubint<limb_t>::DividedBy(const ubint& b) const {
         OPENFHE_THROW("Divisor is zero");
     if (b.m_MSB > m_MSB)
         return ubint();
-    if ((b.m_MSB == m_MSB) && (b.m_value.back() == m_value.back()))
-        return ubint(1);
+    if (b.m_MSB == m_MSB)
+        return (*this < b) ? ubint() : ubint(1);
     ubint ans;
     divq_vect(ans, *this, b);
     return ans;
@@ -211,10 +211,11 @@ ubint<limb_t>& ubint<limb_t>::DividedByEq(const ubint& b) {
         m_value[0] = 0;
         return *this;
     }
-    if ((b.m_MSB == m_MSB) && (b.m_value.back() == m_value.back())) {
-        m_MSB = 1;
+    if (b.m_MSB == m_MSB) {
+        const limb_t quotient = !(*this < b);
+        m_MSB = quotient;
         m_value.resize(1);
-        m_value[0] = 1;
+        m_value[0] = quotient;
         return *this;
     }
     ubint ans;

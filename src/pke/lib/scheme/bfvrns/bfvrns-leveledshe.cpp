@@ -931,8 +931,19 @@ Ciphertext<DCRTPoly> LeveledSHEBFVRNS::Compress(ConstCiphertext<DCRTPoly>& ciphe
     size_t levels = sizeQl - towersLeft;
 
     if (towersLeft < sizeQl) {
+        // Decrypt scales a compressed ciphertext down to its first tower q0 before it rounds t*x/q0, which keeps
+        // the fraction 1 - t/q0 of the decryption bound Ql/(2t). For t <= q0/2 that is at least Ql/(4t), the bound
+        // for a ciphertext with all towers
+        const NativeInteger t = cryptoParams->GetPlaintextModulus();
+        const NativeInteger& q0 = cv[0].GetElementAtIndex(0).GetModulus();
+        if (t + t > q0)
+            OPENFHE_THROW("BFV Compress supports a plaintext modulus of at most half of the CRT modulus " +
+                          q0.ToString());
+
         // Dropping towers adds a rounding noise of at most (1 + 4*sqrt(n)*Bkey)/2, which has to stay below the
-        // decryption bound Ql/(2t)
+        // decryption bound. With one tower left Decrypt rounds exactly in that tower, without floating point
+        // error, so the bound is Ql/(2t) (Eq. (8) in https://eprint.iacr.org/2021/204) and not the Q/(4t) used
+        // for ScaleAndRound
         const double n = cv[0].GetRingDimension();
         const double Berr = cryptoParams->GetDistributionParameter() * std::sqrt(cryptoParams->GetAssuranceMeasure());
         const double thresholdParties = cryptoParams->GetThresholdNumOfParties();
