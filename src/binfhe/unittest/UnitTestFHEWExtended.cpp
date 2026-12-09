@@ -258,9 +258,9 @@ TEST(UNITTestFHEWExtended, RefreshKeyTopPositionCompact) {
     }
 }
 
-// TOY, with keyDist left free
-static BinFHEContextParams ToyParams(SecretKeyDist keyDist) {
-    return BinFHEContextParams{27, 1024, 64, 512, 0, 25, 512, 23, 9, keyDist, 3.19, {}};
+// TOY, with keyDist and the LWE modulus q left free
+static BinFHEContextParams ToyParams(SecretKeyDist keyDist, uint32_t q = 512) {
+    return BinFHEContextParams{27, 1024, 64, q, 0, 25, 512, 23, 9, keyDist, 3.19, {}};
 }
 
 TEST(UNITTestFHEWExtended, GinxRejectsGaussianSecretKeyDist) {
@@ -294,15 +294,24 @@ TEST(UNITTestFHEWExtended, ArbitraryFunctionContextUnaffected) {
 #endif
 
 TEST(UNITTestFHEWExtended, MethodKeyDistCrossProduct) {
-    const std::vector<std::pair<BINFHE_METHOD, SecretKeyDist>> supported{{GINX, UNIFORM_TERNARY},
-                                                                         {AP, UNIFORM_TERNARY},
-                                                                         {LMKCDEY, UNIFORM_TERNARY},
-                                                                         {AP, GAUSSIAN},
-                                                                         {LMKCDEY, GAUSSIAN}};
+    // LMKCDEY rounds every coefficient of a to an odd value, which adds about n/2 secret key
+    // coefficients to the phase. For a Gaussian secret that error has a standard deviation of
+    // about 18, against a gate margin of q/8 = 64 at the TOY modulus q = 512: roughly one wrong
+    // gate in 4000. Doubling q to 2N puts the margin at 7 standard deviations.
+    struct Case {
+        BINFHE_METHOD method;
+        SecretKeyDist keyDist;
+        uint32_t q;
+    };
+    const std::vector<Case> supported{{GINX, UNIFORM_TERNARY, 512},
+                                      {AP, UNIFORM_TERNARY, 512},
+                                      {LMKCDEY, UNIFORM_TERNARY, 512},
+                                      {AP, GAUSSIAN, 512},
+                                      {LMKCDEY, GAUSSIAN, 1024}};
 
-    for (const auto& [method, keyDist] : supported) {
+    for (const auto& [method, keyDist, q] : supported) {
         auto cc = BinFHEContext();
-        cc.GenerateBinFHEContext(ToyParams(keyDist), method);
+        cc.GenerateBinFHEContext(ToyParams(keyDist, q), method);
         auto sk = cc.KeyGen();
         cc.BTKeyGen(sk);
         for (uint32_t i = 0; i < 4; ++i) {
