@@ -338,7 +338,9 @@ IntType FirstPrime(uint32_t nBits, uint64_t m) {
         // the result is not below 2^nBits, so it has at least nBits + 1 bits
         if (nBits >= MAX_MODULUS_SIZE)
             OPENFHE_THROW("A prime not below 2^" + std::to_string(nBits) + " exceeds maximum allowed length " +
-                          std::to_string(MAX_MODULUS_SIZE));
+                          std::to_string(MAX_MODULUS_SIZE) + ". Use LastPrime<NativeInteger>(" +
+                          std::to_string(MAX_MODULUS_SIZE) + ", m) to search below 2^" +
+                          std::to_string(MAX_MODULUS_SIZE) + " instead.");
     }
 
     IntType M(m);
@@ -347,19 +349,19 @@ IntType FirstPrime(uint32_t nBits, uint64_t m) {
     IntType qNew(q + IntType(1) - r);
     if (r > IntType(0))
         qNew += M;
-    while (!MillerRabinPrimalityTest(qNew)) {
+    while (true) {
+        if constexpr (std::is_same_v<IntType, NativeInteger>) {
+            // stop before testing a candidate above the supported modulus size
+            if (qNew.GetMSB() > MAX_MODULUS_SIZE)
+                OPENFHE_THROW("Requested " + std::to_string(nBits) + " bits, but no prime of at most " +
+                              std::to_string(MAX_MODULUS_SIZE) + " bits is 1 modulo " + std::to_string(m) +
+                              " and not below 2^" + std::to_string(nBits));
+        }
+        if (MillerRabinPrimalityTest(qNew))
+            return qNew;
         if ((qNew += M) < q)
             OPENFHE_THROW("Overflow growing candidate");
     }
-
-    if constexpr (std::is_same_v<IntType, NativeInteger>) {
-        if (qNew.GetMSB() > MAX_MODULUS_SIZE)
-            OPENFHE_THROW("Requested " + std::to_string(nBits) + " bits, but the first prime has " +
-                          std::to_string(qNew.GetMSB()) + " bits, which exceeds maximum allowed length " +
-                          std::to_string(MAX_MODULUS_SIZE));
-    }
-
-    return qNew;
 }
 
 template <typename IntType>
