@@ -200,8 +200,7 @@ TEST_F(UTBFVRNS_CRT, BFVrns_TestMultiplicativeDepthLimitation_HPSPOVERQLEVELED) 
 
 // EvalMult and EvalSquare for the largest plaintext modulus of ptmBits bits and CRT moduli of dcrtBits bits. The CRT
 // moduli are the largest primes of dcrtBits bits, so for ptmBits = dcrtBits the plaintext modulus is taken below them
-void BFVrns_TestMultLargePlaintextModulus(MultiplicationTechnique technique, uint32_t ptmBits, uint32_t dcrtBits,
-                                          KeySwitchTechnique ksTech = BV) {
+void BFVrns_TestMultLargePlaintextModulus(MultiplicationTechnique technique, uint32_t ptmBits, uint32_t dcrtBits) {
     const uint32_t ringDim = 1 << 10;
     NativeInteger t = LastPrime<NativeInteger>(ptmBits, 2 * ringDim);
     for (uint32_t i = 0; ptmBits == dcrtBits && i < 8; ++i)
@@ -213,7 +212,6 @@ void BFVrns_TestMultLargePlaintextModulus(MultiplicationTechnique technique, uin
     parameters.SetMultiplicativeDepth(1);
     parameters.SetScalingModSize(dcrtBits);
     parameters.SetMultiplicationTechnique(technique);
-    parameters.SetKeySwitchTechnique(ksTech);
     parameters.SetSecurityLevel(SecurityLevel::HEStd_NotSet);
     parameters.SetRingDim(ringDim);
 
@@ -269,12 +267,10 @@ TEST_F(UTBFVRNS_CRT, BFVrns_BEHZMult_LargePlaintextModulus) {
     BFVrns_TestMultLargePlaintextModulus(BEHZ, 27, 30);
 }
 
-// HPSPOVERQLEVELED uses HYBRID key switching here: with BV, relinearization drops towers by the multiplication
-// criterion, which leaves too little room for the BV key-switching noise when t is large
 TEST_F(UTBFVRNS_CRT, BFVrns_HPSMult_60BitPlaintextModulus) {
     BFVrns_TestMultLargePlaintextModulus(HPS, 60, 60);
     BFVrns_TestMultLargePlaintextModulus(HPSPOVERQ, 60, 60);
-    BFVrns_TestMultLargePlaintextModulus(HPSPOVERQLEVELED, 60, 60, HYBRID);
+    BFVrns_TestMultLargePlaintextModulus(HPSPOVERQLEVELED, 60, 60);
 }
 
 // Packed encoding, encryption and operations with a plaintext for a plaintext modulus above half of the first CRT modulus
