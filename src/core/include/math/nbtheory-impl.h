@@ -335,9 +335,9 @@ void PrimeFactorize(IntType n, std::set<IntType>& primeFactors) {
 template <typename IntType>
 IntType FirstPrime(uint32_t nBits, uint64_t m) {
     if constexpr (std::is_same_v<IntType, NativeInteger>) {
-        if (nBits > MAX_MODULUS_SIZE)
-            OPENFHE_THROW("Requested bit length " + std::to_string(nBits) + " exceeds maximum allowed length " +
-                          std::to_string(MAX_MODULUS_SIZE));
+        // the result is not below 2^nBits, so it has at least nBits + 1 bits
+        if (nBits >= MAX_MODULUS_SIZE)
+            OPENFHE_THROW("nBits has to be below " + std::to_string(MAX_MODULUS_SIZE) + "; use LastPrime instead");
     }
 
     IntType M(m);
@@ -346,11 +346,17 @@ IntType FirstPrime(uint32_t nBits, uint64_t m) {
     IntType qNew(q + IntType(1) - r);
     if (r > IntType(0))
         qNew += M;
-    while (!MillerRabinPrimalityTest(qNew)) {
+    while (true) {
+        if constexpr (std::is_same_v<IntType, NativeInteger>) {
+            // stop before testing a candidate above the supported modulus size
+            if (qNew.GetMSB() > MAX_MODULUS_SIZE)
+                OPENFHE_THROW("No prime found below 2^" + std::to_string(MAX_MODULUS_SIZE));
+        }
+        if (MillerRabinPrimalityTest(qNew))
+            return qNew;
         if ((qNew += M) < q)
             OPENFHE_THROW("Overflow growing candidate");
     }
-    return qNew;
 }
 
 template <typename IntType>

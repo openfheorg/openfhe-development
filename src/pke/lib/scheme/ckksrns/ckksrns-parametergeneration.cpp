@@ -218,7 +218,16 @@ void ParameterGenerationCKKSRNS::CompositePrimeModuliGen(std::vector<NativeInteg
 
     for (uint32_t d = 1, remBits = dcrtBits; d <= compositeDegree; ++d) {
         uint32_t qBitSize = std::ceil(static_cast<double>(remBits) / (compositeDegree - d + 1));
-        NativeInteger q = FirstPrime<NativeInteger>(std::min(qBitSize, registerWordSize), cyclOrder);
+        // Search downwards from the smallest value that is 1 modulo cyclOrder and not below the target
+        // size. FirstPrime cannot provide the starting point, as it throws for MAX_MODULUS_SIZE bits.
+        const uint32_t startBits = std::min(qBitSize, registerWordSize);
+        if (startBits > MAX_MODULUS_SIZE)
+            OPENFHE_THROW("Requested bit length " + std::to_string(startBits) + " exceeds maximum allowed length " +
+                          std::to_string(MAX_MODULUS_SIZE));
+        NativeInteger q = NativeInteger(1) << startBits;
+        if (NativeInteger r = q.Mod(cyclOrder); r > NativeInteger(0))
+            q += NativeInteger(cyclOrder) - r;
+        q += NativeInteger(1);
         q = PreviousPrime<NativeInteger>(q, cyclOrder);
         while (std::log2(q.ConvertToDouble()) > registerWordSize || std::log2(q.ConvertToDouble()) > qBitSize ||
                moduliQRecord.find(q.ConvertToInt()) != moduliQRecord.end()) {
