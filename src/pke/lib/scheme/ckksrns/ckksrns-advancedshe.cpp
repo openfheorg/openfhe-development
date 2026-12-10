@@ -72,7 +72,7 @@ Ciphertext<DCRTPoly> EvalMultAndModReduce(const CryptoContext<DCRTPoly>& cc, Con
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(a->GetCryptoParameters());
     if (FuseRelinAndModReduce(cryptoParams)) {
         auto result = cc->EvalMultNoRelin(a, b);
-        cc->KeySwitchAndModReduceInPlace(result, GetRelinKey(cc, a), cryptoParams->GetCompositeDegree());
+        cc->GetScheme()->KeySwitchAndModReduceInPlace(result, GetRelinKey(cc, a), cryptoParams->GetCompositeDegree());
         return result;
     }
     auto result = cc->EvalMult(a, b);
@@ -85,7 +85,7 @@ Ciphertext<DCRTPoly> EvalSquareAndModReduce(const CryptoContext<DCRTPoly>& cc, C
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(a->GetCryptoParameters());
     if (FuseRelinAndModReduce(cryptoParams)) {
         auto result = cc->GetScheme()->EvalSquare(a);
-        cc->KeySwitchAndModReduceInPlace(result, GetRelinKey(cc, a), cryptoParams->GetCompositeDegree());
+        cc->GetScheme()->KeySwitchAndModReduceInPlace(result, GetRelinKey(cc, a), cryptoParams->GetCompositeDegree());
         return result;
     }
     auto result = cc->EvalSquare(a);
