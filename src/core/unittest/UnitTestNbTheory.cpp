@@ -151,8 +151,9 @@ TEST(UTNbTheory, first_prime_overflow) {
             << "did not detect overflow and throw exception for Native";
     EXPECT_THROW(LastPrime<NativeInteger>(nBits, m), OpenFHEException)
             << "did not detect overflow and throw exception for Native";
-    EXPECT_THROW(NextPrime(LastPrime<NativeInteger>(MAX_MODULUS_SIZE, m), m), OpenFHEException)
-            << "did not detect overflow and throw exception for Native";
+    const auto qMax = LastPrime<NativeInteger>(MAX_MODULUS_SIZE, m);
+    EXPECT_EQ(NextPrime(PreviousPrime(qMax, m), m), qMax) << "rejected a prime of MAX_MODULUS_SIZE bits for Native";
+    EXPECT_THROW(NextPrime(qMax, m), OpenFHEException) << "did not detect overflow and throw exception for Native";
 
     // FirstPrime returns a prime with at least nBits + 1 bits, which must not exceed MAX_MODULUS_SIZE
     EXPECT_THROW(FirstPrime<NativeInteger>(MAX_MODULUS_SIZE, m), OpenFHEException)

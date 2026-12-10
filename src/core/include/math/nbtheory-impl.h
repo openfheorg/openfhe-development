@@ -388,15 +388,18 @@ IntType LastPrime(uint32_t nBits, uint64_t m) {
 template <typename IntType>
 IntType NextPrime(const IntType& q, uint64_t m) {
     IntType M(m), qNew(q + M);
-    while (!MillerRabinPrimalityTest(qNew)) {
+    while (true) {
+        if constexpr (std::is_same_v<IntType, NativeInteger>) {
+            // stop before testing a candidate above the supported modulus size
+            if (qNew.GetMSB() > MAX_MODULUS_SIZE)
+                OPENFHE_THROW("No prime found below 2^" + std::to_string(MAX_MODULUS_SIZE) +
+                              " above q = " + q.ToString() + " with step m = " + std::to_string(m));
+        }
+        if (MillerRabinPrimalityTest(qNew))
+            return qNew;
         if ((qNew += M) < q)
             OPENFHE_THROW("Overflow growing candidate");
     }
-    if constexpr (std::is_same_v<IntType, NativeInteger>) {
-        if (qNew.GetMSB() > MAX_MODULUS_SIZE)
-            OPENFHE_THROW("Next prime exceeds maximum allowed length " + std::to_string(MAX_MODULUS_SIZE));
-    }
-    return qNew;
 }
 
 template <typename IntType>
