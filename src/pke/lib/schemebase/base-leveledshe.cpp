@@ -320,8 +320,8 @@ void LeveledSHEBase<Element>::RelinearizeInPlace(Ciphertext<Element>& ciphertext
     if (cv.size() > evalKeyVec.size() + 2)
         OPENFHE_THROW("Insufficient value was used for maxRelinSkDeg to generate keys for Relinearize");
 
-    for (auto& c : cv)
-        c.SetFormat(Format::EVALUATION);
+    cv[0].SetFormat(Format::EVALUATION);
+    cv[1].SetFormat(Format::EVALUATION);
 
     auto algo = ciphertext->GetCryptoContext()->GetScheme();
 
@@ -618,8 +618,18 @@ void LeveledSHEBase<Element>::EvalAddCoreInPlace(Ciphertext<Element>& ciphertext
 
     cv1.reserve(c2Size);
     uint32_t i = 0;
-    for (; i < cSmallSize; ++i)
-        cv1[i] += cv2[i];
+    for (; i < cSmallSize; ++i) {
+        if (cv1[i].GetFormat() == cv2[i].GetFormat()) {
+            cv1[i] += cv2[i];
+        } else if (cv2[i].GetFormat() == Format::EVALUATION) {
+            cv1[i].SetFormat(Format::EVALUATION);
+            cv1[i] += cv2[i];
+        } else {
+            auto c = cv2[i];
+            c.SetFormat(Format::EVALUATION);
+            cv1[i] += c;
+        }
+    }
     for (; i < c2Size; ++i)
         cv1.emplace_back(cv2[i]);
 }
@@ -645,8 +655,18 @@ void LeveledSHEBase<Element>::EvalSubCoreInPlace(Ciphertext<Element>& ciphertext
 
     cv1.reserve(c2Size);
     uint32_t i = 0;
-    for (; i < cSmallSize; ++i)
-        cv1[i] -= cv2[i];
+    for (; i < cSmallSize; ++i) {
+        if (cv1[i].GetFormat() == cv2[i].GetFormat()) {
+            cv1[i] -= cv2[i];
+        } else if (cv2[i].GetFormat() == Format::EVALUATION) {
+            cv1[i].SetFormat(Format::EVALUATION);
+            cv1[i] -= cv2[i];
+        } else {
+            auto c = cv2[i];
+            c.SetFormat(Format::EVALUATION);
+            cv1[i] -= c;
+        }
+    }
     for (; i < c2Size; ++i)
         cv1.emplace_back(cv2[i].Negate());
 }
@@ -778,8 +798,15 @@ Ciphertext<Element> LeveledSHEBase<Element>::EvalMultCore(ConstCiphertext<Elemen
     const auto& cv = ciphertext->GetElements();
     std::vector<Element> cvMult;
     cvMult.reserve(cv.size());
-    for (const auto& c : cv)
-        cvMult.push_back(c * pt);
+    for (const auto& c : cv) {
+        if (c.GetFormat() == Format::EVALUATION) {
+            cvMult.push_back(c * pt);
+        } else {
+            cvMult.push_back(c);
+            cvMult.back().SetFormat(Format::EVALUATION);
+            cvMult.back() *= pt;
+        }
+    }
     auto result = ciphertext->CloneEmpty();
     result->SetElements(std::move(cvMult));
     return result;
@@ -788,8 +815,10 @@ Ciphertext<Element> LeveledSHEBase<Element>::EvalMultCore(ConstCiphertext<Elemen
 template <class Element>
 void LeveledSHEBase<Element>::EvalMultCoreInPlace(Ciphertext<Element>& ciphertext, const Element& pt) const {
     VerifyNumOfTowers(ciphertext, pt);
-    for (auto& c : ciphertext->GetElements())
+    for (auto& c : ciphertext->GetElements()) {
+        c.SetFormat(Format::EVALUATION);
         c *= pt;
+    }
 }
 
 }  // namespace lbcrypto

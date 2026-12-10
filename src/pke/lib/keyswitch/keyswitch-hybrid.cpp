@@ -509,12 +509,11 @@ std::shared_ptr<std::vector<DCRTPoly>> KeySwitchHYBRID::EvalKeySwitchPrecomputeC
         auto& complTowers = partsCtCompl.GetAllElements();
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(threads))
         for (uint32_t i = 0; i < sizeQlP; ++i) {
-            if (i >= startPartIdx && i < endPartIdx) {
+            if (i >= startPartIdx && i < endPartIdx)
                 digitTowers[i] = c.GetElementAtIndex(i);
-            } else {
+            else
                 digitTowers[i] = std::move(complTowers[(i < startPartIdx) ? i : i - sizePartQl]);
-                digitTowers[i].SetFormat(Format::EVALUATION);
-            }
+            digitTowers[i].SetFormat(Format::EVALUATION);
         }
     }
     return result;

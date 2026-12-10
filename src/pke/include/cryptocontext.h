@@ -2184,6 +2184,10 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Homomorphic multiplication of two ciphertexts without relinearization.
      *
+     * In BFV the result is in COEFFICIENT format. Results can be added to each other without format conversions,
+     * while adding a result to a ciphertext in EVALUATION format converts it to EVALUATION each time; to add one
+     * result to several ciphertexts, relinearize it first.
+     *
      * @param ciphertext1  Multiplier.
      * @param ciphertext2  Multiplicand.
      * @return Resulting ciphertext.
@@ -2191,11 +2195,7 @@ class CryptoContextImpl : public Serializable {
     Ciphertext<Element> EvalMultNoRelin(ConstCiphertext<Element>& ciphertext1,
                                         ConstCiphertext<Element>& ciphertext2) const {
         TypeCheck(ciphertext1, ciphertext2);
-        auto result = m_scheme->EvalMult(ciphertext1, ciphertext2);
-        // BFV leaves the product in COEFFICIENT format, while EvalAdd/EvalSub expect EVALUATION
-        for (auto& elem : result->GetElements())
-            elem.SetFormat(Format::EVALUATION);
-        return result;
+        return m_scheme->EvalMult(ciphertext1, ciphertext2);
     }
 
     /**

@@ -214,7 +214,7 @@ class KeySwitchHYBRID : public KeySwitchRNS {
     /**
      * Key switches a single ring element: digit decomposition, inner products with the key, and division by P.
      *
-     * @param a ring element to be key switched, in basis Ql
+     * @param a ring element to be key switched, in basis Ql, in either format
      * @param evalKey key switching key
      * @return the pair (b', a') in basis Ql such that b' + a' * sB = a * sA + noise
      */
@@ -226,7 +226,7 @@ class KeySwitchHYBRID : public KeySwitchRNS {
      * fewer than alpha limbs at lower levels. The basis extension is the approximate (non-exact) CRT conversion,
      * whose small overflow is accounted for in the noise analysis.
      *
-     * @param c ring element to be decomposed, in basis Ql
+     * @param c ring element to be decomposed, in basis Ql, in either format
      * @param cryptoParamsBase crypto parameters holding the partition of Q into digits and the extension tables
      * @return the digits of c, each in basis QlP
      */
