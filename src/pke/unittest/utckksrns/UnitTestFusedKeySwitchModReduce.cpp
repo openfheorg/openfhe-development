@@ -151,13 +151,18 @@ TEST(UTCKKSRNS_FUSED_KS_MODREDUCE, FusedEqualsUnfused) {
                 algo->KeySwitchInPlace(ref, ek);
                 algo->ModReduceInternalInPlace(ref, levels);
 
-                auto fused = cc->KeySwitchAndModReduce(prod, ek, levels);
+                auto fused = algo->KeySwitchAndModReduce(prod, ek, levels);
                 ExpectSameCiphertext(fused, ref, "relinearization");
                 ExpectDecryptsTo(cc, keys.secretKey, fused, xy, "relinearization: decryption");
 
                 auto fusedInPlace = prod->Clone();
-                cc->KeySwitchAndModReduceInPlace(fusedInPlace, ek, levels);
+                algo->KeySwitchAndModReduceInPlace(fusedInPlace, ek, levels);
                 ExpectSameCiphertext(fusedInPlace, ref, "relinearization in place");
+
+                // the CryptoContext wrappers switch only the last element, so they reject the product
+                EXPECT_THROW(cc->KeySwitchAndModReduce(prod, ek, levels), OpenFHEException);
+                auto prodCopy = prod->Clone();
+                EXPECT_THROW(cc->KeySwitchAndModReduceInPlace(prodCopy, ek, levels), OpenFHEException);
             }
 
             // 2. two-element ciphertext: key switching to another secret key fused with the rescaling

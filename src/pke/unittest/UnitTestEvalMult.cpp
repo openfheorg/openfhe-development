@@ -623,8 +623,8 @@ class UTGENERAL_EVALMULT : public ::testing::TestWithParam<TEST_CASE_UTGENERAL_E
             else
                 checkEquality(plaintextSwitched->GetPackedValue(), plaintextResult->GetPackedValue(), eps, errMsg);
 
-            ciphertextMult = ciphertextMul12;
-            cryptoContext->Relinearize(ciphertextMult);
+            ciphertextMult = ciphertextMul12->Clone();
+            cryptoContext->RelinearizeInPlace(ciphertextMult);
             cryptoContext->Decrypt(keyPair.secretKey, ciphertextMult, &plaintextMult);
             plaintextMult->SetLength(plaintextResult->GetLength());
 

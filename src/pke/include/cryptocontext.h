@@ -1544,7 +1544,7 @@ class CryptoContextImpl : public Serializable {
      * operation; bit-identical to KeySwitch followed by the internal modulus reduction. Only supported with hybrid
      * key switching.
      *
-     * @param ciphertext  Input ciphertext.
+     * @param ciphertext  Input ciphertext; must have 2 elements (use Relinearize first otherwise).
      * @param evalKey     Key switching key.
      * @param levels      Number of towers to drop (the composite degree for composite scaling).
      * @return Key switched and modulus-reduced ciphertext.
@@ -1553,13 +1553,15 @@ class CryptoContextImpl : public Serializable {
                                               uint32_t levels) const {
         ValidateCiphertext(ciphertext);
         ValidateKey(evalKey);
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("KeySwitchAndModReduce requires a ciphertext with 2 elements; call Relinearize first");
         return m_scheme->KeySwitchAndModReduce(ciphertext, evalKey, levels);
     }
 
     /**
      * @brief In-place version of KeySwitchAndModReduce.
      *
-     * @param ciphertext  Input/output ciphertext.
+     * @param ciphertext  Input/output ciphertext; must have 2 elements (use Relinearize first otherwise).
      * @param evalKey     Key switching key.
      * @param levels      Number of towers to drop.
      */
@@ -1567,6 +1569,8 @@ class CryptoContextImpl : public Serializable {
                                       uint32_t levels) const {
         ValidateCiphertext(ciphertext);
         ValidateKey(evalKey);
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("KeySwitchAndModReduceInPlace requires a ciphertext with 2 elements; call Relinearize first");
         m_scheme->KeySwitchAndModReduceInPlace(ciphertext, evalKey, levels);
     }
 
