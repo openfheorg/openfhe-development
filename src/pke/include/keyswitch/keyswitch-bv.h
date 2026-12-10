@@ -157,7 +157,7 @@ class KeySwitchBV : public KeySwitchRNS {
     /**
      * Key switches a single ring element: digit decomposition followed by EvalFastKeySwitchCore.
      *
-     * @param a ring element to be key switched, in basis Ql
+     * @param a ring element to be key switched, in basis Ql, in either format
      * @param evalKey key switching key
      * @return the pair (b', a') in basis Ql such that b' + a' * sB = a * sA + noise
      */
@@ -167,7 +167,7 @@ class KeySwitchBV : public KeySwitchRNS {
      * Computes the BV digits of a ring element: its CRT decomposition (one digit per RNS limb, each extended to the
      * whole basis Ql), further split in radix base 2^digitSize when the crypto parameters set a digit size.
      *
-     * @param c ring element to be decomposed, in basis Ql
+     * @param c ring element to be decomposed, in basis Ql, in either format
      * @param cryptoParamsBase crypto parameters (used for the digit size)
      * @return the digits of c
      */

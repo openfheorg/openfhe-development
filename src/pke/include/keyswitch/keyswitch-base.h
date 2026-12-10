@@ -276,7 +276,7 @@ class KeySwitchBase {
      * Key switches a single ring element a (typically c1 or c2 of a ciphertext): computes the digit decomposition of a
      * with EvalKeySwitchPrecomputeCore and its inner product with the key switching key with EvalFastKeySwitchCore.
      *
-     * @param a ring element to be key switched, in basis Ql
+     * @param a ring element to be key switched, in basis Ql, in either format
      * @param evalKey key switching key
      * @return the pair (b', a') in basis Ql such that b' + a' * sB = a * sA + noise
      */
@@ -290,7 +290,7 @@ class KeySwitchBase {
      * can be reused for key switching the same element with several keys, e.g., for computing several rotations of
      * one ciphertext (hoisting).
      *
-     * @param c ring element to be decomposed, in basis Ql
+     * @param c ring element to be decomposed, in basis Ql, in either format
      * @param cryptoParamsBase crypto parameters holding the key switching precomputations
      * @return the digits of c
      */

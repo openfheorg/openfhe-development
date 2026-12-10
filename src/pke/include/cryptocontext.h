@@ -2176,6 +2176,10 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Homomorphic multiplication of two ciphertexts without relinearization.
      *
+     * In BFV the result is in COEFFICIENT format. Results can be added to each other without format conversions,
+     * while adding a result to a ciphertext in EVALUATION format converts it to EVALUATION each time; to add one
+     * result to several ciphertexts, relinearize it first.
+     *
      * @param ciphertext1  Multiplier.
      * @param ciphertext2  Multiplicand.
      * @return Resulting ciphertext.
