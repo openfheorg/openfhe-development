@@ -874,7 +874,8 @@ void LeveledSHEBFVRNS::RelinearizeCore(Ciphertext<DCRTPoly>& ciphertext, const E
         uint32_t levels = ciphertext->GetNoiseScaleDeg() - 1;
         uint32_t dcrtBits = cv[0].GetElementAtIndex(0).GetModulus().GetMSB();
 
-        // how many levels to drop; the key switching below runs at the lower level, so its noise is included
+        // how many levels to drop: the key switching below runs at Q_l, and expanding its result back to Q multiplies
+        // the key switching noise by Q/Q_l, so the key switching criterion is used
         l = sizeQ - 1 - FindLevelsToDrop(levels, cryptoParams, dcrtBits, true);
 
         if (l < sizeQ - 1) {
