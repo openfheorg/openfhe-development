@@ -36,6 +36,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -73,6 +74,47 @@ TEST_F(UTGENERAL_ENCODING, coef_packed_encoding) {
     EXPECT_EQ(se.GetCoefPackedValue(), value) << "COEF_PACKED_ENCODING";
 }
 
+// decoding must center values correctly when the plaintext modulus exceeds INT64_MAX (issue #1451)
+TEST_F(UTGENERAL_ENCODING, coef_packed_decoding_large_ptm) {
+    uint32_t m = 16;
+    PlaintextModulus t = 18446744073709551557ULL;  // 2^64 - 59
+    uint64_t half = t >> 1;
+    BigInteger q("1267650600228229401496703205653");
+
+    auto lp = std::make_shared<ILParamsImpl<BigInteger>>(m, q, BigInteger(1));
+    EncodingParams ep(std::make_shared<EncodingParamsImpl>(t));
+
+    CoefPackedEncoding se(lp, ep);
+    auto& poly = se.GetElement<Poly>();
+    poly.SetValuesToZero();
+    poly[1] = BigInteger(1);
+    poly[2] = BigInteger(t - 1);
+    poly[3] = BigInteger(half);
+    poly[4] = BigInteger(half + 1);
+    poly[5] = q - BigInteger(5);
+
+    std::vector<int64_t> expected = {0, 1, -1, static_cast<int64_t>(half), -static_cast<int64_t>(half), -5, 0, 0};
+    se.Decode();
+    EXPECT_EQ(se.GetCoefPackedValue(), expected) << "COEF_PACKED_ENCODING";
+}
+
+// the bounds must not overflow for the largest plaintext moduli: ceil(t/2) is 2^63 for t = 2^64 - 1
+TEST_F(UTGENERAL_ENCODING, encoding_bounds_large_ptm) {
+    const uint32_t m = 16;
+    auto lp = std::make_shared<ILParamsImpl<BigInteger>>(m);
+
+    EncodingParams epMax(std::make_shared<EncodingParamsImpl>(std::numeric_limits<uint64_t>::max()));
+    CoefPackedEncoding seMax(lp, epMax);
+    EXPECT_EQ(seMax.LowBound(), std::numeric_limits<int64_t>::min());
+    EXPECT_EQ(seMax.HighBound(), std::numeric_limits<int64_t>::max());
+
+    // 2^64 - 59
+    EncodingParams ep(std::make_shared<EncodingParamsImpl>(18446744073709551557ULL));
+    CoefPackedEncoding se(lp, ep);
+    EXPECT_EQ(se.LowBound(), -9223372036854775779LL);
+    EXPECT_EQ(se.HighBound(), 9223372036854775778LL);
+}
+
 TEST_F(UTGENERAL_ENCODING, packed_int_ptxt_encoding) {
     uint32_t m = 22;
     PlaintextModulus p = 89;
@@ -94,6 +136,30 @@ TEST_F(UTGENERAL_ENCODING, packed_int_ptxt_encoding) {
     se.Encode();
     se.Decode();
     EXPECT_EQ(se.GetPackedValue(), vectorOfInts1) << "packed int";
+}
+
+// INT64_MIN has no absolute value in int64_t. Packed encoding accepts the values whose absolute value is below
+// the plaintext modulus, so INT64_MIN must be rejected here, as for every plaintext modulus up to 2^63. For a
+// larger one it is accepted and decodes to the centered value it is congruent to.
+TEST_F(UTGENERAL_ENCODING, packed_int_ptxt_encoding_int64_min) {
+    uint32_t m = 22;
+    PlaintextModulus p = 89;
+    BigInteger modulusQ("955263939794561");
+    BigInteger squareRootOfRoot("941018665059848");
+    BigInteger bigmodulus("80899135611688102162227204937217");
+    BigInteger bigroot("77936753846653065954043047918387");
+
+    auto cycloPoly = GetCyclotomicPolynomial<BigVector>(m, modulusQ);
+    ChineseRemainderTransformArb<BigVector>().SetCylotomicPolynomial(cycloPoly, modulusQ);
+
+    auto lp = std::make_shared<ILParams>(m, modulusQ, squareRootOfRoot, bigmodulus, bigroot);
+    EncodingParams ep(std::make_shared<EncodingParamsImpl>(p, 8));
+
+    PackedEncoding::SetParams(m, ep);
+
+    std::vector<int64_t> vectorOfInts = {1, std::numeric_limits<int64_t>::min(), 3};
+    PackedEncoding se(lp, ep, vectorOfInts);
+    EXPECT_THROW(se.Encode(), OpenFHEException);
 }
 
 TEST_F(UTGENERAL_ENCODING, packed_int_ptxt_encoding_negative) {
@@ -291,6 +357,47 @@ TEST_F(UTGENERAL_ENCODING, packed_int_ptxt_encoding_NativePoly_modulus_above_64_
     se.Decode();
 
     EXPECT_EQ(se.GetPackedValue(), vectorOfInts) << "packed int - NativePoly with a modulus above 64 bits";
+}
+
+// decoding must center values correctly when the plaintext modulus exceeds INT64_MAX (issue #1451);
+// the transform modulo such a plaintext modulus needs 128-bit native integers
+TEST_F(UTGENERAL_ENCODING, packed_decoding_large_ptm) {
+    const uint32_t m = 16;
+    // the largest 64-bit prime that is 1 modulo m
+    const PlaintextModulus t = LastPrime<NativeInteger>(64, m).ConvertToInt<uint64_t>();
+    ASSERT_EQ(t >> 63, 1u);
+    const int64_t half = static_cast<int64_t>(t >> 1);
+    const std::vector<int64_t> vectorOfInts = {0, 1, -1, half, -half, 5, -7, half - 1};
+
+    std::vector<NativeInteger> moduli(2);
+    std::vector<NativeInteger> rootsOfUnity(2);
+    moduli[0] = LastPrime<NativeInteger>(66, m);
+    rootsOfUnity[0] = RootOfUnity(m, moduli[0]);
+    moduli[1] = PreviousPrime(moduli[0], m);
+    rootsOfUnity[1] = RootOfUnity(m, moduli[1]);
+
+    EncodingParams ep(std::make_shared<EncodingParamsImpl>(t));
+    PackedEncoding::SetParams(m, ep);
+
+    auto paramsNative = std::make_shared<ILNativeParams>(m, moduli[0], rootsOfUnity[0]);
+    PackedEncoding seNative(paramsNative, ep, vectorOfInts);
+    seNative.Encode();
+    seNative.Decode();
+    EXPECT_EQ(seNative.GetPackedValue(), vectorOfInts) << "packed int - NativePoly";
+
+    auto paramsDCRT = std::make_shared<ILDCRTParams<BigInteger>>(m, moduli, rootsOfUnity);
+    PackedEncoding seDCRT(paramsDCRT, ep, vectorOfInts);
+    seDCRT.Encode();
+    seDCRT.GetElement<DCRTPoly>().SetFormat(Format::COEFFICIENT);
+    seDCRT.Decode();
+    EXPECT_EQ(seDCRT.GetPackedValue(), vectorOfInts) << "packed int - DCRTPoly";
+
+    auto paramsPoly =
+            std::make_shared<ILParams>(m, BigInteger(moduli[0].ToString()), BigInteger(rootsOfUnity[0].ToString()));
+    PackedEncoding sePoly(paramsPoly, ep, vectorOfInts);
+    sePoly.Encode();
+    sePoly.Decode();
+    EXPECT_EQ(sePoly.GetPackedValue(), vectorOfInts) << "packed int - Poly";
 }
 #endif  // NATIVEINT == 128
 

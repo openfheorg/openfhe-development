@@ -96,38 +96,17 @@ bool CoefPackedEncoding::Encode() {
     return true;
 }
 
-template <typename P>
-static inline void fillVec(const P& poly, const PlaintextModulus& mod, std::vector<int64_t>& value) {
-    value.clear();
-    value.reserve(poly.GetLength());
-
-    int64_t half = int64_t(mod) / 2;
-    const typename P::Integer& q = poly.GetModulus();
-    typename P::Integer qHalf = q >> 1;
-
-    for (size_t i = 0; i < poly.GetLength(); i++) {
-        int64_t val;
-        if (poly[i] > qHalf)
-            val = (-(q - poly[i]).ConvertToInt());
-        else
-            val = poly[i].ConvertToInt();
-        if (val > half)
-            val -= mod;
-        value.push_back(val);
-    }
-}
-
 bool CoefPackedEncoding::Decode() {
     PlaintextModulus mod = this->encodingParams->GetPlaintextModulus();
 
     if (this->typeFlag == IsNativePoly) {
         NativeInteger scfInv = scalingFactorInt.ModInverse(mod);
         NativePoly temp = encodedNativeVector.Times(scfInv).Mod(mod);
-        fillVec(temp, mod, this->value);
+        FillVec(temp, mod, this->value);
         // clears the values containing information about the noise
         encodedNativeVector.SetValuesToZero();
     } else {
-        fillVec(this->encodedVector, mod, this->value);
+        FillVec(this->encodedVector.Mod(BigInteger(mod)), mod, this->value);
         // clears the values containing information about the noise
         this->encodedVector.SetValuesToZero();
     }
