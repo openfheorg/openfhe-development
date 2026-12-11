@@ -56,6 +56,10 @@ template <>
 /**
  * @brief Parameters for generating a BGV crypto context. Initializes the BGV defaults and disables the
  * setters that do not apply to BGV (they throw when called).
+ *
+ * The BGV plaintext-modulus limit depends on the ring dimension, noise parameters, scaling technique, depth, and
+ * key-switching technique, and is therefore checked during crypto-context generation rather than by
+ * SetPlaintextModulus.
  */
 class CCParams<CryptoContextBGVRNS> : public Params {
   public:

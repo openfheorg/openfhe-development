@@ -158,14 +158,15 @@ class ParameterGenerationBGVRNS : public ParameterGenerationRNS {
 
     /**
      * Computes the modulus the CRT primes must be congruent to 1 with: the cyclotomic order 2n, or lcm(2n, t)
-     * for FIXEDAUTO where the primes must also be 1 modulo the plaintext modulus t.
+     * for FIXEDAUTO where the primes must also be 1 modulo the plaintext modulus t. Throws if lcm(2n, t) does
+     * not fit in 64 bits.
      *
      * @param ringDimension is the dimension of the ring (n).
      * @param plainModulus the plaintext modulus t.
      * @param scalTech the scaling technique.
      * @return the modulus for the prime search.
      */
-    uint64_t getCyclicOrder(const uint32_t ringDimension, const int plainModulus,
+    uint64_t getCyclicOrder(const uint32_t ringDimension, const PlaintextModulus plainModulus,
                             const ScalingTechnique scalTech) const;
 
     /**
