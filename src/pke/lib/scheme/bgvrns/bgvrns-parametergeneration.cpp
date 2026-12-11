@@ -37,9 +37,9 @@ BGV implementation. See https://eprint.iacr.org/2021/204 for details.
 
 #include "scheme/bgvrns/bgvrns-parametergeneration.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -363,10 +363,15 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
     MultipartyMode multipartyMode = cryptoParamsBGVRNS->GetMultipartyMode();
     if (!ptm)
         OPENFHE_THROW("plaintextModulus cannot be zero.");
-    // the plaintext encodings take and return int64_t values; BGV is not supported for a larger t
-    if (ptm > static_cast<PlaintextModulus>(std::numeric_limits<int64_t>::max()))
-        OPENFHE_THROW("The plaintext modulus " + std::to_string(ptm) +
-                      " is too large: plaintext moduli above 2^63 - 1 are not supported");
+    // A ciphertext is decrypted modulo its first CRT modulus, which has to be larger than t, so t cannot have
+    // more bits than a CRT modulus. The plaintext encodings take and return int64_t values, which limits t to
+    // 63 bits when the CRT moduli can be larger (NATIVE_SIZE=128). The noise lowers the limit further; that
+    // depends on the other parameters and is checked when the CRT moduli are selected.
+    const uint32_t maxPtmBits = std::min<uint32_t>(DCRT_MODULUS::MAX_SIZE, 63);
+    if (GetMSB64(ptm) > maxPtmBits)
+        OPENFHE_THROW("The plaintext modulus " + std::to_string(ptm) + " is too large: it has more than " +
+                      std::to_string(maxPtmBits) +
+                      " bits. It has to be smaller than the CRT moduli, and the noise lowers the limit further");
 
     if ((PREMode != INDCPA) && (PREMode != FIXED_NOISE_HRA) && (PREMode != NOISE_FLOODING_HRA) &&
         (PREMode != NOT_SET)) {

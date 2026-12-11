@@ -146,7 +146,7 @@ If the set function is called for a parameter which is not available for the giv
 
 **PlaintextModulus ptModulus (BGV/BFV only)** - impacts noise growth and has to be set by user as it can not be zero. The set method is `SetPlaintextModulus`.
 
-For BGV, the largest usable plaintext modulus depends on the other parameters. With `NATIVE_SIZE=64` and the default noise parameters it is generally at most in the mid-40-bit range. Multiplicative depth, automatic scaling, ring dimension, and HYBRID key switching can reduce the limit into the 30-bit range. Parameter generation rejects configurations outside a conservative supported envelope: those whose noise estimates or prime-selection requirements cannot be met using 60-bit CRT moduli. The noise estimates are conservative, so this is not a necessary condition for correctness.
+For BGV, the plaintext modulus has to be smaller than the CRT moduli, so it never has more than 60 bits with `NATIVE_SIZE=64`; a larger one is rejected. The largest usable plaintext modulus is lower and depends on the other parameters. With `NATIVE_SIZE=64` and the default noise parameters it is generally at most in the mid-40-bit range. Multiplicative depth, automatic scaling, ring dimension, and HYBRID key switching can reduce the limit into the 30-bit range. Parameter generation rejects configurations outside a conservative supported envelope: those whose noise estimates or prime-selection requirements cannot be met using 60-bit CRT moduli. The noise estimates are conservative, so this is not a necessary condition for correctness.
 
 **uint32_t digitSize** - used in digit decomposition and impacts noise growth. The set method is `SetDigitSize`.
 

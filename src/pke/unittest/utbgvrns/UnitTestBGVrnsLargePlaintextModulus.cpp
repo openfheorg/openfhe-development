@@ -34,6 +34,7 @@
   must be 1 mod t (the scaling factor is kept at 1), so parameter generation must not truncate t.
 */
 
+#include <algorithm>
 #include <cstdint>
 #include <random>
 #include <string>
@@ -181,12 +182,16 @@ TEST_F(UTBGVRNS_LARGE_PTM, LcmCyclOrderPtm) {
     EXPECT_THROW(CryptoParametersBGVRNS::LcmCyclOrderPtm(8192, 0), OpenFHEException);
 }
 
-// The plaintext encodings decode to int64_t, so a plaintext modulus above 2^63 - 1 must be rejected. The check
-// comes first: with NATIVE_SIZE = 128 such a modulus would otherwise pass parameter generation.
-TEST_F(UTBGVRNS_LARGE_PTM, PlaintextModulusAboveInt64Max) {
-    const std::string expected = "plaintext moduli above 2^63 - 1 are not supported";
-    for (ScalingTechnique scalTech : {FIXEDMANUAL, FIXEDAUTO, FLEXIBLEAUTO, FLEXIBLEAUTOEXT})
+// A plaintext modulus with more bits than a CRT modulus can have, or than the int64_t values of the plaintext
+// encodings, must be rejected. The check comes first: without it 2^60 + 1 is reported as an overflow of
+// lcm(2n, t) or as a too large first modulus, and 2^63 + 1 passes parameter generation with NATIVE_SIZE = 128.
+TEST_F(UTBGVRNS_LARGE_PTM, PlaintextModulusAboveMaxBits) {
+    const uint32_t maxBits = std::min<uint32_t>(DCRT_MODULUS::MAX_SIZE, 63);
+    const std::string expected = "is too large: it has more than " + std::to_string(maxBits) + " bits";
+    for (ScalingTechnique scalTech : {FIXEDMANUAL, FIXEDAUTO, FLEXIBLEAUTO, FLEXIBLEAUTOEXT}) {
+        CheckRejected((uint64_t(1) << maxBits) + 1, 0, expected, scalTech);
         CheckRejected((uint64_t(1) << 63) + 1, 0, expected, scalTech);
+    }
 }
 
 // The three tests below depend on the 60-bit limit of the CRT moduli for NATIVE_SIZE = 64
