@@ -182,9 +182,10 @@ TEST_F(UTBGVRNS_LARGE_PTM, LcmCyclOrderPtm) {
     EXPECT_THROW(CryptoParametersBGVRNS::LcmCyclOrderPtm(8192, 0), OpenFHEException);
 }
 
-// A plaintext modulus with more bits than a CRT modulus can have, or than the int64_t values of the plaintext
-// encodings, must be rejected. The check comes first: without it 2^60 + 1 is reported as an overflow of
-// lcm(2n, t) or as a too large first modulus, and 2^63 + 1 passes parameter generation with NATIVE_SIZE = 128.
+// A plaintext modulus with more bits than a CRT modulus can have, or with more than 63 bits (encryption scales the
+// error by t as an int64_t), must be rejected. The check comes first: without it 2^60 + 1 is reported as an
+// overflow of lcm(2n, t) or as a too large first modulus, and 2^63 + 1 passes parameter generation with
+// NATIVE_SIZE = 128.
 TEST_F(UTBGVRNS_LARGE_PTM, PlaintextModulusAboveMaxBits) {
     const uint32_t maxBits = std::min<uint32_t>(DCRT_MODULUS::MAX_SIZE, 63);
     const std::string expected = "is too large: it has more than " + std::to_string(maxBits) + " bits";

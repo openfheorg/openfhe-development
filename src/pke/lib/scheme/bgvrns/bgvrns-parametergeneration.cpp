@@ -364,9 +364,10 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
     if (!ptm)
         OPENFHE_THROW("plaintextModulus cannot be zero.");
     // A ciphertext is decrypted modulo its first CRT modulus, which has to be larger than t, so t cannot have
-    // more bits than a CRT modulus. The plaintext encodings take and return int64_t values, which limits t to
-    // 63 bits when the CRT moduli can be larger (NATIVE_SIZE=128). The noise lowers the limit further; that
-    // depends on the other parameters and is checked when the CRT moduli are selected.
+    // more bits than a CRT modulus. When the CRT moduli can be larger (NATIVE_SIZE=128), t is limited to 63 bits:
+    // encryption multiplies the error by t through the int64_t overload of operator* (PKERNS::EncryptZeroCore),
+    // so a larger t would wrap. The noise lowers the limit further; that depends on the other parameters and is
+    // checked when the CRT moduli are selected.
     const uint32_t maxPtmBits = std::min<uint32_t>(DCRT_MODULUS::MAX_SIZE, 63);
     if (GetMSB64(ptm) > maxPtmBits)
         OPENFHE_THROW("The plaintext modulus " + std::to_string(ptm) + " is too large: it has more than " +
