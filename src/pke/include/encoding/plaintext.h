@@ -40,6 +40,7 @@
 #include <complex>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <ostream>
 #include <string>
@@ -293,8 +294,12 @@ class PlaintextImpl {
      * @return floor(-p/2)
      */
     int64_t LowBound() const {
-        uint64_t ptm = GetEncodingParams()->GetPlaintextModulus();
-        return -static_cast<int64_t>((ptm >> 1) + (ptm & 0x1));
+        const uint64_t ptm = GetEncodingParams()->GetPlaintextModulus();
+        // ceil(p/2) is 2^63 for p = 2^64 - 1, which cannot be negated as int64_t
+        const uint64_t bound = (ptm >> 1) + (ptm & 0x1);
+        if (bound > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()))
+            return std::numeric_limits<int64_t>::min();
+        return -static_cast<int64_t>(bound);
     }
 
     /**

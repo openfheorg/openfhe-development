@@ -36,6 +36,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -97,6 +98,23 @@ TEST_F(UTGENERAL_ENCODING, coef_packed_decoding_large_ptm) {
     EXPECT_EQ(se.GetCoefPackedValue(), expected) << "COEF_PACKED_ENCODING";
 }
 
+// the bounds must not overflow for the largest plaintext moduli: ceil(t/2) is 2^63 for t = 2^64 - 1
+TEST_F(UTGENERAL_ENCODING, encoding_bounds_large_ptm) {
+    const uint32_t m = 16;
+    auto lp = std::make_shared<ILParamsImpl<BigInteger>>(m);
+
+    EncodingParams epMax(std::make_shared<EncodingParamsImpl>(std::numeric_limits<uint64_t>::max()));
+    CoefPackedEncoding seMax(lp, epMax);
+    EXPECT_EQ(seMax.LowBound(), std::numeric_limits<int64_t>::min());
+    EXPECT_EQ(seMax.HighBound(), std::numeric_limits<int64_t>::max());
+
+    // 2^64 - 59
+    EncodingParams ep(std::make_shared<EncodingParamsImpl>(18446744073709551557ULL));
+    CoefPackedEncoding se(lp, ep);
+    EXPECT_EQ(se.LowBound(), -9223372036854775779LL);
+    EXPECT_EQ(se.HighBound(), 9223372036854775778LL);
+}
+
 TEST_F(UTGENERAL_ENCODING, packed_int_ptxt_encoding) {
     uint32_t m = 22;
     PlaintextModulus p = 89;
@@ -118,6 +136,30 @@ TEST_F(UTGENERAL_ENCODING, packed_int_ptxt_encoding) {
     se.Encode();
     se.Decode();
     EXPECT_EQ(se.GetPackedValue(), vectorOfInts1) << "packed int";
+}
+
+// INT64_MIN has no absolute value in int64_t. Packed encoding accepts the values whose absolute value is below
+// the plaintext modulus, so INT64_MIN must be rejected here, as for every plaintext modulus up to 2^63. For a
+// larger one it is accepted and decodes to the centered value it is congruent to.
+TEST_F(UTGENERAL_ENCODING, packed_int_ptxt_encoding_int64_min) {
+    uint32_t m = 22;
+    PlaintextModulus p = 89;
+    BigInteger modulusQ("955263939794561");
+    BigInteger squareRootOfRoot("941018665059848");
+    BigInteger bigmodulus("80899135611688102162227204937217");
+    BigInteger bigroot("77936753846653065954043047918387");
+
+    auto cycloPoly = GetCyclotomicPolynomial<BigVector>(m, modulusQ);
+    ChineseRemainderTransformArb<BigVector>().SetCylotomicPolynomial(cycloPoly, modulusQ);
+
+    auto lp = std::make_shared<ILParams>(m, modulusQ, squareRootOfRoot, bigmodulus, bigroot);
+    EncodingParams ep(std::make_shared<EncodingParamsImpl>(p, 8));
+
+    PackedEncoding::SetParams(m, ep);
+
+    std::vector<int64_t> vectorOfInts = {1, std::numeric_limits<int64_t>::min(), 3};
+    PackedEncoding se(lp, ep, vectorOfInts);
+    EXPECT_THROW(se.Encode(), OpenFHEException);
 }
 
 TEST_F(UTGENERAL_ENCODING, packed_int_ptxt_encoding_negative) {
