@@ -137,13 +137,49 @@ N = 2048, 1024 slots, seed 3. Uniform noise in [−a, a] plaintext units was inj
 
 With Hermite floors, input noise is removed before it reaches the step; at 32/8 the final error does not depend on it at all. With plain floors, the step sees about 0.69^s of the input noise (s = number of floor steps). A Hermite step still contracts that noise, but less strongly the larger it is. A plain step passes about 0.69 of it to the output.
 
+## Failure probability
+
+The final errors in the tables above are the largest error over all slots (1024 or 65536). They are not failure probabilities. A slot fails only when an error reaches 1/2: in a floor step this reads the wrong digit, and in the step function it rounds the output to the wrong bit. The question is how likely that event is, not how large the typical error gets.
+
+### When a stage can fail
+
+Each stage fails only if its input error reaches about 1/2.
+
+- **Floor steps.** Both interpolants shrink the error, and 1/2 is a fixed point of both. Near 1/2 they behave almost alike: at e = 0.49 the plain floor passes on 0.997 of the error and Hermite 0.986 (table above). A later floor step can only fail if an earlier input was already within a few hundredths of 1/2.
+- **Step function.** Worst-case output error for an input error e (section 4 of the script):
+
+  | e | 0.1 | 0.2 | 0.3 | 0.4 | 0.45 | 0.49 |
+  |---|---|---|---|---|---|---|
+  | Hermite step | 0.019 | 0.080 | 0.188 | 0.333 | 0.415 | 0.483 |
+  | plain step | 0.077 | 0.169 | 0.272 | 0.384 | 0.442 | 0.488 |
+
+  The plain step's output stays below 1/2 whenever its input does, as Hermite's does.
+
+So a slot fails only if the noise that each FBT adds pushes an error across 1/2. That added noise comes from the CKKS approximation, the modulus switch and the conversions.
+
+### Fresh inputs
+
+At 32/8 and N = 2^16, the largest error at a floor input was 2^-6.75 with plain floors and 2^-7.04 with Hermite, over 65536 slots. The input itself contributes only about 2^-11, so this is the noise added per stage. If that noise is roughly Gaussian, its standard deviation is about 2^-9: the largest of 65536 samples lies about 4.7 standard deviations out. The threshold 1/2 is then about 250 standard deviations away, for plain and Hermite alike. The resulting failure probability is far below 2^-40.
+
+### Noisy inputs
+
+The noise added per stage is the same as for fresh inputs, about 2^-9. What changes is how close to 1/2 the propagated input error sits.
+
+- **Bounded input noise.** In the ±0.4 runs, all plain ends at 0.165 (12/4). That is about 0.33 below 1/2, or about 150 standard deviations of the added noise. The larger final error costs output precision, not correctness.
+- **Input noise with a tail.** Suppose the input comes from a previous computation whose own error reaches 1/2 with some probability ε. The first floor step reads the digit the same way whether its LUT is plain or Hermite, so ε is a floor for both versions. Later stages can fail only through the narrow band of input errors just below 1/2 that the floors carry through almost unchanged. That band is a few hundredths wide for both interpolants and slightly wider for plain. Even in the worst case, a union bound over the s + 1 stages bounds the total by about (s + 1)·ε, which is about 2 bits at 32/8 (s = 3).
+
+### Caveats
+
+- The standard deviation of 2^-9 is estimated from the largest of 65536 samples, assuming Gaussian noise. A claim of 2^-40 needs the noise variance derived from the parameters, as a failure-probability estimator does, not measured maxima.
+- With all plain, about 0.69^(s+1) of the input error stays in the 0/1 output. If that output is used further in CKKS without rounding, it is a noisier bit than with Hermite, which cleans the error.
+
 ## Conclusions
 
 1. **Noise transfer:** the transfer of about 0.7 per floor step is confirmed, at (ln 2)·p / p. The floor chain is a contraction for |e| < 1/2.
 2. **Centred digits** do not lower the transfer.
 3. **Plain floors with a Hermite step** save about 20% per floor step at p = 256: −18% end-to-end for 32-bit sign with 8-bit digits. At p = 16 they save nothing measurable. No level is saved, because the Hermite step sets the context depth.
 4. **Plain floors with a plain step** save one level and 24% (p = 256) or 11% (p = 16) on fresh inputs, with the same correctness.
-5. **The cost is robustness to noisy inputs.** With plain floors, input noise is no longer cleaned and reaches the step, so the final error grows with the input noise. This matters when the sign input comes from a previous computation, not a fresh encryption.
+5. **The cost is precision with noisy inputs, not failure probability.** With plain floors, input noise is no longer cleaned and reaches the step, so the final error grows with the input noise. The failure probability is still dominated by the chance that the input error itself reaches 1/2, as with Hermite (see "Failure probability"). This matters when the sign input comes from a previous computation, not a fresh encryption.
 
 ## Possible follow-ups
 

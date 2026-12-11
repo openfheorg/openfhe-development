@@ -71,3 +71,13 @@ for p in [16, 256]:
             out.append(f"e={e:.4f}->{w:.2e}")
         print(f"  p={p:3d} {kind:7s} deg={len(c) - 1:3d} nonzero={np.count_nonzero(np.abs(c) > 1e-12):3d} "
               f"max|g'|={np.max(np.abs(d)):.3f} " + " ".join(out))
+
+print("4. Step LUT: worst-case output error for input error e (a slot fails when it reaches 1/2)")
+for p in [16, 256]:
+    f = lambda x, p=p: int(x % p >= p // 2)
+    for kind, c in [("hermite", hermite1(f, p)), ("plain", plain(f, p))]:
+        out = []
+        for e in [0.1, 0.2, 0.3, 0.4, 0.45, 0.49]:
+            w = max(np.max(np.abs(ev(c, np.arange(p) + s, p) - np.array([f(j) for j in range(p)]))) for s in (e, -e))
+            out.append(f"{e}->{w:.3f}")
+        print(f"  p={p:3d} {kind:7s} " + " ".join(out))
