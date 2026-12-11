@@ -155,6 +155,17 @@ class CryptoParametersBGVRNS : public CryptoParametersRNS {
     uint64_t FindAuxPrimeStep() const override;
 
     /**
+     * Computes the least common multiple of the cyclotomic order 2n and the plaintext modulus t. A prime
+     * that is 1 modulo both of them is 1 modulo their least common multiple. Throws if it does not fit in
+     * 64 bits or if the plaintext modulus is zero.
+     *
+     * @param cyclOrder the cyclotomic order 2n; has to be a power of two.
+     * @param plaintextModulus the plaintext modulus t; cannot be zero.
+     * @return lcm(2n, t).
+     */
+    static uint64_t LcmCyclOrderPtm(uint32_t cyclOrder, PlaintextModulus plaintextModulus);
+
+    /**
      * CKKS noise estimate for noise flooding; not available for BGV (always throws).
      *
      * @return never returns.

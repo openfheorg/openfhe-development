@@ -161,29 +161,12 @@ BGVNoiseEstimates ParameterGenerationBGVRNS::computeNoiseEstimates(
 uint64_t ParameterGenerationBGVRNS::getCyclicOrder(const uint32_t ringDimension, const PlaintextModulus plainModulus,
                                                    const ScalingTechnique scalTech) const {
     // Moduli need to be primes that are 1 (mod 2n)
-    uint32_t cyclOrder = 2 * ringDimension;
-    uint64_t lcmCyclOrderPtm = 0;
+    const uint32_t cyclOrder = 2 * ringDimension;
 
-    if (scalTech == FIXEDAUTO) {
-        // In FIXEDAUTO, moduli also need to be 1 (mod t)
-        PlaintextModulus plaintextModulus = plainModulus;
-        uint64_t pow2ptm = 1;  // The largest power of 2 dividing ptm (check whether it
-                               // is larger than cyclOrder or not)
-        while (plaintextModulus % 2 == 0) {
-            plaintextModulus >>= 1;
-            pow2ptm <<= 1;
-        }
-
-        if (pow2ptm < cyclOrder)
-            pow2ptm = cyclOrder;
-
-        if (plaintextModulus > std::numeric_limits<uint64_t>::max() / pow2ptm)
-            OPENFHE_THROW("The plaintext modulus is too large for FIXEDAUTO: lcm(2n, t) does not fit in 64 bits");
-        lcmCyclOrderPtm = pow2ptm * plaintextModulus;
-    } else {
-        lcmCyclOrderPtm = cyclOrder;
-    }
-    return lcmCyclOrderPtm;
+    // In FIXEDAUTO, moduli also need to be 1 (mod t)
+    if (scalTech == FIXEDAUTO)
+        return CryptoParametersBGVRNS::LcmCyclOrderPtm(cyclOrder, plainModulus);
+    return cyclOrder;
 }
 
 std::pair<std::vector<NativeInteger>, uint32_t> ParameterGenerationBGVRNS::computeModuli(
@@ -380,7 +363,7 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
     MultipartyMode multipartyMode = cryptoParamsBGVRNS->GetMultipartyMode();
     if (!ptm)
         OPENFHE_THROW("plaintextModulus cannot be zero.");
-    // the plaintext encodings return int64_t values and compute t/2 in int64_t when decoding
+    // the plaintext encodings take and return int64_t values; BGV is not supported for a larger t
     if (ptm > static_cast<PlaintextModulus>(std::numeric_limits<int64_t>::max()))
         OPENFHE_THROW("The plaintext modulus " + std::to_string(ptm) +
                       " is too large: plaintext moduli above 2^63 - 1 are not supported");
@@ -540,20 +523,7 @@ bool ParameterGenerationBGVRNS::ParamsGenBGVRNSInternal(std::shared_ptr<CryptoPa
         // FIXEDMANUAL mode
         cyclOrder = 2 * n;
         // For ModulusSwitching to work we need the moduli to be also congruent to 1 modulo ptm
-        PlaintextModulus plaintextModulus = ptm;
-        uint64_t pow2ptm = 1;  // The largest power of 2 dividing ptm (check whether it
-                               // is larger than cyclOrder or not)
-        while (plaintextModulus % 2 == 0) {
-            plaintextModulus >>= 1;
-            pow2ptm <<= 1;
-        }
-
-        if (pow2ptm < cyclOrder)
-            pow2ptm = cyclOrder;
-
-        if (plaintextModulus > std::numeric_limits<uint64_t>::max() / pow2ptm)
-            OPENFHE_THROW("The plaintext modulus is too large for FIXEDMANUAL: lcm(2n, t) does not fit in 64 bits");
-        modulusOrder = pow2ptm * plaintextModulus;
+        modulusOrder = CryptoParametersBGVRNS::LcmCyclOrderPtm(cyclOrder, ptm);
 
         // A prime that is 1 modulo modulusOrder must be larger than modulusOrder.
         const uint32_t minModSize = (numPrimes > 1 && dcrtBits < firstModSize) ? dcrtBits : firstModSize;

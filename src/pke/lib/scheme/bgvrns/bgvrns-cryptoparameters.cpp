@@ -147,24 +147,31 @@ void CryptoParametersBGVRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scal
 }
 
 uint64_t CryptoParametersBGVRNS::FindAuxPrimeStep() const {
-    size_t n = GetElementParams()->GetRingDimension();
-    PlaintextModulus plaintextModulus = GetPlaintextModulus();
-    uint32_t cyclOrder = 2 * n;
-    uint64_t pow2ptm = 1;
+    const uint32_t cyclOrder = 2 * GetElementParams()->GetRingDimension();
+    return LcmCyclOrderPtm(cyclOrder, GetPlaintextModulus());
+}
 
-    // The largest power of 2 dividing ptm
-    // Check whether it is larger than cyclOrder or not
-    while (plaintextModulus % 2 == 0) {
-        plaintextModulus >>= 1;
+uint64_t CryptoParametersBGVRNS::LcmCyclOrderPtm(uint32_t cyclOrder, PlaintextModulus plaintextModulus) {
+    // zero has no odd part: the loop below would not terminate
+    if (plaintextModulus == 0)
+        OPENFHE_THROW("The plaintext modulus cannot be zero");
+
+    // split t into its odd part and the largest power of 2 dividing it
+    PlaintextModulus oddPtm = plaintextModulus;
+    uint64_t pow2ptm = 1;
+    while (oddPtm % 2 == 0) {
+        oddPtm >>= 1;
         pow2ptm <<= 1;
     }
 
+    // cyclOrder is a power of 2, so the least common multiple is the odd part times the larger power of 2
     if (pow2ptm < cyclOrder)
         pow2ptm = cyclOrder;
 
-    if (plaintextModulus > std::numeric_limits<uint64_t>::max() / pow2ptm)
-        OPENFHE_THROW("The plaintext modulus is too large: lcm(2n, t) does not fit in 64 bits");
-    return pow2ptm * plaintextModulus;
+    if (oddPtm > std::numeric_limits<uint64_t>::max() / pow2ptm)
+        OPENFHE_THROW("The plaintext modulus " + std::to_string(plaintextModulus) +
+                      " is too large: lcm(2n, t) does not fit in 64 bits");
+    return pow2ptm * oddPtm;
 }
 
 }  // namespace lbcrypto

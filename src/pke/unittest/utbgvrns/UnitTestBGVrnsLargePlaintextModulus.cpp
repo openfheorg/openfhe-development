@@ -169,7 +169,16 @@ TEST_F(UTBGVRNS_LARGE_PTM, FixedManualModulusSmallerThanStep) {
 
 // lcm(2n, t) does not fit in 64 bits for n = 4096 and must not wrap around: the moduli would not be 1 mod t
 TEST_F(UTBGVRNS_LARGE_PTM, FixedManualLcmOverflow) {
-    CheckRejected((uint64_t(1) << 52) + 1, 0, "too large for FIXEDMANUAL: lcm(2n, t) does not fit in 64 bits");
+    CheckRejected((uint64_t(1) << 52) + 1, 0, "is too large: lcm(2n, t) does not fit in 64 bits");
+}
+
+// lcm(2n, t) for an odd t, for a t with a smaller and with a larger power of 2 than 2n, and for t = 0, which
+// must throw: zero has no odd part, and the search for it would not terminate
+TEST_F(UTBGVRNS_LARGE_PTM, LcmCyclOrderPtm) {
+    EXPECT_EQ(CryptoParametersBGVRNS::LcmCyclOrderPtm(8192, 65537), uint64_t(8192) * 65537);
+    EXPECT_EQ(CryptoParametersBGVRNS::LcmCyclOrderPtm(8192, 12), uint64_t(8192) * 3);
+    EXPECT_EQ(CryptoParametersBGVRNS::LcmCyclOrderPtm(8192, uint64_t(3) << 33), uint64_t(3) << 33);
+    EXPECT_THROW(CryptoParametersBGVRNS::LcmCyclOrderPtm(8192, 0), OpenFHEException);
 }
 
 // The plaintext encodings decode to int64_t, so a plaintext modulus above 2^63 - 1 must be rejected. The check
