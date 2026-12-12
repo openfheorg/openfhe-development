@@ -109,6 +109,10 @@ int main() {
               << std::endl;
     MultiPrecisionSign(QBFVINITLARGE, BigInteger(1) << 32, BigInteger(256), BigInteger(1) << 71, BigInteger(1) << 47,
                        256, 32, 1, 64, 2048);
+    std::cerr << "=====Sign evaluation of a 64-bit input using 8-bit digits order 1 sparsely packed=====" << std::endl
+              << std::endl;
+    MultiPrecisionSign(BigInteger(1) << 113, BigInteger(1) << 64, BigInteger(256), BigInteger(1) << 103,
+                       BigInteger(1) << 47, 256, 32, 1, 64, 2048);
 
     return 0;
 }
@@ -522,25 +526,21 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
     auto numSlotsCKKS = flagSP ? numSlots : numSlots / 2;
 
     /* 2. Functions necessary for the sign evaluation. */
-    auto a = PInput.ConvertToInt<int64_t>();
     auto b = PDigit.ConvertToInt<int64_t>();
 
     auto funcMod = [b](int64_t x) -> int64_t {
         return (x % b);
     };
-    auto funcStep = [a, b](int64_t x) -> int64_t {
-        return (x % a) >= (b / 2);
+    auto funcStep = [b](int64_t x) -> int64_t {
+        return x >= (b / 2);
     };
 
-    /* 3. Input. */
-    std::vector<int64_t> x = {static_cast<int64_t>(PInput.ConvertToInt() / 2),
-                              static_cast<int64_t>(PInput.ConvertToInt() / 2) + 1,
-                              0,
-                              3,
-                              16,
-                              33,
-                              64,
-                              static_cast<int64_t>(PInput.ConvertToInt() - 1)};
+    /* 3. Input. Inputs of 64 bits are passed as int64_t values of the same residue modulo 2^64. */
+    const uint32_t inputBits = PInput.GetMSB() - 1;
+    const uint64_t half = uint64_t(1) << (inputBits - 1);
+    const uint64_t maxInput = (inputBits == 64) ? static_cast<uint64_t>(-1) : (uint64_t(1) << inputBits) - 1;
+    std::vector<int64_t> x = {static_cast<int64_t>(half),    static_cast<int64_t>(half + 1), 0, 3, 16, 33, 64,
+                              static_cast<int64_t>(maxInput)};
     std::cerr << "First 8 elements of the input (repeated) up to size " << numSlots << ":" << std::endl;
     std::cerr << x << std::endl;
     if (x.size() < numSlots)
@@ -548,7 +548,7 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
 
     auto exact(x);
     std::transform(x.begin(), x.end(), exact.begin(),
-                   [&](int64_t elem) { return (elem >= PInput.ConvertToDouble() / 2.); });
+                   [&](int64_t elem) { return (static_cast<uint64_t>(elem) >> (inputBits - 1)) & 1; });
 
     /* 4. The case of Boolean LUTs using the first order Trigonometric Hermite Interpolation
      * supports an optimized implementation.
@@ -587,7 +587,9 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
      */
     uint32_t dcrtBits = Bigq.GetMSB() - 1;
     uint32_t firstMod = Bigq.GetMSB() - 1;
-    uint32_t levelsAvailableAfterBootstrap = 0;
+    // the output of each functional bootstrapping is decoded at the scale QPrime / PInput, where QPrime is the modulus
+    // of the levels it keeps, so it keeps enough levels for QPrime to exceed PInput by 15 bits
+    uint32_t levelsAvailableAfterBootstrap = (PInput.GetMSB() - 1 + 15 - 1) / dcrtBits;
     uint32_t levelsAvailableBeforeBootstrap = 0;
     uint32_t dnum = 3;
     SecretKeyDist secretKeyDist = HYBRID_TERNARY;
@@ -643,7 +645,11 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
      */
     auto ep = SchemeletRLWEMP::GetElementParams(keyPair.secretKey, depth - (levelsAvailableBeforeBootstrap > 0));
 
-    auto ctxtBFV = SchemeletRLWEMP::EncryptCoeff(x, QBFVInit, PInput, keyPair.secretKey, ep);
+    // the encryption noise is amplified by PInput / Q', where Q' is the modulus the encryption of zero is sampled
+    // over, so the encryption uses the levels kept after bootstrapping as well
+    auto epEnc = SchemeletRLWEMP::GetElementParams(
+            keyPair.secretKey, depth - (levelsAvailableBeforeBootstrap > 0) - levelsAvailableAfterBootstrap);
+    auto ctxtBFV = SchemeletRLWEMP::EncryptCoeff(x, QBFVInit, PInput, keyPair.secretKey, epEnc);
 
     SchemeletRLWEMP::ModSwitch(ctxtBFV, Q, QBFVInit);
     uint32_t QBFVBits = Q.GetMSB() - 1;
@@ -661,12 +667,11 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
     const uint32_t pDigitBits = PDigit.GetMSB() - 1;
 
     BigInteger QNew;
-    BigInteger pOrig = PInput;
+    const BigInteger QOut = Q;
 
     bool step = false;
     bool go = QBFVBits > dcrtBits;
     size_t levelsToDrop = 0;
-    uint32_t postScalingBits = 0;
 
     /* 9. Start the sign loop. For arbitrary digit size, pNew > 2, the last iteration needs
      * to evaluate step pNew not mod pNew.
@@ -685,16 +690,16 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
         /* 9.2 Bootstrap the digit.*/
         Ciphertext<DCRTPoly> ctxtAfterFBT;
         if (binaryLUT)
-            ctxtAfterFBT = cc->EvalFBT(ctxt, coeffint, pDigitBits, ep->GetModulus(), scaleTHI * (1 << postScalingBits),
-                                       levelsToDrop, order);
+            ctxtAfterFBT = cc->EvalFBT(ctxt, coeffint, pDigitBits, ep->GetModulus(), scaleTHI, levelsToDrop, order);
         else
-            ctxtAfterFBT = cc->EvalFBT(ctxt, coeffcomp, pDigitBits, ep->GetModulus(), scaleTHI * (1 << postScalingBits),
-                                       levelsToDrop, order);
+            ctxtAfterFBT = cc->EvalFBT(ctxt, coeffcomp, pDigitBits, ep->GetModulus(), scaleTHI, levelsToDrop, order);
 
-        /* 9.3 Convert the result back to RLWE and update the
-         * plaintext and ciphertext modulus of the ciphertext for the next iteration.
+        /* 9.3 Convert the result back to RLWE. The conversion is done modulo the initial Q, where the result has
+         * the scale of the input for every digit, and the result is then reduced to the current modulus.
          */
-        auto polys = SchemeletRLWEMP::ConvertCKKSToRLWE(ctxtAfterFBT, Q);
+        auto polys = SchemeletRLWEMP::ConvertCKKSToRLWE(ctxtAfterFBT, QOut);
+        polys[0].SwitchModulus(Q, 1, 0, 0);
+        polys[1].SwitchModulus(Q, 1, 0, 0);
 
         if (!step) {
             /* 9.4 If not in the last iteration, subtract the digit from the ciphertext. */
@@ -710,7 +715,6 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
             Q >>= pDigitBits;
             PInput >>= pDigitBits;
             QBFVBits -= pDigitBits;
-            postScalingBits += pDigitBits;
         } else {
             /* 9.6 If in the last iteration, return the digit. */
             ctxtBFV[0] = std::move(polys[0]);
@@ -728,8 +732,7 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
             std::cerr << "]" << std::endl;
 
             std::transform(exact.begin(), exact.end(), computed.begin(), exact.begin(), std::minus<int64_t>());
-            std::transform(exact.begin(), exact.end(), exact.begin(),
-                           [&](int64_t elem) { return (std::abs(elem)) % (pOrig.ConvertToInt()); });
+            std::transform(exact.begin(), exact.end(), exact.begin(), [&](int64_t elem) { return std::abs(elem); });
             auto max_error_it = std::max_element(exact.begin(), exact.end());
             std::cerr << "\nMax absolute error obtained: " << *max_error_it << std::endl << std::endl;
         }
