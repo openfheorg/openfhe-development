@@ -1311,4 +1311,9 @@ static void native_multiply_and_round_test() {
 
 TEST_F(UTBinInt, native_multiply_and_round) {
     native_multiply_and_round_test();
+
+    const NativeInteger v{uint64_t(66024199376568990)};
+    const NativeInteger p{uint64_t(1125899906842465)};
+    const NativeInteger q{uint64_t(72057594037927747)};
+    EXPECT_EQ(v.MultiplyAndRound(p, q), NativeInteger(uint64_t(1031628115258747)));
 }
