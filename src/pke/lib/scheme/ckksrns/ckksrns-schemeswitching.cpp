@@ -716,9 +716,8 @@ LWEPrivateKey SWITCHCKKSRNS::EvalCKKStoFHEWSetup(const SchSwchParams& params) {
 
     m_modulus_CKKS_initial = params.GetInitialCKKSModulus();
     // Modulus to switch to in order to have secure RLWE samples with ring dimension n.
-    // We can select any Qswitch less than 27 bits corresponding to 128 bits of security for lattice parameter n=1024 < 1305
-    // according to https://homomorphicencryption.org/wp-content/uploads/2018/11/HomomorphicEncryptionStandardv1.1.pdf
-    // or any Qswitch for TOY security.
+    // For STD128 the FHEW dimension n = 1347 keeps 128 bits of security for any Qswitch of at most 35 bits (the
+    // estimate recorded in binfhe-constants.h); any Qswitch works for TOY security.
 
     // Ensure that Qswitch is larger than Q_FHEW and smaller than Q_CKKS.
     if (params.GetCtxtModSizeFHEWIntermedSwch() <= params.GetCtxtModSizeFHEWLargePrec() ||

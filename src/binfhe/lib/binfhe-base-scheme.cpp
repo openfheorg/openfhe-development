@@ -656,7 +656,8 @@ RLWECiphertext BinFHEScheme::BootstrapFuncCore(const std::shared_ptr<BinFHECrypt
     NativeInteger b = ct->GetB();
     for (size_t j = 0; j < (ctMod >> 1); ++j) {
         NativeInteger temp = b.ModSubFast(j, ctMod);
-        m[j * factor] = Q.ConvertToInt() / fmod.ConvertToInt() * f(temp, ctMod, fmod);
+        // exact scaling from fmod to Q: a truncated factor Q/fmod would not map v and fmod - v to negatives
+        m[j * factor] = f(temp, ctMod, fmod).Mod(fmod).MultiplyAndRound(Q, fmod);
     }
     std::vector<NativePoly> res(2);
     // no need to do NTT as all coefficients of this poly are zero

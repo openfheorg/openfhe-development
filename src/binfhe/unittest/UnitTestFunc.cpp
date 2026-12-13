@@ -253,4 +253,29 @@ TEST(UnitTestFHEWGINX, EvalDigitDecompSpace) {
         }
     }
 }
+
+// Checks that the functional bootstrap scales its lookup table exactly: the residue of EvalFloor's output modulo q
+// is bootstrapping noise with mean zero, where a truncated scaling factor shifts half of the outputs by about 32
+TEST(UnitTestFHEWGINX, EvalFloorResidueCentered) {
+    auto cc = BinFHEContext();
+    cc.GenerateBinFHEContext(TOY, false, 29, 0, GINX, false);
+    uint32_t Q = 1 << 29;
+    int64_t q = 4096;
+    uint64_t P = cc.GetMaxPlaintextSpace().ConvertToInt() * (Q / q);
+    auto sk = cc.KeyGen();
+    cc.BTKeyGen(sk);
+
+    const int samples = 64;
+    double sum = 0;
+    for (int i = 0; i < samples; ++i) {
+        auto ct1 = cc.Encrypt(sk, (P / samples) * i + i % 16, LARGE_DIM, P, Q);
+        ct1 = cc.EvalFloor(ct1);
+        // a plaintext modulus equal to the ciphertext modulus returns the phase
+        LWEPlaintext phase;
+        cc.Decrypt(sk, ct1, &phase, Q);
+        int64_t e = phase % q;
+        sum += (e < q / 2) ? e : e - q;
+    }
+    EXPECT_LT(std::abs(sum / samples), 8.0) << "Large Precision Floor Evaluation is offset";
+}
 #endif
