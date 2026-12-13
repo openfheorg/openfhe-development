@@ -32,9 +32,11 @@
 #include "ckks-functional-bootstrapping.h"
 
 #include <algorithm>
+#include <cmath>
 #include <complex>
 #include <cstdint>
 #include <exception>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -74,8 +76,92 @@
     {{12, FM}, {HT, FM, Q80, Q12, Q12, Q54, Q54, 2000.0,  1.0, 1, 1 << 16, 1 << 16, 7, {3, 2}}},
     {{12, FA}, {HT, FA, Q60, Q12, Q12, Q48, Q48, 2000.0,  1.0, 1, 1 << 16, 1 << 16, 4, {3, 3}}},
     {{14, FA}, {HT, FA, Q60, Q14, Q14, Q52, Q52, 4096.0,  1.0, 1, 1 << 16, 1 << 16, 10, {3, 2}}},
-    {{16, FA}, {HT, FA, Q80, Q16, Q16, Q57, Q57, 16384.0, 1.0, 1, 1 << 17, 1 << 17, 2, {5, 2}}},
-    {{32, FM}, {HT, FM, Q80, Q32,  Q4, Q71, Q47,  256.0, 16.0, 1, 1 << 16, 1 << 16, 4, {3, 3}}}
+    {{16, FA}, {HT, FA, Q80, Q16, Q16, Q57, Q57, 16384.0, 1.0, 1, 1 << 17, 1 << 17, 2, {5, 2}}}
+};
+
+struct sign_config {
+    SecretKeyDist skd;
+    uint32_t inputBits;
+    uint32_t digitBits;
+    uint32_t numSlots;
+    uint32_t ringDim;
+    uint32_t dnum;
+    std::vector<uint32_t> lvlb;
+    uint32_t logq;
+    double scaleTHI;
+    double scaleStepTHI;
+};
+
+// Multiprecision sign (AKP25, Algorithms 2 and 3) of 32- and 64-bit inputs with d-bit digits under FLEXIBLEAUTO, for
+// 1, 64 and N values. The sign keeps enough levels after each functional bootstrapping for the output modulus to
+// exceed the input space, and Q follows from log Q - log q = B - d, where B is the input size rounded up to a
+// multiple of d. A 32-bit row is the d-bit lookup table with the same number of slots in Table 7 of
+// arXiv 2611.31335 where that configuration meets the security bound with the levels kept and returns no wrong
+// sign (15 rows). The other 32-bit rows and the 64-bit rows are the fastest configuration found at 36 threads among
+// the ring dimensions, dnum values, level budgets and scaling factors near it, with no wrong sign over repeated
+// runs with fresh keys.
+const std::vector<sign_config> sign_configs = {
+    // skd, inputBits, digitBits, numSlots, ringDim, dnum, lvlb, logq, scaleTHI, scaleStepTHI
+    {HT, 32, 1,       1, 1 << 14, 3, {1, 1}, 25,  1.0,  1.0},
+    {HT, 32, 1,      64, 1 << 14, 6, {1, 1}, 26,  1.0,  1.0},
+    {HT, 32, 1, 1 << 14, 1 << 14, 7, {2, 2}, 26,  1.0,  1.0},
+    {HT, 32, 2,       1, 1 << 14, 8, {1, 1}, 24, 16.0,  4.0},
+    {HT, 32, 2,      64, 1 << 15, 2, {1, 1}, 24, 16.0,  4.0},
+    {HT, 32, 2, 1 << 15, 1 << 15, 3, {5, 3}, 29, 16.0,  4.0},
+    {HT, 32, 4,       1, 1 << 15, 2, {1, 1}, 31, 32.0,  8.0},
+    {HT, 32, 4,      64, 1 << 15, 2, {1, 1}, 31, 32.0,  8.0},
+    {HT, 32, 4, 1 << 15, 1 << 15, 4, {3, 2}, 33, 32.0,  8.0},
+    {HT, 32, 6,       1, 1 << 15, 3, {1, 1}, 31, 32.0, 16.0},
+    {HT, 32, 6,      64, 1 << 15, 3, {1, 1}, 32, 32.0, 16.0},
+    {HT, 32, 6, 1 << 16, 1 << 16, 2, {5, 3}, 37, 32.0, 16.0},
+    {HT, 32, 8,       1, 1 << 16, 2, {1, 1}, 36, 32.0, 32.0},
+    {HT, 32, 8,      64, 1 << 16, 2, {2, 2}, 37, 32.0, 32.0},
+    {HT, 32, 8, 1 << 16, 1 << 16, 2, {5, 3}, 42, 32.0, 32.0},
+    {SE, 32, 1,       1, 1 << 15, 2, {1, 1}, 24,  1.0,  1.0},
+    {SE, 32, 1,      64, 1 << 15, 2, {1, 1}, 24,  1.0,  1.0},
+    {SE, 32, 1, 1 << 15, 1 << 15, 2, {5, 3}, 24,  1.0,  1.0},
+    {SE, 32, 2,       1, 1 << 15, 2, {1, 1}, 24, 16.0,  4.0},
+    {SE, 32, 2,      64, 1 << 15, 2, {1, 1}, 24, 16.0,  4.0},
+    {SE, 32, 2, 1 << 15, 1 << 15, 3, {4, 3}, 26, 16.0,  4.0},
+    {SE, 32, 4,       1, 1 << 15, 2, {1, 1}, 25, 32.0,  8.0},
+    {SE, 32, 4,      64, 1 << 15, 2, {1, 1}, 26, 32.0,  8.0},
+    {SE, 32, 4, 1 << 15, 1 << 15, 4, {3, 2}, 29, 32.0,  8.0},
+    {SE, 32, 6,       1, 1 << 15, 4, {1, 1}, 28, 32.0, 16.0},
+    {SE, 32, 6,      64, 1 << 15, 4, {1, 1}, 29, 32.0, 16.0},
+    {SE, 32, 6, 1 << 16, 1 << 16, 2, {4, 3}, 34, 32.0, 16.0},
+    {SE, 32, 8,       1, 1 << 16, 2, {1, 1}, 32, 32.0, 32.0},
+    {SE, 32, 8,      64, 1 << 16, 2, {1, 1}, 33, 32.0, 32.0},
+    {SE, 32, 8, 1 << 16, 1 << 16, 4, {3, 2}, 47, 32.0, 32.0},
+    {HT, 64, 1,       1, 1 << 14, 7, {1, 1}, 27,  1.0,  1.0},
+    {HT, 64, 1,      64, 1 << 14, 7, {1, 1}, 27,  1.0,  1.0},
+    {HT, 64, 1, 1 << 15, 1 << 15, 2, {5, 3}, 27,  1.0,  1.0},
+    {HT, 64, 2,       1, 1 << 15, 2, {1, 1}, 27, 16.0,  4.0},
+    {HT, 64, 2,      64, 1 << 15, 2, {1, 1}, 27, 16.0,  4.0},
+    {HT, 64, 2, 1 << 15, 1 << 15, 3, {4, 3}, 29, 16.0,  4.0},
+    {HT, 64, 4,       1, 1 << 15, 2, {1, 1}, 31, 32.0,  8.0},
+    {HT, 64, 4,      64, 1 << 15, 2, {1, 1}, 31, 32.0,  8.0},
+    {HT, 64, 4, 1 << 15, 1 << 15, 4, {2, 2}, 33, 32.0,  8.0},
+    {HT, 64, 6,       1, 1 << 15, 3, {1, 1}, 31, 32.0, 16.0},
+    {HT, 64, 6,      64, 1 << 15, 4, {1, 1}, 32, 32.0, 16.0},
+    {HT, 64, 6, 1 << 16, 1 << 16, 2, {5, 3}, 41, 32.0, 16.0},
+    {HT, 64, 8,       1, 1 << 16, 2, {1, 1}, 40, 32.0, 32.0},
+    {HT, 64, 8,      64, 1 << 16, 2, {1, 1}, 40, 32.0, 32.0},
+    {HT, 64, 8, 1 << 16, 1 << 16, 2, {3, 2}, 42, 32.0, 32.0},
+    {SE, 64, 1,       1, 1 << 15, 2, {1, 1}, 27,  1.0,  1.0},
+    {SE, 64, 1,      64, 1 << 15, 2, {1, 1}, 27,  1.0,  1.0},
+    {SE, 64, 1, 1 << 15, 1 << 15, 3, {5, 3}, 27,  1.0,  1.0},
+    {SE, 64, 2,       1, 1 << 15, 2, {1, 1}, 27, 16.0,  4.0},
+    {SE, 64, 2,      64, 1 << 15, 2, {1, 1}, 27, 16.0,  4.0},
+    {SE, 64, 2, 1 << 15, 1 << 15, 4, {4, 3}, 27, 16.0,  4.0},
+    {SE, 64, 4,       1, 1 << 15, 3, {1, 1}, 27, 32.0,  8.0},
+    {SE, 64, 4,      64, 1 << 15, 3, {1, 1}, 27, 32.0,  8.0},
+    {SE, 64, 4, 1 << 15, 1 << 15, 4, {2, 2}, 29, 32.0,  8.0},
+    {SE, 64, 6,       1, 1 << 15, 4, {1, 1}, 28, 32.0, 16.0},
+    {SE, 64, 6,      64, 1 << 15, 4, {1, 1}, 29, 32.0, 16.0},
+    {SE, 64, 6, 1 << 16, 1 << 16, 2, {4, 3}, 41, 32.0, 16.0},
+    {SE, 64, 8,       1, 1 << 16, 2, {1, 1}, 40, 32.0, 32.0},
+    {SE, 64, 8,      64, 1 << 16, 3, {1, 1}, 40, 32.0, 32.0},
+    {SE, 64, 8, 1 << 16, 1 << 16, 5, {3, 2}, 47, 32.0, 32.0},
 };
 // clang-format on
 
@@ -198,32 +284,53 @@
     CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
 }
 
-[[maybe_unused]] static void FBTSignDigit32(benchmark::State& state) {
-    auto t = arblut_configs.at({32, FM});
+[[maybe_unused]] static void FBTSign(benchmark::State& state, const sign_config& s) {
+    const uint32_t paddedBits = (s.inputBits + s.digitBits - 1) / s.digitBits * s.digitBits;
+    const uint32_t logQ = paddedBits - s.digitBits + s.logq;
+    const uint32_t lvlsAfter = (paddedBits + 15 - 1) / s.logq;
+    const BigInteger pInput(BigInteger(1) << s.inputBits);
+    const fbt_config t{s.skd,
+                       FA,
+                       BigInteger(1) << (logQ + 10),
+                       BigInteger(1) << paddedBits,
+                       BigInteger(1) << s.digitBits,
+                       BigInteger(1) << logQ,
+                       BigInteger(1) << s.logq,
+                       s.scaleTHI,
+                       s.scaleStepTHI,
+                       1,
+                       s.numSlots,
+                       s.ringDim,
+                       s.dnum,
+                       s.lvlb};
 
     bool flagSP = (t.numSlots <= t.ringDim / 2);  // sparse packing
 
     auto numSlotsCKKS = flagSP ? t.numSlots : t.numSlots / 2;
 
-    auto a = t.PInput.ConvertToInt<int64_t>();
     auto b = t.POutput.ConvertToInt<int64_t>();
 
     auto funcMod = [b](int64_t x) -> int64_t {
         return (x % b);
     };
-    auto funcStep = [a, b](int64_t x) -> int64_t {
-        return (x % a) >= (b / 2);
+    auto funcStep = [b](int64_t x) -> int64_t {
+        return x >= (b / 2);
     };
 
+    // inputs of 64 bits are passed as int64_t values of the same residue modulo 2^64
+    const uint32_t signBit = s.inputBits - 1;
+    const uint64_t half = uint64_t(1) << signBit;
+    const uint64_t maxInput = (s.inputBits == 64) ? static_cast<uint64_t>(-1) : (uint64_t(1) << s.inputBits) - 1;
     std::vector<int64_t> x = {
-            t.PInput.ConvertToInt<int64_t>() / 2, t.PInput.ConvertToInt<int64_t>() / 2 + 1, 0, 3, 16, 33, 64,
-            t.PInput.ConvertToInt<int64_t>() - 1};
+            static_cast<int64_t>(half),    static_cast<int64_t>(half + 1), static_cast<int64_t>(half - 1), 0, 3, 33, 64,
+            static_cast<int64_t>(maxInput)};
     if (x.size() < t.numSlots)
         x = Fill<int64_t>(x, t.numSlots);
+    x.resize(t.numSlots);
 
-    auto exact(x);
+    std::vector<int64_t> exact(x.size());
     std::transform(x.begin(), x.end(), exact.begin(),
-                   [&](int64_t elem) { return (elem >= t.PInput.ConvertToDouble() / 2.); });
+                   [signBit](int64_t elem) -> int64_t { return (static_cast<uint64_t>(elem) >> signBit) & 1; });
 
     std::vector<int64_t> coeffintMod;
     std::vector<std::complex<double>> coeffcompMod;
@@ -240,11 +347,11 @@
 
     uint32_t dcrtBits = t.Bigq.GetMSB() - 1;
 
-    uint32_t depth = 0;
+    uint32_t depth = lvlsAfter;
     if (binaryLUT)
-        depth += FHECKKSRNS::GetFBTDepth(t.lvlb, coeffintMod, t.PInput, t.order, t.skd);
+        depth += FHECKKSRNS::GetFBTDepth(t.lvlb, coeffintMod, t.POutput, t.order, t.skd);
     else
-        depth += FHECKKSRNS::GetFBTDepth(t.lvlb, coeffcompMod, t.PInput, t.order, t.skd);
+        depth += FHECKKSRNS::GetFBTDepth(t.lvlb, coeffcompMod, t.POutput, t.order, t.skd);
 
     CryptoContext<DCRTPoly> cc;
     try {
@@ -258,47 +365,42 @@
     auto keyPair = cc->KeyGen();
 
     if (binaryLUT)
-        cc->EvalFBTSetup(coeffintMod, numSlotsCKKS, t.POutput, t.PInput, t.Bigq, keyPair.publicKey, {0, 0}, t.lvlb, 0,
-                         0, t.order, t.numSlots);
+        cc->EvalFBTSetup(coeffintMod, numSlotsCKKS, t.POutput, t.PInput, t.Bigq, keyPair.publicKey, {0, 0}, t.lvlb,
+                         lvlsAfter, 0, t.order, t.numSlots);
     else
-        cc->EvalFBTSetup(coeffcompMod, numSlotsCKKS, t.POutput, t.PInput, t.Bigq, keyPair.publicKey, {0, 0}, t.lvlb, 0,
-                         0, t.order, t.numSlots);
+        cc->EvalFBTSetup(coeffcompMod, numSlotsCKKS, t.POutput, t.PInput, t.Bigq, keyPair.publicKey, {0, 0}, t.lvlb,
+                         lvlsAfter, 0, t.order, t.numSlots);
 
     cc->EvalBootstrapKeyGen(keyPair.secretKey, numSlotsCKKS);
     cc->EvalMultKeyGen(keyPair.secretKey);
 
     auto ep = SchemeletRLWEMP::GetElementParams(keyPair.secretKey, depth);
 
-    std::vector<int64_t> coeffint;
-    std::vector<std::complex<double>> coeffcomp;
-    if (binaryLUT)
-        coeffint = coeffintMod;
-    else
-        coeffcomp = coeffcompMod;
+    // an input of B bits encrypted with plaintext modulus 2^B is the input shifted to the padded size
+    auto epEnc = SchemeletRLWEMP::GetElementParams(keyPair.secretKey, depth - lvlsAfter);
+    auto input = SchemeletRLWEMP::EncryptCoeff(x, t.QBFVInit, pInput, keyPair.secretKey, epEnc);
+    SchemeletRLWEMP::ModSwitch(input, t.Q, t.QBFVInit);
 
-    while (state.KeepRunning()) {
-        auto ctxtBFV = SchemeletRLWEMP::EncryptCoeff(x, t.QBFVInit, t.PInput, keyPair.secretKey, ep);
+    const bool checkgt2 = t.POutput.ConvertToInt() > 2;
+    const uint32_t pDigitBits = t.POutput.GetMSB() - 1;
 
-        SchemeletRLWEMP::ModSwitch(ctxtBFV, t.Q, t.QBFVInit);
+    decltype(input) ctxtBFV;
+    BigInteger Q;
+    BigInteger PInput;
 
+    for (auto _ : state) {
+        ctxtBFV = input;
+        Q = t.Q;
+        PInput = t.PInput;
         uint32_t QBFVBits = t.Q.GetMSB() - 1;
 
-        auto Q = t.Q;
-        auto PInput = t.PInput;
-
-        BigInteger QNew;
-
-        const bool checkgt2 = t.POutput.ConvertToInt() > 2;
-        const uint32_t pDigitBits = t.POutput.GetMSB() - 1;
-
+        std::vector<int64_t> coeffint = coeffintMod;
+        std::vector<std::complex<double>> coeffcomp = coeffcompMod;
         uint64_t scaleTHI = t.scaleTHI;
         bool step = false;
         bool go = QBFVBits > dcrtBits;
         size_t levelsToDrop = 0;
-        uint32_t postScalingBits = 0;
 
-        // For arbitrary digit size, pNew > 2, the last iteration needs to evaluate step pNew not mod pNew.
-        // Currently this only works when log(pNew) divides log(p).
         while (go) {
             auto encryptedDigit = ctxtBFV;
 
@@ -312,16 +414,20 @@
             // Bootstrap the digit.
             Ciphertext<DCRTPoly> ctxtAfterFBT;
             if (binaryLUT)
-                ctxtAfterFBT = cc->EvalFBT(ctxt, coeffint, pDigitBits, ep->GetModulus(),
-                                           scaleTHI * (1 << postScalingBits), levelsToDrop, t.order);
+                ctxtAfterFBT =
+                        cc->EvalFBT(ctxt, coeffint, pDigitBits, ep->GetModulus(), scaleTHI, levelsToDrop, t.order);
             else
-                ctxtAfterFBT = cc->EvalFBT(ctxt, coeffcomp, pDigitBits, ep->GetModulus(),
-                                           scaleTHI * (1 << postScalingBits), levelsToDrop, t.order);
+                ctxtAfterFBT =
+                        cc->EvalFBT(ctxt, coeffcomp, pDigitBits, ep->GetModulus(), scaleTHI, levelsToDrop, t.order);
 
-            auto polys = SchemeletRLWEMP::ConvertCKKSToRLWE(ctxtAfterFBT, Q);
+            // converted modulo the initial Q, where every digit has the scale of the input, then reduced to the
+            // current modulus
+            auto polys = SchemeletRLWEMP::ConvertCKKSToRLWE(ctxtAfterFBT, t.Q);
+            polys[0].SwitchModulus(Q, 1, 0, 0);
+            polys[1].SwitchModulus(Q, 1, 0, 0);
 
             if (!step) {
-                QNew = Q >> pDigitBits;
+                BigInteger QNew = Q >> pDigitBits;
 
                 // Subtract digit and switch mod from Q to QNew for BFV ciphertext
                 ctxtBFV[0] = (ctxtBFV[0] - polys[0]).MultiplyAndRound(QNew, Q);
@@ -331,7 +437,6 @@
                 Q >>= pDigitBits;
                 PInput >>= pDigitBits;
                 QBFVBits -= pDigitBits;
-                postScalingBits += pDigitBits;
             } else {
                 ctxtBFV[0] = std::move(polys[0]);
                 ctxtBFV[1] = std::move(polys[1]);
@@ -339,6 +444,7 @@
 
             go = QBFVBits > dcrtBits;
 
+            // the top digit goes through the step function instead of the floor
             if (checkgt2 && !go && !step) {
                 if (!binaryLUT)
                     coeffcomp = coeffcompStep;
@@ -353,12 +459,25 @@
         }
     }
 
+    auto computed = SchemeletRLWEMP::DecryptCoeff(ctxtBFV, Q, PInput, keyPair.secretKey, ep, numSlotsCKKS, t.numSlots);
+    int64_t wrong = 0;
+    for (size_t i = 0; i < exact.size(); ++i)
+        wrong += (computed[i] != exact[i]);
+    state.counters["wrong"] = wrong;
+
     CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
 }
 
 int main(int argc, char** argv) {
     RegisterArbLUTBenchmarks(arblut_configs, "FBTArbLUT/");
-    benchmark::RegisterBenchmark("FBTSignDigit32", FBTSignDigit32)->Unit(benchmark::kSecond)->Iterations(4);
+    for (const auto& s : sign_configs) {
+        std::string name = std::string("FBTSign/") + (s.skd == HT ? "HT" : "SE") +
+                           "/bits:" + std::to_string(s.inputBits) + "/digit:" + std::to_string(s.digitBits) +
+                           "/slots:" + std::to_string(s.numSlots) +
+                           "/logN:" + std::to_string(static_cast<uint32_t>(std::log2(s.ringDim))) +
+                           "/dnum:" + std::to_string(s.dnum);
+        benchmark::RegisterBenchmark(name, FBTSign, s)->Unit(benchmark::kSecond)->Iterations(4);
+    }
     benchmark::RegisterBenchmark("FBTSetup", FBTSetup)->Unit(benchmark::kSecond)->Iterations(10);
     benchmark::RegisterBenchmark("FBTKeyGen", FBTKeyGen)->Unit(benchmark::kSecond)->Iterations(4);
 
