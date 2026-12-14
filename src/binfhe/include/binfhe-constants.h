@@ -117,42 +117,42 @@ enum BINFHE_METHOD_SET : uint32_t {
     X(LPF_STD256Q,             FOR_ANY_METHOD) /* STD256Q configured with lower probability of failures           : 2^(-134) */ \
     X(LPF_STD256Q_3,           FOR_ANY_METHOD) /* LPF_STD256Q for 3 binary inputs                                 : 2^(-134) */ \
     X(LPF_STD256Q_4,           FOR_ANY_METHOD) /* LPF_STD256Q for 4 binary inputs                                 : 2^(-137) */ \
-    X(STD128_LMKCDEY,          FOR_LMKCDEY)    /* STD128 optimized for LMKCDEY                                    : 2^(-68) */ \
-    X(STD128_3_LMKCDEY,        FOR_LMKCDEY)    /* STD128_LMKCDEY for 3 binary inputs                              : 2^(-69) */ \
+    X(STD128_LMKCDEY,          FOR_LMKCDEY)    /* STD128 optimized for LMKCDEY                                    : 2^(-66) */ \
+    X(STD128_3_LMKCDEY,        FOR_LMKCDEY)    /* STD128_LMKCDEY for 3 binary inputs                              : 2^(-65) */ \
     X(STD128_4_LMKCDEY,        FOR_LMKCDEY)    /* STD128_LMKCDEY for 4 binary inputs                              : 2^(-64) */ \
-    X(STD128Q_LMKCDEY,         FOR_LMKCDEY)    /* STD128Q optimized for LMKCDEY                                   : 2^(-65) */ \
-    X(STD128Q_3_LMKCDEY,       FOR_LMKCDEY)    /* STD128Q_LMKCDEY for 3 binary inputs                             : 2^(-65) */ \
-    X(STD128Q_4_LMKCDEY,       FOR_LMKCDEY)    /* STD128Q_LMKCDEY for 4 binary inputs                             : 2^(-67) */ \
-    X(STD192_LMKCDEY,          FOR_LMKCDEY)    /* STD192 optimized for LMKCDEY                                    : 2^(-68) */ \
-    X(STD192_3_LMKCDEY,        FOR_LMKCDEY)    /* STD192_LMKCDEY for 3 binary inputs                              : 2^(-67) */ \
-    X(STD192_4_LMKCDEY,        FOR_LMKCDEY)    /* STD192_LMKCDEY for 4 binary inputs                              : 2^(-65) */ \
+    X(STD128Q_LMKCDEY,         FOR_LMKCDEY)    /* STD128Q optimized for LMKCDEY                                   : 2^(-72) */ \
+    X(STD128Q_3_LMKCDEY,       FOR_LMKCDEY)    /* STD128Q_LMKCDEY for 3 binary inputs                             : 2^(-66) */ \
+    X(STD128Q_4_LMKCDEY,       FOR_LMKCDEY)    /* STD128Q_LMKCDEY for 4 binary inputs                             : 2^(-69) */ \
+    X(STD192_LMKCDEY,          FOR_LMKCDEY)    /* STD192 optimized for LMKCDEY                                    : 2^(-72) */ \
+    X(STD192_3_LMKCDEY,        FOR_LMKCDEY)    /* STD192_LMKCDEY for 3 binary inputs                              : 2^(-69) */ \
+    X(STD192_4_LMKCDEY,        FOR_LMKCDEY)    /* STD192_LMKCDEY for 4 binary inputs                              : 2^(-67) */ \
     X(STD192Q_LMKCDEY,         FOR_LMKCDEY)    /* STD192Q optimized for LMKCDEY                                   : 2^(-70) */ \
-    X(STD192Q_3_LMKCDEY,       FOR_LMKCDEY)    /* STD192Q_LMKCDEY for 3 binary inputs                             : 2^(-66) */ \
-    X(STD192Q_4_LMKCDEY,       FOR_LMKCDEY)    /* STD192Q_LMKCDEY for 4 binary inputs                             : 2^(-66) */ \
-    X(STD256_LMKCDEY,          FOR_LMKCDEY)    /* STD256 optimized for LMKCDEY                                    : 2^(-68) */ \
+    X(STD192Q_3_LMKCDEY,       FOR_LMKCDEY)    /* STD192Q_LMKCDEY for 3 binary inputs                             : 2^(-69) */ \
+    X(STD192Q_4_LMKCDEY,       FOR_LMKCDEY)    /* STD192Q_LMKCDEY for 4 binary inputs                             : 2^(-65) */ \
+    X(STD256_LMKCDEY,          FOR_LMKCDEY)    /* STD256 optimized for LMKCDEY                                    : 2^(-64) */ \
     X(STD256_3_LMKCDEY,        FOR_LMKCDEY)    /* STD256_LMKCDEY for 3 binary inputs                              : 2^(-67) */ \
     X(STD256_4_LMKCDEY,        FOR_LMKCDEY)    /* STD256_LMKCDEY for 4 binary inputs                              : 2^(-66) */ \
-    X(STD256Q_LMKCDEY,         FOR_LMKCDEY)    /* STD256Q optimized for LMKCDEY                                   : 2^(-64) */ \
-    X(STD256Q_3_LMKCDEY,       FOR_LMKCDEY)    /* STD256Q_LMKCDEY for 3 binary inputs                             : 2^(-67) */ \
-    X(STD256Q_4_LMKCDEY,       FOR_LMKCDEY)    /* STD256Q_LMKCDEY for 4 binary inputs                             : 2^(-68) */ \
-    X(LPF_STD128_LMKCDEY,      FOR_LMKCDEY)    /* LPF_STD128 optimized for LMKCDEY                                : 2^(-131) */ \
-    X(LPF_STD128_3_LMKCDEY,    FOR_LMKCDEY)    /* LPF_STD128_LMKCDEY for 3 binary inputs                          : 2^(-131) */ \
-    X(LPF_STD128_4_LMKCDEY,    FOR_LMKCDEY)    /* LPF_STD128_LMKCDEY for 4 binary inputs                          : 2^(-134) */ \
-    X(LPF_STD128Q_LMKCDEY,     FOR_LMKCDEY)    /* LPF_STD128Q optimized for LMKCDEY                               : 2^(-130) */ \
-    X(LPF_STD128Q_3_LMKCDEY,   FOR_LMKCDEY)    /* LPF_STD128Q_LMKCDEY for 3 binary inputs                         : 2^(-128) */ \
-    X(LPF_STD128Q_4_LMKCDEY,   FOR_LMKCDEY)    /* LPF_STD128Q_LMKCDEY for 4 binary inputs                         : 2^(-129) */ \
-    X(LPF_STD192_LMKCDEY,      FOR_LMKCDEY)    /* LPF_STD192 optimized for LMKCDEY                                : 2^(-140) */ \
-    X(LPF_STD192_3_LMKCDEY,    FOR_LMKCDEY)    /* LPF_STD192_LMKCDEY for 3 binary inputs                          : 2^(-135) */ \
-    X(LPF_STD192_4_LMKCDEY,    FOR_LMKCDEY)    /* LPF_STD192_LMKCDEY for 4 binary inputs                          : 2^(-131) */ \
-    X(LPF_STD192Q_LMKCDEY,     FOR_LMKCDEY)    /* LPF_STD192Q optimized for LMKCDEY                               : 2^(-137) */ \
-    X(LPF_STD192Q_3_LMKCDEY,   FOR_LMKCDEY)    /* LPF_STD192Q_LMKCDEY for 3 binary inputs                         : 2^(-136) */ \
+    X(STD256Q_LMKCDEY,         FOR_LMKCDEY)    /* STD256Q optimized for LMKCDEY                                   : 2^(-65) */ \
+    X(STD256Q_3_LMKCDEY,       FOR_LMKCDEY)    /* STD256Q_LMKCDEY for 3 binary inputs                             : 2^(-66) */ \
+    X(STD256Q_4_LMKCDEY,       FOR_LMKCDEY)    /* STD256Q_LMKCDEY for 4 binary inputs                             : 2^(-67) */ \
+    X(LPF_STD128_LMKCDEY,      FOR_LMKCDEY)    /* LPF_STD128 optimized for LMKCDEY                                : 2^(-130) */ \
+    X(LPF_STD128_3_LMKCDEY,    FOR_LMKCDEY)    /* LPF_STD128_LMKCDEY for 3 binary inputs                          : 2^(-133) */ \
+    X(LPF_STD128_4_LMKCDEY,    FOR_LMKCDEY)    /* LPF_STD128_LMKCDEY for 4 binary inputs                          : 2^(-135) */ \
+    X(LPF_STD128Q_LMKCDEY,     FOR_LMKCDEY)    /* LPF_STD128Q optimized for LMKCDEY                               : 2^(-134) */ \
+    X(LPF_STD128Q_3_LMKCDEY,   FOR_LMKCDEY)    /* LPF_STD128Q_LMKCDEY for 3 binary inputs                         : 2^(-130) */ \
+    X(LPF_STD128Q_4_LMKCDEY,   FOR_LMKCDEY)    /* LPF_STD128Q_LMKCDEY for 4 binary inputs                         : 2^(-132) */ \
+    X(LPF_STD192_LMKCDEY,      FOR_LMKCDEY)    /* LPF_STD192 optimized for LMKCDEY                                : 2^(-143) */ \
+    X(LPF_STD192_3_LMKCDEY,    FOR_LMKCDEY)    /* LPF_STD192_LMKCDEY for 3 binary inputs                          : 2^(-129) */ \
+    X(LPF_STD192_4_LMKCDEY,    FOR_LMKCDEY)    /* LPF_STD192_LMKCDEY for 4 binary inputs                          : 2^(-130) */ \
+    X(LPF_STD192Q_LMKCDEY,     FOR_LMKCDEY)    /* LPF_STD192Q optimized for LMKCDEY                               : 2^(-140) */ \
+    X(LPF_STD192Q_3_LMKCDEY,   FOR_LMKCDEY)    /* LPF_STD192Q_LMKCDEY for 3 binary inputs                         : 2^(-135) */ \
     X(LPF_STD192Q_4_LMKCDEY,   FOR_LMKCDEY)    /* LPF_STD192Q_LMKCDEY for 4 binary inputs                         : 2^(-135) */ \
-    X(LPF_STD256_LMKCDEY,      FOR_LMKCDEY)    /* LPF_STD256 optimized for LMKCDEY                                : 2^(-130) */ \
-    X(LPF_STD256_3_LMKCDEY,    FOR_LMKCDEY)    /* LPF_STD256_LMKCDEY for 3 binary inputs                          : 2^(-135) */ \
-    X(LPF_STD256_4_LMKCDEY,    FOR_LMKCDEY)    /* LPF_STD256_LMKCDEY for 4 binary inputs                          : 2^(-139) */ \
-    X(LPF_STD256Q_LMKCDEY,     FOR_LMKCDEY)    /* LPF_STD256Q optimized for LMKCDEY                               : 2^(-135) */ \
-    X(LPF_STD256Q_3_LMKCDEY,   FOR_LMKCDEY)    /* LPF_STD256Q_LMKCDEY for 3 binary inputs                         : 2^(-132) */ \
-    X(LPF_STD256Q_4_LMKCDEY,   FOR_LMKCDEY)    /* LPF_STD256Q_LMKCDEY for 4 binary inputs                         : 2^(-134) */ \
+    X(LPF_STD256_LMKCDEY,      FOR_LMKCDEY)    /* LPF_STD256 optimized for LMKCDEY                                : 2^(-129) */ \
+    X(LPF_STD256_3_LMKCDEY,    FOR_LMKCDEY)    /* LPF_STD256_LMKCDEY for 3 binary inputs                          : 2^(-136) */ \
+    X(LPF_STD256_4_LMKCDEY,    FOR_LMKCDEY)    /* LPF_STD256_LMKCDEY for 4 binary inputs                          : 2^(-136) */ \
+    X(LPF_STD256Q_LMKCDEY,     FOR_LMKCDEY)    /* LPF_STD256Q optimized for LMKCDEY                               : 2^(-130) */ \
+    X(LPF_STD256Q_3_LMKCDEY,   FOR_LMKCDEY)    /* LPF_STD256Q_LMKCDEY for 3 binary inputs                         : 2^(-133) */ \
+    X(LPF_STD256Q_4_LMKCDEY,   FOR_LMKCDEY)    /* LPF_STD256Q_LMKCDEY for 4 binary inputs                         : 2^(-135) */ \
     X(STD128_AP,               FOR_AP)         /* STD128 optimized for AP                                         : 2^(-65) */ \
     X(STD128_3_AP,             FOR_AP)         /* STD128_AP for 3 binary inputs                                   : 2^(-65) */ \
     X(STD128_4_AP,             FOR_AP)         /* STD128_AP for 4 binary inputs                                   : 2^(-65) */ \
