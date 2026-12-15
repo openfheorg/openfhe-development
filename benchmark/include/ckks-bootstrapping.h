@@ -36,6 +36,7 @@
 #include <cstdint>
 #include <exception>
 #include <limits>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -45,6 +46,7 @@
 #include "config_core.h"
 #include "cryptocontext.h"
 #include "gen-cryptocontext.h"
+#include "scheme/ckksrns/ckksrns-cryptoparameters.h"
 #include "scheme/ckksrns/ckksrns-fhe.h"
 #include "scheme/ckksrns/gen-cryptocontext-ckksrns.h"
 
@@ -137,7 +139,9 @@ double MeanPrecisionBits(const std::vector<double>& expected, const std::vector<
     std::vector<double> input(x);
     for (auto& v : input)
         v = std::ldexp(v, -static_cast<int>(correction));
-    auto ptxt = cc->MakeCKKSPackedPlaintext(input, 1, depth - reserve, nullptr, t.slots);
+    const uint32_t compositeDegree =
+            std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc->GetCryptoParameters())->GetCompositeDegree();
+    auto ptxt = cc->MakeCKKSPackedPlaintext(input, 1, compositeDegree * (depth - reserve), nullptr, t.slots);
     ptxt->SetLength(t.slots);
     auto ctxt = cc->Encrypt(keyPair.publicKey, ptxt);
 
@@ -149,7 +153,8 @@ double MeanPrecisionBits(const std::vector<double>& expected, const std::vector<
     cc->Decrypt(keyPair.secretKey, ctxtAfter, &result);
     result->SetLength(t.slots);
     state.counters["precision"] = MeanPrecisionBits(x, result->GetRealPackedValue());
-    state.counters["levels"] = depth - ctxtAfter->GetLevel() - (ctxtAfter->GetNoiseScaleDeg() - 1) - reserve;
+    state.counters["levels"] =
+            depth - ctxtAfter->GetLevel() / compositeDegree - (ctxtAfter->GetNoiseScaleDeg() - 1) - reserve;
 
     CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
 }

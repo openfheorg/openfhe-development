@@ -77,7 +77,7 @@ const std::vector<boot_config> boot_configs = {
     // sparse packing: 2^5 slots
     { 1 << 17,  1 << 5,       59,       60,         3,      4,     1, {1, 1},    HT,    FA,  0},
     // composite scaling, two iterations, 9 levels
-    { 1 << 17, 1 << 16,       78,       96,         3,      9,     2, {5, 4},    HT,    CS,  0},
+    { 1 << 17, 1 << 16,       78,       96,         3,      9,     2, {5, 4},    HT,    CS, 16},
 };
 // clang-format on
 
