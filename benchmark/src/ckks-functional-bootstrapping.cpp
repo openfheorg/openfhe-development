@@ -90,54 +90,53 @@ struct sign_config {
     uint32_t logq;
     double scaleTHI;
     double scaleStepTHI;
+    uint32_t firstModBits = 0;
 };
 
 // Multiprecision sign (AKP25, Algorithms 2 and 3) of 32- and 64-bit inputs with d-bit digits under FLEXIBLEAUTO, for
-// 1, 64 and N values. The sign keeps enough levels after each functional bootstrapping for the output modulus to
-// exceed the input space, and Q follows from log Q - log q = B - d, where B is the input size rounded up to a
-// multiple of d. A 32-bit row is the d-bit lookup table with the same number of slots in Table 7 of
-// arXiv 2611.31335 where that configuration meets the security bound with the levels kept and returns no wrong
-// sign (15 rows). The other 32-bit rows and the 64-bit rows are the fastest configuration found at 36 threads among
-// the ring dimensions, dnum values, level budgets and scaling factors near it, with no wrong sign over repeated
-// runs with fresh keys.
+// 1, 64 and N values. Q follows from log Q - log q = B - d, where B is the input size rounded up to a multiple of d,
+// and the sign keeps the fewest levels after each functional bootstrapping for which the output modulus exceeds the
+// input space by 15 bits; a row that sets firstModBits uses a first modulus of that size, which lowers the levels kept
+// by one. Each row is the fastest configuration found at 36 threads near the d-bit lookup table with the same number
+// of slots in Table 7 of arXiv 2611.31335 whose estimated probability of a wrong sign is at most 2^-40 per ciphertext.
 const std::vector<sign_config> sign_configs = {
-    // skd, inputBits, digitBits, numSlots, ringDim, dnum, lvlb, logq, scaleTHI, scaleStepTHI
+    // skd, inputBits, digitBits, numSlots, ringDim, dnum, lvlb, logq, scaleTHI, scaleStepTHI, firstModBits
     {HT, 32, 1,       1, 1 << 14, 3, {1, 1}, 25,  1.0,  1.0},
-    {HT, 32, 1,      64, 1 << 14, 6, {1, 1}, 26,  1.0,  1.0},
-    {HT, 32, 1, 1 << 14, 1 << 14, 7, {2, 2}, 26,  1.0,  1.0},
-    {HT, 32, 2,       1, 1 << 14, 8, {1, 1}, 24, 16.0,  4.0},
-    {HT, 32, 2,      64, 1 << 15, 2, {1, 1}, 24, 16.0,  4.0},
-    {HT, 32, 2, 1 << 15, 1 << 15, 3, {5, 3}, 29, 16.0,  4.0},
+    {HT, 32, 1,      64, 1 << 14, 6, {1, 1}, 26,  1.0,  1.0, 47},
+    {HT, 32, 1, 1 << 15, 1 << 15, 2, {3, 2}, 30,  1.0,  1.0, 47},
+    {HT, 32, 2,       1, 1 << 15, 1, {1, 1}, 26, 16.0,  4.0, 47},
+    {HT, 32, 2,      64, 1 << 15, 2, {1, 1}, 26, 16.0,  4.0},
+    {HT, 32, 2, 1 << 15, 1 << 15, 5, {5, 3}, 30, 16.0,  4.0},
     {HT, 32, 4,       1, 1 << 15, 2, {1, 1}, 31, 32.0,  8.0},
     {HT, 32, 4,      64, 1 << 15, 2, {1, 1}, 31, 32.0,  8.0},
     {HT, 32, 4, 1 << 15, 1 << 15, 4, {3, 2}, 33, 32.0,  8.0},
     {HT, 32, 6,       1, 1 << 15, 3, {1, 1}, 31, 32.0, 16.0},
     {HT, 32, 6,      64, 1 << 15, 3, {1, 1}, 32, 32.0, 16.0},
-    {HT, 32, 6, 1 << 16, 1 << 16, 2, {5, 3}, 37, 32.0, 16.0},
-    {HT, 32, 8,       1, 1 << 16, 2, {1, 1}, 36, 32.0, 32.0},
+    {HT, 32, 6, 1 << 16, 1 << 16, 2, {5, 3}, 37, 32.0, 16.0, 51},
+    {HT, 32, 8,       1, 1 << 16, 3, {1, 1}, 36, 32.0, 32.0, 47},
     {HT, 32, 8,      64, 1 << 16, 2, {2, 2}, 37, 32.0, 32.0},
-    {HT, 32, 8, 1 << 16, 1 << 16, 2, {5, 3}, 42, 32.0, 32.0},
-    {SE, 32, 1,       1, 1 << 15, 2, {1, 1}, 24,  1.0,  1.0},
-    {SE, 32, 1,      64, 1 << 15, 2, {1, 1}, 24,  1.0,  1.0},
-    {SE, 32, 1, 1 << 15, 1 << 15, 2, {5, 3}, 24,  1.0,  1.0},
+    {HT, 32, 8, 1 << 16, 1 << 16, 3, {5, 3}, 42, 32.0, 32.0, 47},
+    {SE, 32, 1,       1, 1 << 15, 1, {1, 1}, 24,  1.0,  1.0, 47},
+    {SE, 32, 1,      64, 1 << 15, 1, {1, 1}, 24,  1.0,  1.0, 47},
+    {SE, 32, 1, 1 << 15, 1 << 15, 3, {5, 3}, 27,  1.0,  1.0, 47},
     {SE, 32, 2,       1, 1 << 15, 2, {1, 1}, 24, 16.0,  4.0},
     {SE, 32, 2,      64, 1 << 15, 2, {1, 1}, 24, 16.0,  4.0},
-    {SE, 32, 2, 1 << 15, 1 << 15, 3, {4, 3}, 26, 16.0,  4.0},
+    {SE, 32, 2, 1 << 15, 1 << 15, 4, {4, 3}, 28, 16.0,  4.0},
     {SE, 32, 4,       1, 1 << 15, 2, {1, 1}, 25, 32.0,  8.0},
     {SE, 32, 4,      64, 1 << 15, 2, {1, 1}, 26, 32.0,  8.0},
     {SE, 32, 4, 1 << 15, 1 << 15, 4, {3, 2}, 29, 32.0,  8.0},
     {SE, 32, 6,       1, 1 << 15, 4, {1, 1}, 28, 32.0, 16.0},
     {SE, 32, 6,      64, 1 << 15, 4, {1, 1}, 29, 32.0, 16.0},
     {SE, 32, 6, 1 << 16, 1 << 16, 2, {4, 3}, 34, 32.0, 16.0},
-    {SE, 32, 8,       1, 1 << 16, 2, {1, 1}, 32, 32.0, 32.0},
-    {SE, 32, 8,      64, 1 << 16, 2, {1, 1}, 33, 32.0, 32.0},
+    {SE, 32, 8,       1, 1 << 16, 2, {1, 1}, 32, 32.0, 32.0, 47},
+    {SE, 32, 8,      64, 1 << 16, 2, {1, 1}, 33, 32.0, 32.0, 47},
     {SE, 32, 8, 1 << 16, 1 << 16, 4, {3, 2}, 47, 32.0, 32.0},
     {HT, 64, 1,       1, 1 << 14, 7, {1, 1}, 27,  1.0,  1.0},
     {HT, 64, 1,      64, 1 << 14, 7, {1, 1}, 27,  1.0,  1.0},
-    {HT, 64, 1, 1 << 15, 1 << 15, 2, {5, 3}, 27,  1.0,  1.0},
+    {HT, 64, 1, 1 << 15, 1 << 15, 3, {5, 3}, 31,  1.0,  1.0, 48},
     {HT, 64, 2,       1, 1 << 15, 2, {1, 1}, 27, 16.0,  4.0},
     {HT, 64, 2,      64, 1 << 15, 2, {1, 1}, 27, 16.0,  4.0},
-    {HT, 64, 2, 1 << 15, 1 << 15, 3, {4, 3}, 29, 16.0,  4.0},
+    {HT, 64, 2, 1 << 15, 1 << 15, 5, {4, 3}, 31, 16.0,  4.0},
     {HT, 64, 4,       1, 1 << 15, 2, {1, 1}, 31, 32.0,  8.0},
     {HT, 64, 4,      64, 1 << 15, 2, {1, 1}, 31, 32.0,  8.0},
     {HT, 64, 4, 1 << 15, 1 << 15, 4, {2, 2}, 33, 32.0,  8.0},
@@ -147,15 +146,15 @@ const std::vector<sign_config> sign_configs = {
     {HT, 64, 8,       1, 1 << 16, 2, {1, 1}, 40, 32.0, 32.0},
     {HT, 64, 8,      64, 1 << 16, 2, {1, 1}, 40, 32.0, 32.0},
     {HT, 64, 8, 1 << 16, 1 << 16, 2, {3, 2}, 42, 32.0, 32.0},
-    {SE, 64, 1,       1, 1 << 15, 2, {1, 1}, 27,  1.0,  1.0},
-    {SE, 64, 1,      64, 1 << 15, 2, {1, 1}, 27,  1.0,  1.0},
+    {SE, 64, 1,       1, 1 << 15, 1, {1, 1}, 27,  1.0,  1.0, 52},
+    {SE, 64, 1,      64, 1 << 15, 1, {1, 1}, 27,  1.0,  1.0, 52},
     {SE, 64, 1, 1 << 15, 1 << 15, 3, {5, 3}, 27,  1.0,  1.0},
     {SE, 64, 2,       1, 1 << 15, 2, {1, 1}, 27, 16.0,  4.0},
     {SE, 64, 2,      64, 1 << 15, 2, {1, 1}, 27, 16.0,  4.0},
-    {SE, 64, 2, 1 << 15, 1 << 15, 4, {4, 3}, 27, 16.0,  4.0},
+    {SE, 64, 2, 1 << 15, 1 << 15, 6, {4, 3}, 28, 16.0,  4.0},
     {SE, 64, 4,       1, 1 << 15, 3, {1, 1}, 27, 32.0,  8.0},
     {SE, 64, 4,      64, 1 << 15, 3, {1, 1}, 27, 32.0,  8.0},
-    {SE, 64, 4, 1 << 15, 1 << 15, 4, {2, 2}, 29, 32.0,  8.0},
+    {SE, 64, 4, 1 << 15, 1 << 15, 7, {2, 2}, 30, 32.0,  8.0, 49},
     {SE, 64, 6,       1, 1 << 15, 4, {1, 1}, 28, 32.0, 16.0},
     {SE, 64, 6,      64, 1 << 15, 4, {1, 1}, 29, 32.0, 16.0},
     {SE, 64, 6, 1 << 16, 1 << 16, 2, {4, 3}, 41, 32.0, 16.0},
@@ -287,7 +286,8 @@ const std::vector<sign_config> sign_configs = {
 [[maybe_unused]] static void FBTSign(benchmark::State& state, const sign_config& s) {
     const uint32_t paddedBits = (s.inputBits + s.digitBits - 1) / s.digitBits * s.digitBits;
     const uint32_t logQ = paddedBits - s.digitBits + s.logq;
-    const uint32_t lvlsAfter = (paddedBits + 15 - 1) / s.logq;
+    const uint32_t firstBits = s.firstModBits ? s.firstModBits : s.logq;
+    const uint32_t lvlsAfter = (paddedBits + 15 > firstBits) ? (paddedBits + 15 - firstBits + s.logq - 1) / s.logq : 0;
     const BigInteger pInput(BigInteger(1) << s.inputBits);
     const fbt_config t{s.skd,
                        FA,
@@ -358,7 +358,7 @@ const std::vector<sign_config> sign_configs = {
 
     CryptoContext<DCRTPoly> cc;
     try {
-        cc = GenFBTContext(t, numSlotsCKKS, depth);
+        cc = GenFBTContext(t, numSlotsCKKS, depth, firstBits);
     } catch (const std::exception& e) {
         state.SkipWithError(e.what());
         CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
@@ -486,7 +486,8 @@ int main(int argc, char** argv) {
                            "/bits:" + std::to_string(s.inputBits) + "/digit:" + std::to_string(s.digitBits) +
                            "/slots:" + std::to_string(s.numSlots) +
                            "/logN:" + std::to_string(static_cast<uint32_t>(std::log2(s.ringDim))) +
-                           "/dnum:" + std::to_string(s.dnum);
+                           "/dnum:" + std::to_string(s.dnum) +
+                           (s.firstModBits ? "/first:" + std::to_string(s.firstModBits) : std::string());
         benchmark::RegisterBenchmark(name, FBTSign, s)->Unit(benchmark::kSecond)->Iterations(4);
     }
     benchmark::RegisterBenchmark("FBTSetup", FBTSetup)->Unit(benchmark::kSecond)->Iterations(10);

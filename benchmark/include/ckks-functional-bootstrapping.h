@@ -117,14 +117,15 @@ using fbt_table = std::map<std::pair<uint32_t, ScalingTechnique>, fbt_config>;
 }
 
 // throws when the row does not meet the security bound of its level
-static CryptoContext<DCRTPoly> GenFBTContext(const fbt_config& t, uint32_t numSlotsCKKS, uint32_t depth) {
+static CryptoContext<DCRTPoly> GenFBTContext(const fbt_config& t, uint32_t numSlotsCKKS, uint32_t depth,
+                                             uint32_t firstModBits = 0) {
     uint32_t dcrtBits = t.Bigq.GetMSB() - 1;
     CCParams<CryptoContextCKKSRNS> parameters;
     parameters.SetSecretKeyDist(t.skd);
     parameters.SetSecurityLevel(SecurityLevelFor(t.skd));
     parameters.SetScalingModSize(dcrtBits);
     parameters.SetScalingTechnique(t.scalTech);
-    parameters.SetFirstModSize(dcrtBits);
+    parameters.SetFirstModSize(firstModBits ? firstModBits : dcrtBits);
     parameters.SetNumLargeDigits(t.dnum);
     parameters.SetBatchSize(numSlotsCKKS);
     parameters.SetRingDim(t.ringDim);
