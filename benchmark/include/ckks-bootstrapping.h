@@ -41,6 +41,7 @@
 #include <vector>
 
 #include "benchmark/benchmark.h"
+#include "ckks-benchmark-common.h"
 #include "config_core.h"
 #include "cryptocontext.h"
 #include "gen-cryptocontext.h"
@@ -64,18 +65,6 @@ struct boot_config {
     ScalingTechnique stech;
     uint32_t precision;  // single-round precision handed to the second iteration
 };
-
-[[maybe_unused]] constexpr ScalingTechnique FA = FLEXIBLEAUTO;
-[[maybe_unused]] constexpr ScalingTechnique FM = FIXEDMANUAL;
-[[maybe_unused]] constexpr ScalingTechnique CS = COMPOSITESCALINGAUTO;
-[[maybe_unused]] constexpr SecretKeyDist HT = HYBRID_TERNARY;
-[[maybe_unused]] constexpr SecretKeyDist UT = UNIFORM_TERNARY;
-[[maybe_unused]] constexpr SecretKeyDist SE = SPARSE_ENCAPSULATED;
-
-// the security table that matches the secret key distribution (see CKKS_BOOTSTRAPPING.md)
-SecurityLevel SecurityLevelFor(SecretKeyDist skd) {
-    return (skd == SPARSE_ENCAPSULATED || skd == SPARSE_TERNARY) ? HE_SPARSE_H192_128 : HEORG24_128;
-}
 
 uint32_t GetDepth(const boot_config& t, bool stcFirst) {
     uint32_t depth = t.levels + FHECKKSRNS::GetBootstrapDepth(t.lvlb, t.skdst) + (t.iters - 1);
@@ -179,7 +168,7 @@ std::string RowName(const boot_config& t) {
            "/dnum:" + std::to_string(t.numDigits);
 }
 
-void RegisterBootBenchmarks(const std::vector<boot_config>& table, const std::string& suffix) {
+[[maybe_unused]] void RegisterBootBenchmarks(const std::vector<boot_config>& table, const std::string& suffix) {
     for (const auto& t : table) {
         benchmark::RegisterBenchmark("CKKSBoot" + suffix + RowName(t), CKKSBootstrap, t, false)
                 ->Unit(benchmark::kSecond)

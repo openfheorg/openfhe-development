@@ -42,6 +42,7 @@
 #include <vector>
 
 #include "benchmark/benchmark.h"
+#include "ckks-benchmark-common.h"
 #include "config_core.h"
 #include "cryptocontext.h"
 #include "gen-cryptocontext.h"
@@ -104,18 +105,6 @@ using fbt_table = std::map<std::pair<uint32_t, ScalingTechnique>, fbt_config>;
 [[maybe_unused]] const BigInteger Q60(BigInteger(1) << 60);
 [[maybe_unused]] const BigInteger Q71(BigInteger(1) << 71);
 [[maybe_unused]] const BigInteger Q80(BigInteger(1) << 80);
-
-// clang-format off
-[[maybe_unused]] constexpr SecretKeyDist    HT = HYBRID_TERNARY;
-[[maybe_unused]] constexpr SecretKeyDist    SE = SPARSE_ENCAPSULATED;
-[[maybe_unused]] constexpr ScalingTechnique FM = FIXEDMANUAL;
-[[maybe_unused]] constexpr ScalingTechnique FA = FLEXIBLEAUTO;
-
-// the security table that matches the secret key distribution (see CKKS_BOOTSTRAPPING.md)
-SecurityLevel SecurityLevelFor(SecretKeyDist skd) {
-    return (skd == SPARSE_ENCAPSULATED || skd == SPARSE_TERNARY) ? HE_SPARSE_H192_128 : HEORG24_128;
-}
-// clang-format on
 
 [[maybe_unused]] static void ArbLUTBitsFM(benchmark::internal::Benchmark* b) {
     for (uint32_t bits : {12, 10, 8, 6, 4, 2, 1})

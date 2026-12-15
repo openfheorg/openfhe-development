@@ -43,6 +43,7 @@
 #include <vector>
 
 #include "benchmark/benchmark.h"
+#include "ckks-benchmark-common.h"
 #include "config_core.h"
 #include "cryptocontext.h"
 #include "gen-cryptocontext.h"
@@ -411,16 +412,6 @@ struct fefbt_config {
     const std::vector<std::complex<double>>* coeffs;
 };
 
-[[maybe_unused]] constexpr ScalingTechnique FM = FIXEDMANUAL;
-[[maybe_unused]] constexpr ScalingTechnique FA = FLEXIBLEAUTO;
-[[maybe_unused]] constexpr SecretKeyDist HT = HYBRID_TERNARY;
-[[maybe_unused]] constexpr SecretKeyDist SE = SPARSE_ENCAPSULATED;
-
-// the security table that matches the secret key distribution (see CKKS_BOOTSTRAPPING.md)
-SecurityLevel SecurityLevelFor(SecretKeyDist skd) {
-    return (skd == SPARSE_ENCAPSULATED || skd == SPARSE_TERNARY) ? HE_SPARSE_H192_128 : HEORG24_128;
-}
-
 double LogModulus(const std::shared_ptr<ILDCRTParams<BigInteger>>& params) {
     double bits = 0;
     for (const auto& p : params->GetParams())
@@ -454,7 +445,7 @@ CryptoContext<DCRTPoly> GenFEFBTContext(const fefbt_config& t) {
     return cc;
 }
 
-std::vector<double> BuildInput(uint32_t slots) {
+std::vector<double> BuildFEFBTInput(uint32_t slots) {
     std::vector<double> input(slots);
     for (uint32_t i = 0; i < slots; ++i)
         input[i] = -0.5 + static_cast<double>(i) / slots;
@@ -462,7 +453,7 @@ std::vector<double> BuildInput(uint32_t slots) {
 }
 
 // mean absolute error relative to the range of the function, as in FE-functional-bootstrapping-ckks.cpp
-double MeanPrecisionBits(const std::vector<double>& expected, const std::vector<double>& actual) {
+double MeanRelativePrecisionBits(const std::vector<double>& expected, const std::vector<double>& actual) {
     double minExpected = expected[0];
     double maxExpected = expected[0];
     double sumError = 0.0;
@@ -497,7 +488,7 @@ double MeanPrecisionBits(const std::vector<double>& expected, const std::vector<
     cc->EvalMultKeyGen(keyPair.secretKey);
     cc->EvalBootstrapKeyGen(keyPair.secretKey, slots);
 
-    auto x = BuildInput(slots);
+    auto x = BuildFEFBTInput(slots);
     auto ptxt = cc->MakeCKKSPackedPlaintext(x, 1, depth - t.lvlb[1], nullptr, slots);
     auto ctxt = cc->Encrypt(keyPair.publicKey, ptxt);
 
@@ -514,12 +505,12 @@ double MeanPrecisionBits(const std::vector<double>& expected, const std::vector<
     cc->Decrypt(keyPair.secretKey, ctxtAfter, &result);
     result->SetLength(slots);
     state.counters["logQP"] = logQP;
-    state.counters["precision"] = MeanPrecisionBits(expected, result->GetRealPackedValue());
+    state.counters["precision"] = MeanRelativePrecisionBits(expected, result->GetRealPackedValue());
 
     CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
 }
 
-void RegisterFEFBTBenchmarks(const std::vector<fefbt_config>& table, const std::string& prefix) {
+[[maybe_unused]] void RegisterFEFBTBenchmarks(const std::vector<fefbt_config>& table, const std::string& prefix) {
     for (const auto& t : table) {
         std::string name = prefix + fe_functions[t.func].name + (t.scalTech == FA ? "/FA" : "/FM") +
                            (t.skd == HYBRID_TERNARY ? "" : "/SE") + "/sf:" + std::to_string(t.scalingModSize) +
