@@ -57,7 +57,7 @@ const std::vector<NativeInteger>& RingGSWCryptoParams::PrecomputeGPower(uint32_t
 void RingGSWCryptoParams::PreCompute(bool signEval) {
     // Computes baseR^i (only for AP bootstrapping)
     if (m_method == BINFHE_METHOD::AP) {
-        auto digitCountR{GetDigitCount(m_q.ConvertToInt(), m_baseR)};
+        auto digitCountR = GetDigitCount(GetAccq().ConvertToInt(), m_baseR);
         m_digitsR.clear();
         m_digitsR.reserve(digitCountR);
         BasicInteger value{1};

@@ -195,6 +195,16 @@ class LWEEncryptionScheme {
     LWECiphertext ModSwitch(NativeInteger q, ConstLWECiphertext& ctQ) const;
 
     /**
+     * Switches ctQ from Q, a multiple of 2M, to M, rounding each mask coefficient to the
+     * nearest odd value (a tie goes by the next coefficient, for zero mean)
+     *
+     * @param M the target modulus, 2N for LMKCDEY
+     * @param ctQ the input ciphertext
+     * @return resulting ciphertext
+     */
+    LWECiphertext ModSwitchToOdd(NativeInteger M, ConstLWECiphertext& ctQ) const;
+
+    /**
      * Generates a switching key to go from a secret key with (Q,N) to a secret
      * key with (q,n)
      *

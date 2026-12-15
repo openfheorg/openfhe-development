@@ -104,7 +104,7 @@ void RingGSWAccumulatorDM::EvalAcc32(const std::shared_ptr<RingGSWCryptoParams>&
 
     auto acc32 = NarrowAcc32(polyParams, acc->GetElements());
 
-    DMAccSchedule(params->Getq(), params->GetBaseR(), params->GetDigitsR().size(), a,
+    DMAccSchedule(params->GetAccq(), params->GetBaseR(), params->GetDigitsR().size(), a,
                   [&](uint32_t i, uint32_t a0, size_t k) {
                       AddToAccNoMonomial(polyParams, Q, params->GetBaseGParams(i), (*ek)[i][a0][k], acc32);
                   });
@@ -115,7 +115,7 @@ void RingGSWAccumulatorDM::EvalAcc32(const std::shared_ptr<RingGSWCryptoParams>&
 
 void RingGSWAccumulatorDM::EvalAcc(const std::shared_ptr<RingGSWCryptoParams>& params, ConstRingGSWACCKey& ek,
                                    RLWECiphertext& acc, const NativeVector& a) const {
-    DMAccSchedule(params->Getq(), params->GetBaseR(), params->GetDigitsR().size(), a,
+    DMAccSchedule(params->GetAccq(), params->GetBaseR(), params->GetDigitsR().size(), a,
                   [&](uint32_t i, uint32_t a0, size_t k) { AddToAccDM(params, (*ek)[i][a0][k], acc, i); });
 }
 

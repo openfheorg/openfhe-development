@@ -560,14 +560,34 @@ std::vector<LWECiphertext> BinFHEScheme::EvalDecomp(const std::shared_ptr<BinFHE
 
 // private:
 
+ConstLWECiphertext BinFHEScheme::AccumulatorInput(const std::shared_ptr<BinFHECryptoParams>& params,
+                                                  ConstLWECiphertext& ct) const {
+    const auto& RGSWParams = params->GetRingGSWParams();
+    const NativeInteger q = RGSWParams->Getq();
+    const NativeInteger accq = RGSWParams->GetAccq();
+    if (accq == q || ct->GetModulus() != q)
+        return ct;
+    if (RGSWParams->GetMethod() == LMKCDEY)
+        return LWEscheme->ModSwitchToOdd(accq, ct);
+    auto res = LWEscheme->ModSwitch(accq, ct);
+    res->SetptModulus(ct->GetptModulus());
+    return res;
+}
+
 RLWECiphertext BinFHEScheme::BootstrapGateCore(const std::shared_ptr<BinFHECryptoParams>& params, BINGATE gate,
-                                               const RingGSWBTKey& EK, ConstLWECiphertext& ct) const {
+                                               const RingGSWBTKey& EK, ConstLWECiphertext& ctIn) const {
     if (params == nullptr)
         OPENFHE_THROW("BinFHECryptoParams is empty");
-    if (ct == nullptr)
+    if (ctIn == nullptr)
         OPENFHE_THROW("Ciphertext is empty");
     if (!EK.HasRefreshKey())
         OPENFHE_THROW("Bootstrapping keys have not been generated. Please call BTKeyGen before calling bootstrapping.");
+
+    auto& RGSWParams = params->GetRingGSWParams();
+    NativeInteger q1 = RGSWParams->GetGateConst()[static_cast<size_t>(gate)];
+    auto ct = AccumulatorInput(params, ctIn);
+    if (ct != ctIn)
+        q1 = q1.MultiplyAndRound(ct->GetModulus(), ctIn->GetModulus());
 
     // Specifies the range [lb, ub) that will be used for mapping
     NativeInteger q = ct->GetModulus();
@@ -575,8 +595,6 @@ RLWECiphertext BinFHEScheme::BootstrapGateCore(const std::shared_ptr<BinFHECrypt
     if (qInt == 0 || (2 * static_cast<uint64_t>(params->GetLWEParams()->GetN())) % qInt != 0)
         OPENFHE_THROW("Ciphertext modulus must divide 2N");
     auto qHalf = q.ConvertToInt<uint32_t>() >> 1;
-    auto& RGSWParams = params->GetRingGSWParams();
-    NativeInteger q1 = RGSWParams->GetGateConst()[static_cast<size_t>(gate)];
     NativeInteger q2 = q1.ModAddFast(NativeInteger(qHalf), q);
 
     bool swap = q1 >= q2;
@@ -652,10 +670,15 @@ RLWECiphertext BinFHEScheme::BootstrapFuncCore(const std::shared_ptr<BinFHECrypt
     NativeVector m(N, Q);
     // For specific function evaluation instead of general bootstrapping
     NativeInteger ctMod = ct->GetModulus();
-    uint32_t factor = (2 * N / ctMod.ConvertToInt());
-    NativeInteger b = ct->GetB();
-    for (size_t j = 0; j < (ctMod >> 1); ++j) {
-        NativeInteger temp = b.ModSubFast(j, ctMod);
+    // f still reads its argument modulo ctMod
+    auto ctAcc = AccumulatorInput(params, ct);
+    NativeInteger accMod = ctAcc->GetModulus();
+    NativeInteger scale = ctMod / accMod;
+    const uint32_t accq = accMod.ConvertToInt<uint32_t>();
+    uint32_t factor = 2 * N / accq;
+    NativeInteger b = ctAcc->GetB();
+    for (uint32_t j = 0; j < accq / 2; ++j) {
+        NativeInteger temp = b.ModSubFast(j, accMod) * scale;
         // exact scaling from fmod to Q: a truncated factor Q/fmod would not map v and fmod - v to negatives
         m[j * factor] = f(temp, ctMod, fmod).Mod(fmod).MultiplyAndRound(Q, fmod);
     }
@@ -672,10 +695,10 @@ RLWECiphertext BinFHEScheme::BootstrapFuncCore(const std::shared_ptr<BinFHECrypt
     auto acc = std::make_shared<RLWECiphertextImpl>(std::move(res));
 #if NATIVEINT != 32
     if (EK.BSkey32 != nullptr)
-        ACCscheme->EvalAcc32(RGSWParams, EK.BSkey32, acc, ct->GetA());
+        ACCscheme->EvalAcc32(RGSWParams, EK.BSkey32, acc, ctAcc->GetA());
     else
 #endif
-        ACCscheme->EvalAcc(RGSWParams, EK.BSkey, acc, ct->GetA());
+        ACCscheme->EvalAcc(RGSWParams, EK.BSkey, acc, ctAcc->GetA());
     return acc;
 }
 

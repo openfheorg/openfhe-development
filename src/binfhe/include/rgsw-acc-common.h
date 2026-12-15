@@ -66,10 +66,10 @@ struct GadgetMonomial {
     GadgetTerm term{GadgetTerm::NONE};  ///< sign of the monomial; NONE encrypts zero
 };
 
-// X^m for an exponent m given modulo q: scaled to the cyclotomic order 2N and folded past N into
+// X^m for an exponent m given modulo GetAccq(): scaled to the cyclotomic order 2N and folded past N into
 // a sign, since X^N = -1
 inline GadgetMonomial MonomialOf(const std::shared_ptr<RingGSWCryptoParams>& params, LWEPlaintext m) {
-    const int64_t q = params->Getq().ConvertToInt<int64_t>();
+    const int64_t q = params->GetAccq().ConvertToInt<int64_t>();
     const int64_t N = params->GetN();
     const int64_t mm = (((m % q) + q) % q) * (2 * N / q);
     if (mm >= N)
@@ -521,7 +521,7 @@ inline void AddToAccNoMonomial(const std::shared_ptr<ILNativeParams32>& polyPara
 template <typename AddFn>
 void DMAccSchedule(NativeInteger q, uint32_t baseR, size_t digitsRCount, const NativeVector& a, AddFn&& addToAcc) {
     if (a.GetModulus() != q)
-        OPENFHE_THROW("Ciphertext modulus must equal the LWE modulus q");
+        OPENFHE_THROW("Ciphertext modulus must equal the accumulator modulus");
     NativeInteger baseRN{baseR};
     uint32_t n{static_cast<uint32_t>(a.GetLength())};
     for (uint32_t i = 0; i < n; ++i) {
@@ -544,7 +544,7 @@ template <typename AddFn, typename AutoFn>
 void LMKCDEYAccSchedule(NativeInteger q, uint32_t N, uint32_t numAutoKeys, const std::vector<int32_t>& logGen,
                         const NativeVector& a, AddFn&& addToAcc, AutoFn&& automorphism) {
     if (a.GetModulus() != q)
-        OPENFHE_THROW("Ciphertext modulus must equal the LWE modulus q");
+        OPENFHE_THROW("Ciphertext modulus must equal the accumulator modulus");
     // assume a is all-odd ciphertext (using round-to-odd technique)
     size_t n{a.GetLength()};
     uint32_t Nh{N / 2};

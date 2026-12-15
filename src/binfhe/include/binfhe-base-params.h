@@ -78,8 +78,10 @@ class BinFHECryptoParams : public Serializable {
             OPENFHE_THROW("GINX/CGGI requires a ternary LWE secret key; use AP or LMKCDEY for GAUSSIAN");
         if (m_RGSWParams->GetMethod() == LMKCDEY && m_RGSWParams->GetNumAutoKeys() >= m_LWEParams->Getn())
             OPENFHE_THROW("numAutoKeys must be less than the LWE dimension n");
-        if ((2 * static_cast<uint64_t>(m_LWEParams->GetN())) % m_LWEParams->Getq().ConvertToInt<uint64_t>() != 0)
-            OPENFHE_THROW("the LWE modulus q must divide 2N");
+        const NativeInteger twoN = 2 * m_LWEParams->GetN();
+        const NativeInteger q = m_LWEParams->Getq();
+        if (twoN % q != 0 && q % twoN != 0)
+            OPENFHE_THROW("the LWE modulus q must divide 2N or be a multiple of 2N");
     }
 
     /**
