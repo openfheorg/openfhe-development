@@ -1113,13 +1113,14 @@ class UTCKKSRNS_BOOT : public ::testing::TestWithParam<TEST_CASE_UTCKKSRNS_BOOT>
                     FHECKKSRNS::AUTO_ITERATION_CORRECTION_FACTOR +
                     ((static_cast<SecretKeyDist>(testData.params.secretKeyDist) == UNIFORM_TERNARY) ? 0 : 1);
             const uint32_t precision = 2 * targetFactor - 6;
-            const double precisionAuto = precisionOf(cc->EvalBootstrap(ciphertext, 2, precision));
-            EXPECT_GE(precisionAuto + 1.0, precisionOne)
+            const auto ciphertextAuto = cc->EvalBootstrap(ciphertext, 2, precision);
+            EXPECT_GE(precisionOf(ciphertextAuto) + 1.0, precisionOne)
                     << failmsg << " the second iteration lost precision with the automatic factor.";
 
             cc->SetCKKSBootCorrectionFactor(targetFactor);
-            const double precisionExplicit = precisionOf(cc->EvalBootstrap(ciphertext, 2, precision));
-            EXPECT_NEAR(precisionAuto, precisionExplicit, 1.5)
+            const auto ciphertextExplicit = cc->EvalBootstrap(ciphertext, 2, precision);
+            EXPECT_EQ(ciphertextAuto->GetLevel(), ciphertextExplicit->GetLevel()) << failmsg;
+            EXPECT_TRUE(ciphertextAuto->GetElements() == ciphertextExplicit->GetElements())
                     << failmsg << " the automatic factor does not match the explicit one.";
         } catch (std::exception& e) {
             std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
