@@ -647,6 +647,45 @@ TEST(UTBinVect, multiply_and_round_reduced) {
     RUN_BIG_BACKENDS(multiply_and_round_reduced, "multiply_and_round_reduced")
 }
 
+// power-of-two q and moduli, inputs at the rounding ties, against the scalar MultiplyAndRound
+template <typename V>
+void multiply_and_round_power_of_two(const std::string& msg) {
+    using Integer = typename V::Integer;
+    const uint32_t length = 4096;
+    std::mt19937_64 rng(3);
+
+    uint32_t wrong = 0;
+    for (uint32_t i = 0; i < 6; ++i) {
+        const uint32_t m = 40 + rng() % 70, k = 20 + rng() % 70;
+        const Integer MV = Integer(1) << m;
+        const Integer Q = Integer(1) << k;
+        const Integer P = (i % 2) ? (Integer(1) << (rng() % 60)) : Integer(std::to_string(rng() | 1));
+
+        V v(length, MV);
+        for (uint32_t j = 0; j < length; ++j) {
+            const Integer x = (Integer(std::to_string(rng())) << 64) + Integer(std::to_string(rng()));
+            const Integer tie = (Q >> 1) + Q * Integer(std::to_string(rng() % 1024));
+            v.at(j) = ((j % 4 == 0) ? tie : (j % 4 == 1) ? MV - tie.Mod(MV) : x).Mod(MV);
+        }
+        V w(v);
+        const V a = v.MultiplyAndRound(P, Q);
+        w.MultiplyAndRoundEq(P, Q);
+
+        for (uint32_t j = 0; j < length; ++j) {
+            const Integer& x = v.at(j);
+            const bool negative = x > (MV >> 1);
+            const Integer r = (negative ? MV - x : x).MultiplyAndRound(P, Q).Mod(MV);
+            const Integer expected = negative ? (MV - r).Mod(MV) : r;
+            wrong += (a.at(j) != expected) + (w.at(j) != expected);
+        }
+    }
+    EXPECT_EQ(wrong, 0U) << msg;
+}
+
+TEST(UTBinVect, multiply_and_round_power_of_two) {
+    RUN_BIG_BACKENDS(multiply_and_round_power_of_two, "multiply_and_round_power_of_two")
+}
+
 // NativeVector::MultiplyAndRound maps x to r and q - x to q - r (to 0 for r = 0) with
 // r*q <= x*p + floor(q/2) < (r + 1)*q, for p below and above q
 static void native_multiply_and_round_test() {
