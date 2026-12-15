@@ -42,14 +42,14 @@
 
 // clang-format off
 // Keyed by (log p, scaling technique). All rows use HYBRID_TERNARY secrets under HEORG24_128 (the security table of
-// the 2024 guidelines: 868 / 1747 / 3523 bits of log(Q'_L P') at N = 2^15 / 2^16 / 2^17; the library checks the
+// the 2024 guidelines: 430 / 868 / 1747 / 3523 bits of log(Q'_L P') at N = 2^14 / 2^15 / 2^16 / 2^17; the library checks the
 // bound at context generation and a non-compliant row is skipped). The order-1 rows (1 to 12 bits for both
 // techniques, 14 and 16 bits for FLEXIBLEAUTO) use, among the ring dimensions, level budgets and dnum values,
 // the configuration with the fastest FBT at 36 threads among those that keep the FBT output error below Q/(2p)
 // with probability 2^-40 per ciphertext (measured over all N coefficients on inputs covering every residue of p),
 // at the smallest scaling factor (Q) that passes there with at least half a bit of margin. Against the
-// SPARSE_ENCAPSULATED rows this benchmark used before, the FLEXIBLEAUTO rows need 3 to 4 more bits of Q for the
-// rescaling noise of the dense secret, while the FIXEDMANUAL rows pass at the same Q.
+// SPARSE_ENCAPSULATED rows this benchmark used before, the FLEXIBLEAUTO rows need 2 to 6 more bits of Q (mostly 4)
+// for the rescaling noise of the dense secret, while the FIXEDMANUAL rows stay within two bits.
 // Six rows sit at the smallest ring dimension that meets the bound: there the digit count is the one that keeps
 // every digit within one or two auxiliary primes (two or three towers per digit), since the auxiliary modulus is
 // what decides whether log(Q'_L P') fits, and Q is one bit smaller than at the next ring (halving N buys about a

@@ -36,6 +36,7 @@
 
 #include "ckks-fe-functional-bootstrapping.h"
 
+#include <exception>
 #include <vector>
 
 namespace {
@@ -43,7 +44,7 @@ namespace {
 // All rows use HYBRID_TERNARY secrets under HEORG24_128 (the security table of the 2024 guidelines; the library checks
 // the bound at context generation and a non-compliant row is skipped) and full packing (N/2 slots). The ring
 // dimension, dnum and level budget of each group are the fastest combination measured at 36 threads among the
-// configurations that keep the group's precision. HYBRID_TERNARY costs one to two bits at 29-bit scaling against
+// configurations that keep the group's precision. HYBRID_TERNARY costs up to about two bits at 29-bit scaling against
 // SPARSE_ENCAPSULATED (the rescaling noise of a dense secret) and nothing at 59 bits. levelsAfter is the number of
 // levels added on top of GetFEFBTDepth; the output also keeps the lvlb[1] levels that the SlotsToCoeffs of the next
 // FE functional bootstrapping consumes.
@@ -112,14 +113,28 @@ const fefbt_config& SetupConfig() {
 const fefbt_config& setup_config = SetupConfig();
 
 [[maybe_unused]] void FEFBTSetup(benchmark::State& state) {
-    auto cc = GenFEFBTContext(setup_config);
+    CryptoContext<DCRTPoly> cc;
+    try {
+        cc = GenFEFBTContext(setup_config);  // throws when the row does not meet the security bound of its level
+    } catch (const std::exception& e) {
+        state.SkipWithError(e.what());
+        CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
+        return;
+    }
     for (auto _ : state)
         cc->EvalFEFuncBootstrapSetup(setup_config.lvlb, {0, 0}, setup_config.ringDim / 2);
     CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
 }
 
 [[maybe_unused]] void FEFBTKeyGen(benchmark::State& state) {
-    auto cc = GenFEFBTContext(setup_config);
+    CryptoContext<DCRTPoly> cc;
+    try {
+        cc = GenFEFBTContext(setup_config);  // throws when the row does not meet the security bound of its level
+    } catch (const std::exception& e) {
+        state.SkipWithError(e.what());
+        CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
+        return;
+    }
     auto slots = setup_config.ringDim / 2;
     cc->EvalFEFuncBootstrapSetup(setup_config.lvlb, {0, 0}, slots);
     auto keyPair = cc->KeyGen();
