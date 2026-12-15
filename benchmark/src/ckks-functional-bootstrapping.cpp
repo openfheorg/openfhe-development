@@ -321,16 +321,19 @@ const std::vector<sign_config> sign_configs = {
     const uint32_t signBit = s.inputBits - 1;
     const uint64_t half = uint64_t(1) << signBit;
     const uint64_t maxInput = (s.inputBits == 64) ? static_cast<uint64_t>(-1) : (uint64_t(1) << s.inputBits) - 1;
-    std::vector<int64_t> x = {
+    const std::vector<int64_t> pattern = {
             static_cast<int64_t>(half),    static_cast<int64_t>(half + 1), static_cast<int64_t>(half - 1), 0, 3, 33, 64,
             static_cast<int64_t>(maxInput)};
-    if (x.size() < t.numSlots)
-        x = Fill<int64_t>(x, t.numSlots);
-    x.resize(t.numSlots);
-
-    std::vector<int64_t> exact(x.size());
-    std::transform(x.begin(), x.end(), exact.begin(),
-                   [signBit](int64_t elem) -> int64_t { return (static_cast<uint64_t>(elem) >> signBit) & 1; });
+    // iteration i starts the pattern at its i-th value, so that the rows with fewer values than the pattern check
+    // inputs of both signs over their iterations
+    auto inputFor = [&](size_t iteration) {
+        std::vector<int64_t> v(pattern);
+        std::rotate(v.begin(), v.begin() + iteration % v.size(), v.end());
+        if (v.size() < t.numSlots)
+            v = Fill<int64_t>(v, t.numSlots);
+        v.resize(t.numSlots);
+        return v;
+    };
 
     std::vector<int64_t> coeffintMod;
     std::vector<std::complex<double>> coeffcompMod;
@@ -378,18 +381,23 @@ const std::vector<sign_config> sign_configs = {
 
     // an input of B bits encrypted with plaintext modulus 2^B is the input shifted to the padded size
     auto epEnc = SchemeletRLWEMP::GetElementParams(keyPair.secretKey, depth - lvlsAfter);
-    auto input = SchemeletRLWEMP::EncryptCoeff(x, t.QBFVInit, pInput, keyPair.secretKey, epEnc);
-    SchemeletRLWEMP::ModSwitch(input, t.Q, t.QBFVInit);
 
     const bool checkgt2 = t.POutput.ConvertToInt() > 2;
     const uint32_t pDigitBits = t.POutput.GetMSB() - 1;
 
-    decltype(input) ctxtBFV;
+    std::vector<Poly> ctxtBFV;
     BigInteger Q;
     BigInteger PInput;
+    size_t iteration = 0;
+    int64_t wrong = 0;
 
     for (auto _ : state) {
-        ctxtBFV = input;
+        state.PauseTiming();
+        const auto x = inputFor(iteration++);
+        ctxtBFV = SchemeletRLWEMP::EncryptCoeff(x, t.QBFVInit, pInput, keyPair.secretKey, epEnc);
+        SchemeletRLWEMP::ModSwitch(ctxtBFV, t.Q, t.QBFVInit);
+        state.ResumeTiming();
+
         Q = t.Q;
         PInput = t.PInput;
         uint32_t QBFVBits = t.Q.GetMSB() - 1;
@@ -457,12 +465,15 @@ const std::vector<sign_config> sign_configs = {
                     levelsToDrop = lvlsToDrop;
             }
         }
-    }
 
-    auto computed = SchemeletRLWEMP::DecryptCoeff(ctxtBFV, Q, PInput, keyPair.secretKey, ep, numSlotsCKKS, t.numSlots);
-    int64_t wrong = 0;
-    for (size_t i = 0; i < exact.size(); ++i)
-        wrong += (computed[i] != exact[i]);
+        state.PauseTiming();
+        auto computed =
+                SchemeletRLWEMP::DecryptCoeff(ctxtBFV, Q, PInput, keyPair.secretKey, ep, numSlotsCKKS, t.numSlots);
+        for (size_t i = 0; i < x.size(); ++i)
+            wrong += (computed[i] != static_cast<int64_t>((static_cast<uint64_t>(x[i]) >> signBit) & 1));
+        state.ResumeTiming();
+    }
+    // wrong signs over all iterations
     state.counters["wrong"] = wrong;
 
     CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
