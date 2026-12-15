@@ -44,9 +44,9 @@ namespace {
 // All rows use HYBRID_TERNARY secrets under HEORG24_128 (the security table of the 2024 guidelines; the library checks
 // the bound at context generation and a non-compliant row is skipped) and full packing (N/2 slots). The ring
 // dimension, dnum and level budget of each group are the fastest combination measured at 36 threads among the
-// configurations that keep the group's precision. HYBRID_TERNARY costs up to about two bits at 29-bit scaling against
-// SPARSE_ENCAPSULATED (the rescaling noise of a dense secret) and nothing at 59 bits. levelsAfter is the number of
-// levels added on top of GetFEFBTDepth; the output also keeps the lvlb[1] levels that the SlotsToCoeffs of the next
+// configurations that keep the group's precision. HYBRID_TERNARY costs up to about one bit at 29- and 31-bit scaling
+// against SPARSE_ENCAPSULATED (the rescaling noise of a dense secret) and nothing at 59 bits. levelsAfter is the number
+// of levels added on top of GetFEFBTDepth; the output also keeps the lvlb[1] levels that the SlotsToCoeffs of the next
 // FE functional bootstrapping consumes.
 // clang-format off
 const std::vector<fefbt_config> fefbt_configs = {
@@ -57,12 +57,12 @@ const std::vector<fefbt_config> fefbt_configs = {
     {TANH,     FA, HT, 29,  1, 1 << 15,  4, {5, 3}, &coeff_tanh_4_double_8},       // 848
     {SIGMOID,  FA, HT, 29,  1, 1 << 15,  4, {5, 3}, &coeff_sigmoid_8_double_8},    // 848
     {GELU,     FA, HT, 29,  1, 1 << 15,  4, {5, 3}, &coeff_gelu_8_double_10},      // 848
-    // 29-bit scaling, six levels: N = 2^15 for the degree-5 series, N = 2^16 for the longer ones
+    // six levels: 29-bit scaling at N = 2^15 for the degree-5 series, 31-bit scaling at N = 2^16 for the longer ones
     {IDENTITY, FA, HT, 29,  6, 1 << 15,  8, {3, 2}, &coeff_identity_1_double_5},   // 817
     {EXP,      FA, HT, 29,  6, 1 << 15,  8, {3, 2}, &coeff_exp_2_double_5},        // 817
-    {TANH,     FA, HT, 29,  6, 1 << 16,  2, {5, 3}, &coeff_tanh_4_double_8},       // 1232
-    {SIGMOID,  FA, HT, 29,  6, 1 << 16,  2, {5, 3}, &coeff_sigmoid_8_double_8},    // 1232
-    {GELU,     FA, HT, 29,  6, 1 << 16,  2, {5, 3}, &coeff_gelu_8_double_10},      // 1232
+    {TANH,     FA, HT, 31,  6, 1 << 16,  2, {5, 3}, &coeff_tanh_4_double_8},       // 1349
+    {SIGMOID,  FA, HT, 31,  6, 1 << 16,  2, {5, 3}, &coeff_sigmoid_8_double_8},    // 1349
+    {GELU,     FA, HT, 31,  6, 1 << 16,  2, {5, 3}, &coeff_gelu_8_double_10},      // 1349
     // 59-bit scaling, one level: N = 2^16
     {IDENTITY, FA, HT, 59,  1, 1 << 16,  4, {4, 3}, &coeff_identity_1_double_27},  // 1718
     {EXP,      FA, HT, 59,  1, 1 << 16,  4, {4, 3}, &coeff_exp_2_double_27},       // 1718
