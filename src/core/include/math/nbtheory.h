@@ -491,11 +491,11 @@ template <typename IntType>
 bool IsGenerator(const IntType& g, const IntType& q);
 
 /**
- * Finds a generator for any cyclic group with modulus q (non-prime moduli are
+ * Finds the smallest generator for any cyclic group with modulus q (non-prime moduli are
  * supported); currently q up to 64 bits only are supported
  * @param q is the modulus ( 2, 4, p^k, or 2*p^k where p^k is a power of an odd
  * prime number )
- * @return a generator of the cyclic group
+ * @return the smallest generator of the cyclic group
  */
 template <typename IntType>
 IntType FindGeneratorCyclic(const IntType& q);

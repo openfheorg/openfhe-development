@@ -37,8 +37,8 @@
 
 #include <cmath>
 #include <cstdint>
-#include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -55,16 +55,22 @@ uint64_t AbsValue(int64_t value) {
     return (value < 0) ? uint64_t(0) - static_cast<uint64_t>(value) : static_cast<uint64_t>(value);
 }
 
+// For m not a power of two, Bluestein's transform needs the square of the root to have order m
+bool IsRootForOrder(const NativeInteger& root, uint32_t m, const NativeInteger& modulus) {
+    const NativeInteger w = IsPowerOfTwo(m) ? root.Mod(modulus) : root.ModExp(NativeInteger(2), modulus);
+    if (w.ModExp(NativeInteger(m), modulus) != NativeInteger(1))
+        return false;
+
+    std::set<NativeInteger> primeFactors;
+    PrimeFactorize<NativeInteger>(NativeInteger(m), primeFactors);
+    for (const auto& factor : primeFactors) {
+        if (w.ModExp(NativeInteger(m).DividedBy(factor), modulus) == NativeInteger(1))
+            return false;
+    }
+    return true;
+}
+
 }  // namespace
-
-// TODO (dsuponit): we should not have globals!
-std::map<ModulusM, NativeInteger> PackedEncoding::m_initRoot;
-std::map<ModulusM, NativeInteger> PackedEncoding::m_bigModulus;
-std::map<ModulusM, NativeInteger> PackedEncoding::m_bigRoot;
-
-std::map<uint32_t, uint32_t> PackedEncoding::m_automorphismGenerator;
-std::map<uint32_t, std::vector<uint32_t>> PackedEncoding::m_toCRTPerm;
-std::map<uint32_t, std::vector<uint32_t>> PackedEncoding::m_fromCRTPerm;
 
 bool PackedEncoding::Encode() {
     if (this->isEncoded)
@@ -221,96 +227,96 @@ bool PackedEncoding::Decode() {
     return true;
 }
 
-void PackedEncoding::Destroy() {
-    m_initRoot.clear();
-    m_bigModulus.clear();
-    m_bigRoot.clear();
-
-    m_automorphismGenerator.clear();
-    m_toCRTPerm.clear();
-    m_fromCRTPerm.clear();
-}
-
 void PackedEncoding::SetParams(uint32_t m, EncodingParams params) {
     NativeInteger modulusNI(params->GetPlaintextModulus());  // native int modulus
-    std::string exception_message;
-    bool hadEx = false;
 
-    // initialize the CRT coefficients if not initialized
-    try {
-        if (IsPowerOfTwo(m)) {
-#pragma omp critical
-            {
-                SetParams_2n(m, params);
-            }
-        } else {
-#pragma omp critical
-            {
-                const ModulusM modulusM = {modulusNI, m};
-                // Arbitrary: Bluestein based CRT Arb. So we need the 2mth root of unity
-                if (params->GetPlaintextRootOfUnity() == 0) {
-                    NativeInteger initRoot = RootOfUnity<NativeInteger>(2 * m, modulusNI);
-                    m_initRoot[modulusM] = initRoot;
-                    params->SetPlaintextRootOfUnity(m_initRoot[modulusM].ConvertToInt());
-                } else {
-                    m_initRoot[modulusM] = params->GetPlaintextRootOfUnity();
-                }
+    auto current = params->GetPackedEncodingPrecomp();
+    if (current && current->m == m && current->modulus == modulusNI &&
+        current->root == params->GetPlaintextRootOfUnity() && current->bigModulus == params->GetPlaintextBigModulus() &&
+        current->bigRoot == params->GetPlaintextBigRootOfUnity() &&
+        current->generator == params->GetPlaintextGenerator())
+        return;
 
-                // Find a compatible big-modulus and root of unity for CRTArb
-                if (params->GetPlaintextBigModulus() == 0) {
-                    uint32_t nttDim = uint32_t{1} << GetMSB(2 * m - 2);
-                    if ((modulusNI.ConvertToInt() - 1) % nttDim == 0) {
-                        m_bigModulus[modulusM] = modulusNI;
-                    } else {
-                        uint32_t bigModulusSize = GetMSB(2 * m - 2) + 2 * modulusNI.GetMSB() + 1;
-                        m_bigModulus[modulusM] = LastPrime<NativeInteger>(bigModulusSize, nttDim);
-                    }
-                    m_bigRoot[modulusM] = RootOfUnity<NativeInteger>(nttDim, m_bigModulus[modulusM]);
-                    params->SetPlaintextBigModulus(m_bigModulus[modulusM]);
-                    params->SetPlaintextBigRootOfUnity(m_bigRoot[modulusM]);
-                } else {
-                    m_bigModulus[modulusM] = params->GetPlaintextBigModulus();
-                    m_bigRoot[modulusM] = params->GetPlaintextBigRootOfUnity();
-                }
-
-                // Find a generator for the automorphism group
-                if (params->GetPlaintextGenerator() == 0) {
-                    NativeInteger M(m);  // Hackish typecast
-                    NativeInteger automorphismGenerator = FindGeneratorCyclic<NativeInteger>(M);
-                    m_automorphismGenerator[m] = automorphismGenerator.ConvertToInt();
-                    params->SetPlaintextGenerator(m_automorphismGenerator[m]);
-                } else {
-                    m_automorphismGenerator[m] = params->GetPlaintextGenerator();
-                }
-
-                // Create the permutations that interchange the automorphism and crt
-                // ordering
-                uint32_t phim = GetTotient(m);
-                auto tList = GetTotientList(m);
-                auto tIdx = std::vector<uint32_t>(m, -1);
-                for (uint32_t i = 0; i < phim; i++) {
-                    tIdx[tList[i]] = i;
-                }
-
-                m_toCRTPerm[m] = std::vector<uint32_t>(phim);
-                m_fromCRTPerm[m] = std::vector<uint32_t>(phim);
-
-                uint32_t curr_index = 1;
-                for (uint32_t i = 0; i < phim; i++) {
-                    m_toCRTPerm[m][tIdx[curr_index]] = i;
-                    m_fromCRTPerm[m][i] = tIdx[curr_index];
-
-                    curr_index = curr_index * m_automorphismGenerator[m] % m;
-                }
-            }
-        }
-    } catch (std::exception& e) {
-        exception_message = e.what();
-        hadEx = true;
+    // the values are left over from another order or modulus
+    if (params->GetPlaintextRootOfUnity() != 0 && !IsRootForOrder(params->GetPlaintextRootOfUnity(), m, modulusNI)) {
+        params->SetPlaintextRootOfUnity(0);
+        params->SetPlaintextBigModulus(0);
+        params->SetPlaintextBigRootOfUnity(0);
+        params->SetPlaintextGenerator(0);
     }
 
-    if (hadEx)
-        OPENFHE_THROW(exception_message);
+    auto precomp = std::make_shared<PackedEncodingPrecomp>();
+
+    // initialize the CRT coefficients if not initialized
+    if (IsPowerOfTwo(m)) {
+        SetParams_2n(m, params, *precomp);
+    } else {
+        // Arbitrary: Bluestein based CRT Arb. So we need the 2mth root of unity
+        if (params->GetPlaintextRootOfUnity() == 0) {
+            params->SetPlaintextRootOfUnity(RootOfUnity<NativeInteger>(2 * m, modulusNI));
+        }
+
+        // Find a compatible big-modulus and root of unity for CRTArb
+        if (params->GetPlaintextBigModulus() == 0) {
+            uint32_t nttDim = uint32_t{1} << GetMSB(2 * m - 2);
+            NativeInteger bigModulus = modulusNI;
+            if ((modulusNI.ConvertToInt() - 1) % nttDim != 0) {
+                uint32_t bigModulusSize = GetMSB(2 * m - 2) + 2 * modulusNI.GetMSB() + 1;
+                bigModulus = LastPrime<NativeInteger>(bigModulusSize, nttDim);
+            }
+            params->SetPlaintextBigModulus(bigModulus);
+            params->SetPlaintextBigRootOfUnity(RootOfUnity<NativeInteger>(nttDim, bigModulus));
+        }
+
+        // Find a generator for the automorphism group
+        if (params->GetPlaintextGenerator() == 0) {
+            NativeInteger M(m);  // Hackish typecast
+            params->SetPlaintextGenerator(FindGeneratorCyclic<NativeInteger>(M).ConvertToInt());
+        }
+        uint32_t generator = params->GetPlaintextGenerator();
+
+        // Create the permutations that interchange the automorphism and crt
+        // ordering
+        uint32_t phim = GetTotient(m);
+        auto tList = GetTotientList(m);
+        auto tIdx = std::vector<uint32_t>(m, -1);
+        for (uint32_t i = 0; i < phim; i++) {
+            tIdx[tList[i]] = i;
+        }
+
+        precomp->toCRTPerm = std::vector<uint32_t>(phim);
+        precomp->fromCRTPerm = std::vector<uint32_t>(phim);
+
+        uint32_t curr_index = 1;
+        for (uint32_t i = 0; i < phim; i++) {
+            precomp->toCRTPerm[tIdx[curr_index]] = i;
+            precomp->fromCRTPerm[i] = tIdx[curr_index];
+
+            curr_index = curr_index * generator % m;
+        }
+    }
+
+    precomp->m = m;
+    precomp->modulus = modulusNI;
+    precomp->root = params->GetPlaintextRootOfUnity();
+    precomp->bigModulus = params->GetPlaintextBigModulus();
+    precomp->bigRoot = params->GetPlaintextBigRootOfUnity();
+    precomp->generator = params->GetPlaintextGenerator();
+    params->SetPackedEncodingPrecomp(std::move(precomp));
+}
+
+std::shared_ptr<const PackedEncodingPrecomp> PackedEncoding::GetPrecomp(uint32_t m,
+                                                                        const PlaintextModulus& modulus) const {
+    auto precomp = encodingParams->GetPackedEncodingPrecomp();
+    if (!precomp || precomp->m != m || precomp->modulus != NativeInteger(modulus)) {
+        // the root and generator in encodingParams may belong to the order and modulus of the existing block
+        auto params = precomp ? std::make_shared<EncodingParamsImpl>(modulus) :
+                                std::make_shared<EncodingParamsImpl>(*encodingParams);
+        SetParams(m, params);
+        precomp = params->GetPackedEncodingPrecomp();
+        encodingParams->SetPackedEncodingPrecomp(precomp);
+    }
+    return precomp;
 }
 
 template <typename P>
@@ -320,12 +326,9 @@ void PackedEncoding::Pack(P* ring, const PlaintextModulus& modulus) const {
     uint32_t m = ring->GetCyclotomicOrder();  // cyclotomic order
     NativeInteger modulusNI(modulus);         // native int modulus
 
-    const ModulusM modulusM = {modulusNI, m};
-
     // Do the precomputation if not initialized
-    if (this->m_initRoot[modulusM].GetMSB() == 0) {
-        SetParams(m, EncodingParams(std::make_shared<EncodingParamsImpl>(modulus)));
-    }
+    const auto precomp = GetPrecomp(m, modulus);
+    const std::vector<uint32_t>& perm = precomp->toCRTPerm;
 
     uint32_t phim = ring->GetRingDimension();
 
@@ -342,33 +345,27 @@ void PackedEncoding::Pack(P* ring, const PlaintextModulus& modulus) const {
 
     // Transform Eval to Coeff
     if (IsPowerOfTwo(m)) {
-        if (m_toCRTPerm[m].size() > 0) {
-            // Permute to CRT Order
-            NativeVector permutedSlots(phim, modulusNI);
-
-            for (uint32_t i = 0; i < phim; i++) {
-                permutedSlots[i] = slotValues[m_toCRTPerm[m][i]];
-            }
-            ChineseRemainderTransformFTT<NativeVector>().InverseTransformFromBitReverse(
-                    permutedSlots, m_initRoot[modulusM], m, &slotValues);
-        } else {
-            ChineseRemainderTransformFTT<NativeVector>().InverseTransformFromBitReverse(
-                    slotValues, m_initRoot[modulusM], m, &slotValues);
+        // Permute to CRT Order
+        NativeVector permutedSlots(phim, modulusNI);
+        for (uint32_t i = 0; i < phim; i++) {
+            permutedSlots[i] = slotValues[perm[i]];
         }
+        ChineseRemainderTransformFTT<NativeVector>().InverseTransformFromBitReverse(permutedSlots, precomp->root, m,
+                                                                                    &slotValues);
     } else {  // Arbitrary cyclotomic
         // Permute to CRT Order
         NativeVector permutedSlots(phim, modulusNI);
         for (uint32_t i = 0; i < phim; i++) {
-            permutedSlots[i] = slotValues[m_toCRTPerm[m][i]];
+            permutedSlots[i] = slotValues[perm[i]];
         }
 
         OPENFHE_DEBUG("permutedSlots " << permutedSlots);
-        OPENFHE_DEBUG("m_initRoot[modulusM] " << m_initRoot[modulusM]);
-        OPENFHE_DEBUG("m_bigModulus[modulusM] " << m_bigModulus[modulusM]);
-        OPENFHE_DEBUG("m_bigRoot[modulusM] " << m_bigRoot[modulusM]);
+        OPENFHE_DEBUG("root " << precomp->root);
+        OPENFHE_DEBUG("bigModulus " << precomp->bigModulus);
+        OPENFHE_DEBUG("bigRoot " << precomp->bigRoot);
 
         slotValues = ChineseRemainderTransformArb<NativeVector>().InverseTransform(
-                permutedSlots, m_initRoot[modulusM], m_bigModulus[modulusM], m_bigRoot[modulusM], m);
+                permutedSlots, precomp->root, precomp->bigModulus, precomp->bigRoot, m);
     }
 
     OPENFHE_DEBUG("slotvalues now " << slotValues);
@@ -388,51 +385,39 @@ void PackedEncoding::PackNativeVector(const PlaintextModulus& modulus, uint32_t 
     NativeInteger modulusNI(modulus);  // native int modulus
     uint32_t phim = slotValues.GetLength();
 
-    const ModulusM modulusM = {modulusNI, m};
-
     // Do the precomputation if not initialized
-    if (this->m_initRoot[modulusM].GetMSB() == 0) {
-        SetParams(m, EncodingParams(std::make_shared<EncodingParamsImpl>(modulus)));
-    }
+    const auto precomp = GetPrecomp(m, modulus);
+    const std::vector<uint32_t>& perm = precomp->toCRTPerm;
 
     // Transform Eval to Coeff
     if (IsPowerOfTwo(m)) {
-        const std::vector<uint32_t>& perm = m_toCRTPerm[m];
         if (modulusNI.GetMSB() <= MAX_MODULUS_SIZE32) {
             NativeVector32 slots32(phim, NativeInteger32(static_cast<uint32_t>(modulus)));
-            if (perm.size() > 0) {
-                for (uint32_t i = 0; i < phim; i++)
-                    slots32[i] = NativeInteger32(slotValues[perm[i]].ConvertToInt<uint32_t>());
-            } else {
-                for (uint32_t i = 0; i < phim; i++)
-                    slots32[i] = NativeInteger32(slotValues[i].ConvertToInt<uint32_t>());
-            }
+            for (uint32_t i = 0; i < phim; i++)
+                slots32[i] = NativeInteger32(slotValues[perm[i]].ConvertToInt<uint32_t>());
             ChineseRemainderTransformFTT<NativeVector32>().InverseTransformFromBitReverseInPlace(
-                    NativeInteger32(m_initRoot[modulusM].ConvertToInt<uint32_t>()), m, &slots32);
+                    NativeInteger32(precomp->root.ConvertToInt<uint32_t>()), m, &slots32);
             for (uint32_t i = 0; i < phim; i++)
                 slotValues[i] = NativeInteger(slots32[i].ConvertToInt());
-        } else if (perm.size() > 0) {
+        } else {
             // Permute to CRT Order
             NativeVector permutedSlots(phim, modulusNI);
 
             for (uint32_t i = 0; i < phim; i++) {
                 permutedSlots[i] = slotValues[perm[i]];
             }
-            ChineseRemainderTransformFTT<NativeVector>().InverseTransformFromBitReverse(
-                    permutedSlots, m_initRoot[modulusM], m, &slotValues);
-        } else {
-            ChineseRemainderTransformFTT<NativeVector>().InverseTransformFromBitReverse(
-                    slotValues, m_initRoot[modulusM], m, &slotValues);
+            ChineseRemainderTransformFTT<NativeVector>().InverseTransformFromBitReverse(permutedSlots, precomp->root, m,
+                                                                                        &slotValues);
         }
     } else {  // Arbitrary cyclotomic
         // Permute to CRT Order
         NativeVector permutedSlots(phim, modulusNI);
         for (uint32_t i = 0; i < phim; i++) {
-            permutedSlots[i] = slotValues[m_toCRTPerm[m][i]];
+            permutedSlots[i] = slotValues[perm[i]];
         }
 
         slotValues = ChineseRemainderTransformArb<NativeVector>().InverseTransform(
-                permutedSlots, m_initRoot[modulusM], m_bigModulus[modulusM], m_bigRoot[modulusM], m);
+                permutedSlots, precomp->root, precomp->bigModulus, precomp->bigRoot, m);
     }
 }
 
@@ -443,12 +428,9 @@ void PackedEncoding::Unpack(P* ring, const PlaintextModulus& modulus) const {
     uint32_t m = ring->GetCyclotomicOrder();  // cyclotomic order
     NativeInteger modulusNI(modulus);         // native int modulus
 
-    const ModulusM modulusM = {modulusNI, m};
-
     // Do the precomputation if not initialized
-    if (this->m_initRoot[modulusM].GetMSB() == 0) {
-        SetParams(m, EncodingParams(std::make_shared<EncodingParamsImpl>(modulus)));
-    }
+    const auto precomp = GetPrecomp(m, modulus);
+    const std::vector<uint32_t>& perm = precomp->fromCRTPerm;
 
     uint32_t phim = ring->GetRingDimension();  // ring dimension
 
@@ -465,20 +447,16 @@ void PackedEncoding::Unpack(P* ring, const PlaintextModulus& modulus) const {
     // Transform Coeff to Eval
     NativeVector permutedSlots(phim, modulusNI);
     if (IsPowerOfTwo(m)) {
-        ChineseRemainderTransformFTT<NativeVector>().ForwardTransformToBitReverse(packedVector, m_initRoot[modulusM], m,
+        ChineseRemainderTransformFTT<NativeVector>().ForwardTransformToBitReverse(packedVector, precomp->root, m,
                                                                                   &permutedSlots);
     } else {  // Arbitrary cyclotomic
         permutedSlots = ChineseRemainderTransformArb<NativeVector>().ForwardTransform(
-                packedVector, m_initRoot[modulusM], m_bigModulus[modulusM], m_bigRoot[modulusM], m);
+                packedVector, precomp->root, precomp->bigModulus, precomp->bigRoot, m);
     }
 
-    if (m_fromCRTPerm[m].size() > 0) {
-        // Permute to automorphism Order
-        for (uint32_t i = 0; i < phim; i++) {
-            packedVector[i] = permutedSlots[m_fromCRTPerm[m][i]];
-        }
-    } else {
-        packedVector = permutedSlots;
+    // Permute to automorphism Order
+    for (uint32_t i = 0; i < phim; i++) {
+        packedVector[i] = permutedSlots[perm[i]];
     }
 
     OPENFHE_DEBUG(packedVector);
@@ -492,56 +470,16 @@ void PackedEncoding::Unpack(P* ring, const PlaintextModulus& modulus) const {
     ring->SetValues(std::move(packedVectorRing), Format::COEFFICIENT);
 }
 
-void PackedEncoding::SetParams_2n(uint32_t m, NativeInteger modulusNI) {
-    if (!MillerRabinPrimalityTest(modulusNI)) {
-        OPENFHE_THROW("The modulus value is [" + modulusNI.ToString() + "]. It must be prime.");
-    }
-
-    const ModulusM modulusM = {modulusNI, m};
-
-    // Power of two: m/2-point FTT. So we need the mth root of unity
-    m_initRoot[modulusM] = RootOfUnity<NativeInteger>(m, modulusNI);
-
-    // Create the permutations that interchange the automorphism and crt ordering
-    // First we create the cyclic group generated by 5 and then adjoin the
-    // co-factor by multiplying by (-1)
-
-    uint32_t phim = (m >> 1);
-    uint32_t phim_by_2 = (m >> 2);
-
-    m_toCRTPerm[m] = std::vector<uint32_t>(phim);
-    m_fromCRTPerm[m] = std::vector<uint32_t>(phim);
-
-    uint32_t curr_index = 1;
-    uint32_t logn = std::round(std::log2(m / 2));
-    for (uint32_t i = 0; i < phim_by_2; i++) {
-        m_toCRTPerm[m][ReverseBits((curr_index - 1) / 2, logn)] = i;
-        m_fromCRTPerm[m][i] = ReverseBits((curr_index - 1) / 2, logn);
-
-        uint32_t cofactor_index = curr_index * (m - 1) % m;
-
-        m_toCRTPerm[m][ReverseBits((cofactor_index - 1) / 2, logn)] = i + phim_by_2;
-        m_fromCRTPerm[m][i + phim_by_2] = ReverseBits((cofactor_index - 1) / 2, logn);
-
-        curr_index = curr_index * 5 % m;
-    }
-}
-
-void PackedEncoding::SetParams_2n(uint32_t m, EncodingParams params) {
+void PackedEncoding::SetParams_2n(uint32_t m, EncodingParams params, PackedEncodingPrecomp& precomp) {
     NativeInteger modulusNI(params->GetPlaintextModulus());  // native int modulus
 
     if (!MillerRabinPrimalityTest(modulusNI)) {
         OPENFHE_THROW("The modulus value is [" + modulusNI.ToString() + "]. It must be prime.");
     }
 
-    const ModulusM modulusM = {modulusNI, m};
-
     // Power of two: m/2-point FTT. So we need the mth root of unity
     if (params->GetPlaintextRootOfUnity() == 0) {
-        m_initRoot[modulusM] = RootOfUnity<NativeInteger>(m, modulusNI);
-        params->SetPlaintextRootOfUnity(m_initRoot[modulusM]);
-    } else {
-        m_initRoot[modulusM] = params->GetPlaintextRootOfUnity();
+        params->SetPlaintextRootOfUnity(RootOfUnity<NativeInteger>(m, modulusNI));
     }
 
     // Create the permutations that interchange the automorphism and crt ordering
@@ -550,19 +488,19 @@ void PackedEncoding::SetParams_2n(uint32_t m, EncodingParams params) {
     uint32_t phim = (m >> 1);
     uint32_t phim_by_2 = (m >> 2);
 
-    m_toCRTPerm[m] = std::vector<uint32_t>(phim);
-    m_fromCRTPerm[m] = std::vector<uint32_t>(phim);
+    precomp.toCRTPerm = std::vector<uint32_t>(phim);
+    precomp.fromCRTPerm = std::vector<uint32_t>(phim);
 
     uint32_t curr_index = 1;
     uint32_t logn = std::round(std::log2(m >> 1));
     for (uint32_t i = 0; i < phim_by_2; i++) {
-        m_toCRTPerm[m][ReverseBits((curr_index - 1) / 2, logn)] = i;
-        m_fromCRTPerm[m][i] = ReverseBits((curr_index - 1) / 2, logn);
+        precomp.toCRTPerm[ReverseBits((curr_index - 1) / 2, logn)] = i;
+        precomp.fromCRTPerm[i] = ReverseBits((curr_index - 1) / 2, logn);
 
         uint32_t cofactor_index = curr_index * (m - 1) % m;
 
-        m_toCRTPerm[m][ReverseBits((cofactor_index - 1) / 2, logn)] = i + phim_by_2;
-        m_fromCRTPerm[m][i + phim_by_2] = ReverseBits((cofactor_index - 1) / 2, logn);
+        precomp.toCRTPerm[ReverseBits((cofactor_index - 1) / 2, logn)] = i + phim_by_2;
+        precomp.fromCRTPerm[i + phim_by_2] = ReverseBits((cofactor_index - 1) / 2, logn);
 
         curr_index = curr_index * 5 % m;
     }
