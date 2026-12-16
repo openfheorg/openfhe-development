@@ -38,9 +38,13 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <sstream>
 #include <string>
+#include <thread>
+#include <utility>
 #include <vector>
 
+#include "cereal/archives/portable_binary.hpp"
 #include "encoding/encodings.h"
 #include "gtest/gtest.h"
 #include "lattice/lat-hal.h"
@@ -308,6 +312,148 @@ TEST_F(UTGENERAL_ENCODING, packed_int_ptxt_encoding_DCRTPoly_prime_cyclotomics_n
     se.SetLength(vectorOfInts1.size());
 
     EXPECT_EQ(se.GetPackedValue(), vectorOfInts1) << "packed int - prime cyclotomics";
+}
+
+namespace {
+
+std::shared_ptr<ILNativeParams> MakeArbNativeParams(uint32_t m) {
+    const NativeInteger q = LastPrime<NativeInteger>(50, 2 * m);
+    return std::make_shared<ILNativeParams>(m, q, RootOfUnity<NativeInteger>(2 * m, q));
+}
+
+// multiplies without an NTT, which would use the cached tables under test
+bool CheckSlotwiseProduct(uint32_t m, const EncodingParams& ep) {
+    const uint32_t n = m / 2;
+    const uint64_t t = ep->GetPlaintextModulus();
+    const auto params = std::make_shared<ILNativeParams>(m, LastPrime<NativeInteger>(50, m));
+
+    std::vector<int64_t> a(n), b(n), expected(n);
+    for (uint32_t i = 0; i < n; ++i) {
+        a[i] = i + 1;
+        b[i] = 2 * i + 3;
+        expected[i] = a[i] * b[i];
+    }
+    PackedEncoding pa(params, ep, a);
+    PackedEncoding pb(params, ep, b);
+    pa.Encode();
+    pb.Encode();
+
+    const auto& x = pa.GetElement<NativePoly>();
+    const auto& y = pb.GetElement<NativePoly>();
+    std::vector<uint64_t> product(n, 0);
+    for (uint32_t i = 0; i < n; ++i) {
+        for (uint32_t j = 0; j < n; ++j) {
+            const uint64_t term = x[i].ConvertToInt<uint64_t>() * y[j].ConvertToInt<uint64_t>() % t;
+            const uint32_t k = (i + j) % n;
+            product[k] = (product[k] + (i + j < n ? term : t - term)) % t;
+        }
+    }
+    NativeVector values(n, params->GetModulus());
+    for (uint32_t i = 0; i < n; ++i)
+        values[i] = NativeInteger(product[i]);
+
+    PackedEncoding result(params, ep);
+    result.GetElement<NativePoly>().SetValues(std::move(values), Format::COEFFICIENT);
+    result.Decode();
+    return result.GetPackedValue() == expected;
+}
+
+}  // namespace
+
+// m = 46 has several generators below its totient, unlike m = 22
+TEST_F(UTGENERAL_ENCODING, packed_encoding_same_slot_order_for_equal_params) {
+    const uint32_t m = 46;
+    const PlaintextModulus p = 277;
+    const auto params = MakeArbNativeParams(m);
+
+    std::vector<int64_t> vectorOfInts(GetTotient(m));
+    for (size_t i = 0; i < vectorOfInts.size(); ++i)
+        vectorOfInts[i] = i + 1;
+
+    for (uint32_t rep = 0; rep < 20; ++rep) {
+        EncodingParams ep1(std::make_shared<EncodingParamsImpl>(p));
+        EncodingParams ep2(std::make_shared<EncodingParamsImpl>(p));
+
+        PackedEncoding encoded(params, ep1, vectorOfInts);
+        encoded.Encode();
+        PackedEncoding decoded(params, ep2);
+        decoded.GetElement<NativePoly>() = encoded.GetElement<NativePoly>();
+        decoded.Decode();
+        ASSERT_EQ(decoded.GetPackedValue(), vectorOfInts) << "repetition " << rep;
+    }
+}
+
+TEST_F(UTGENERAL_ENCODING, packed_encoding_same_slot_order_for_threads) {
+    const uint32_t m = 46;
+    const PlaintextModulus p = 277;
+    const uint32_t numThreads = 8;
+    const auto params = MakeArbNativeParams(m);
+
+    std::vector<int64_t> vectorOfInts(GetTotient(m));
+    for (size_t i = 0; i < vectorOfInts.size(); ++i)
+        vectorOfInts[i] = i + 1;
+
+    for (uint32_t rep = 0; rep < 20; ++rep) {
+        EncodingParams ep(std::make_shared<EncodingParamsImpl>(p));
+        std::vector<std::shared_ptr<PackedEncoding>> encodings;
+        for (uint32_t i = 0; i < numThreads; ++i)
+            encodings.push_back(std::make_shared<PackedEncoding>(params, ep, vectorOfInts));
+
+        std::vector<std::thread> threads;
+        for (auto& encoding : encodings)
+            threads.emplace_back([encoding] { encoding->Encode(); });
+        for (auto& thread : threads)
+            thread.join();
+
+        for (auto& encoding : encodings) {
+            encoding->Decode();
+            ASSERT_EQ(encoding->GetPackedValue(), vectorOfInts) << "repetition " << rep;
+        }
+    }
+}
+
+// NTT tables are cached by modulus and ring dimension, so each case needs its own plaintext modulus
+TEST_F(UTGENERAL_ENCODING, packed_encoding_params_used_at_two_orders) {
+    EncodingParams ep(std::make_shared<EncodingParamsImpl>(7681));
+    PackedEncoding::SetParams(16, ep);
+    EXPECT_TRUE(CheckSlotwiseProduct(16, ep));
+    EXPECT_TRUE(CheckSlotwiseProduct(32, ep));
+    EXPECT_TRUE(CheckSlotwiseProduct(32, std::make_shared<EncodingParamsImpl>(7681))) << "new parameters";
+    EXPECT_TRUE(CheckSlotwiseProduct(16, ep)) << "first order again";
+
+    EncodingParams original(std::make_shared<EncodingParamsImpl>(12289));
+    PackedEncoding::SetParams(16, original);
+    EXPECT_TRUE(CheckSlotwiseProduct(32, std::make_shared<EncodingParamsImpl>(*original))) << "copied parameters";
+
+    EncodingParams source(std::make_shared<EncodingParamsImpl>(40961));
+    PackedEncoding::SetParams(16, source);
+    EncodingParams assigned(std::make_shared<EncodingParamsImpl>());
+    *assigned = *source;
+    EXPECT_TRUE(CheckSlotwiseProduct(32, assigned)) << "assigned parameters";
+}
+
+TEST_F(UTGENERAL_ENCODING, packed_encoding_precomp_after_assignment_and_load) {
+    const uint32_t m = 46;
+    const PlaintextModulus p = 277;
+
+    EncodingParams ep(std::make_shared<EncodingParamsImpl>(p));
+    PackedEncoding::SetParams(m, ep);
+    ASSERT_NE(ep->GetPackedEncodingPrecomp(), nullptr);
+
+    EncodingParams assigned(std::make_shared<EncodingParamsImpl>(*ep));
+    EXPECT_EQ(assigned->GetPackedEncodingPrecomp(), ep->GetPackedEncodingPrecomp());
+    *assigned = EncodingParamsImpl(p);
+    EXPECT_EQ(assigned->GetPackedEncodingPrecomp(), nullptr);
+
+    std::stringstream stream;
+    {
+        cereal::PortableBinaryOutputArchive archive(stream);
+        archive(EncodingParamsImpl(p, 0, 7));
+    }
+    cereal::PortableBinaryInputArchive archive(stream);
+    archive(*ep);
+    EXPECT_EQ(ep->GetPlaintextGenerator(), 7U);
+    EXPECT_EQ(ep->GetPackedEncodingPrecomp(), nullptr);
 }
 
 #if NATIVEINT == 128

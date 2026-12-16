@@ -96,6 +96,7 @@ class EncodingParamsImpl : public lbcrypto::Serializable {
         m_plaintextBigRootOfUnity = rhs.m_plaintextBigRootOfUnity;
         m_plaintextGenerator = rhs.m_plaintextGenerator;
         m_batchSize = rhs.m_batchSize;
+        m_packedEncodingPrecomp = rhs.GetPackedEncodingPrecomp();
     }
 
     /**
@@ -110,6 +111,7 @@ class EncodingParamsImpl : public lbcrypto::Serializable {
         m_plaintextBigRootOfUnity = std::move(rhs.m_plaintextBigRootOfUnity);
         m_plaintextGenerator = std::move(rhs.m_plaintextGenerator);
         m_batchSize = rhs.m_batchSize;
+        m_packedEncodingPrecomp = std::move(rhs.m_packedEncodingPrecomp);
     }
 
     /**
@@ -125,6 +127,7 @@ class EncodingParamsImpl : public lbcrypto::Serializable {
         m_plaintextBigRootOfUnity = rhs.m_plaintextBigRootOfUnity;
         m_plaintextGenerator = rhs.m_plaintextGenerator;
         m_batchSize = rhs.m_batchSize;
+        SetPackedEncodingPrecomp(rhs.GetPackedEncodingPrecomp());
         return *this;
     }
 
@@ -306,6 +309,7 @@ class EncodingParamsImpl : public lbcrypto::Serializable {
         ar(::cereal::make_nvp("bru", m_plaintextBigRootOfUnity));
         ar(::cereal::make_nvp("g", m_plaintextGenerator));
         ar(::cereal::make_nvp("bs", m_batchSize));
+        SetPackedEncodingPrecomp(nullptr);
     }
 
     std::string SerializedObjectName() const {

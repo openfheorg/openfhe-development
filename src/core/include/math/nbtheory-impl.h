@@ -131,21 +131,18 @@ static IntType FindGenerator(const IntType& q) {
 }
 
 /*
- A helper function for arbitrary cyclotomics. This finds a generator for any
- composite q (cyclic group). Input: BigInteger q (cyclic group). Output: A
- generator of q
+ A helper function for arbitrary cyclotomics. Finds a generator for any composite q (cyclic group).
  */
 template <typename IntType>
 IntType FindGeneratorCyclic(const IntType& q) {
     IntType phi_q(GetTotient(q.ConvertToInt()));
-    IntType phi_q_m1(GetTotient(q.ConvertToInt()));
     std::set<IntType> primeFactors;
     PrimeFactorize<IntType>(phi_q, primeFactors);
     uint32_t cnt;
-    IntType gen;
+    IntType gen(0);
     do {
         cnt = 0;
-        gen = RNG(phi_q_m1) + IntType(1);  // gen is random in [1, phi(q)]
+        gen += IntType(1);
 
         // Generator must lie in the group!
         if (GreatestCommonDivisor<IntType>(gen, q) != IntType(1))

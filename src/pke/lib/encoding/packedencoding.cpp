@@ -285,8 +285,9 @@ std::shared_ptr<const PackedEncodingPrecomp> PackedEncoding::GetPrecomp(uint32_t
                                                                         const PlaintextModulus& modulus) const {
     auto precomp = encodingParams->GetPackedEncodingPrecomp();
     if (!precomp || precomp->m != m || precomp->modulus != NativeInteger(modulus)) {
-        auto params = std::make_shared<EncodingParamsImpl>(*encodingParams);
-        params->SetPlaintextModulus(modulus);
+        // the root and generator in encodingParams may belong to the order and modulus of the existing block
+        auto params = precomp ? std::make_shared<EncodingParamsImpl>(modulus) :
+                                std::make_shared<EncodingParamsImpl>(*encodingParams);
         SetParams(m, params);
         precomp = params->GetPackedEncodingPrecomp();
         encodingParams->SetPackedEncodingPrecomp(precomp);
@@ -320,19 +321,13 @@ void PackedEncoding::Pack(P* ring, const PlaintextModulus& modulus) const {
 
     // Transform Eval to Coeff
     if (IsPowerOfTwo(m)) {
-        if (perm.size() > 0) {
-            // Permute to CRT Order
-            NativeVector permutedSlots(phim, modulusNI);
-
-            for (uint32_t i = 0; i < phim; i++) {
-                permutedSlots[i] = slotValues[perm[i]];
-            }
-            ChineseRemainderTransformFTT<NativeVector>().InverseTransformFromBitReverse(permutedSlots, precomp->root, m,
-                                                                                        &slotValues);
-        } else {
-            ChineseRemainderTransformFTT<NativeVector>().InverseTransformFromBitReverse(slotValues, precomp->root, m,
-                                                                                        &slotValues);
+        // Permute to CRT Order
+        NativeVector permutedSlots(phim, modulusNI);
+        for (uint32_t i = 0; i < phim; i++) {
+            permutedSlots[i] = slotValues[perm[i]];
         }
+        ChineseRemainderTransformFTT<NativeVector>().InverseTransformFromBitReverse(permutedSlots, precomp->root, m,
+                                                                                    &slotValues);
     } else {  // Arbitrary cyclotomic
         // Permute to CRT Order
         NativeVector permutedSlots(phim, modulusNI);
@@ -374,18 +369,13 @@ void PackedEncoding::PackNativeVector(const PlaintextModulus& modulus, uint32_t 
     if (IsPowerOfTwo(m)) {
         if (modulusNI.GetMSB() <= MAX_MODULUS_SIZE32) {
             NativeVector32 slots32(phim, NativeInteger32(static_cast<uint32_t>(modulus)));
-            if (perm.size() > 0) {
-                for (uint32_t i = 0; i < phim; i++)
-                    slots32[i] = NativeInteger32(slotValues[perm[i]].ConvertToInt<uint32_t>());
-            } else {
-                for (uint32_t i = 0; i < phim; i++)
-                    slots32[i] = NativeInteger32(slotValues[i].ConvertToInt<uint32_t>());
-            }
+            for (uint32_t i = 0; i < phim; i++)
+                slots32[i] = NativeInteger32(slotValues[perm[i]].ConvertToInt<uint32_t>());
             ChineseRemainderTransformFTT<NativeVector32>().InverseTransformFromBitReverseInPlace(
                     NativeInteger32(precomp->root.ConvertToInt<uint32_t>()), m, &slots32);
             for (uint32_t i = 0; i < phim; i++)
                 slotValues[i] = NativeInteger(slots32[i].ConvertToInt());
-        } else if (perm.size() > 0) {
+        } else {
             // Permute to CRT Order
             NativeVector permutedSlots(phim, modulusNI);
 
@@ -393,9 +383,6 @@ void PackedEncoding::PackNativeVector(const PlaintextModulus& modulus, uint32_t 
                 permutedSlots[i] = slotValues[perm[i]];
             }
             ChineseRemainderTransformFTT<NativeVector>().InverseTransformFromBitReverse(permutedSlots, precomp->root, m,
-                                                                                        &slotValues);
-        } else {
-            ChineseRemainderTransformFTT<NativeVector>().InverseTransformFromBitReverse(slotValues, precomp->root, m,
                                                                                         &slotValues);
         }
     } else {  // Arbitrary cyclotomic
@@ -443,13 +430,9 @@ void PackedEncoding::Unpack(P* ring, const PlaintextModulus& modulus) const {
                 packedVector, precomp->root, precomp->bigModulus, precomp->bigRoot, m);
     }
 
-    if (perm.size() > 0) {
-        // Permute to automorphism Order
-        for (uint32_t i = 0; i < phim; i++) {
-            packedVector[i] = permutedSlots[perm[i]];
-        }
-    } else {
-        packedVector = permutedSlots;
+    // Permute to automorphism Order
+    for (uint32_t i = 0; i < phim; i++) {
+        packedVector[i] = permutedSlots[perm[i]];
     }
 
     OPENFHE_DEBUG(packedVector);
