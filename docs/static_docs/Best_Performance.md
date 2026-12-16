@@ -14,8 +14,8 @@ Three CMake options and the choice of compiler have the largest effect.
 **Compiler.** OpenFHE requires GNU C++ 9 or clang 10 at minimum, and performance favors recent releases of either. A recent clang is the recommendation where the choice exists; GCC 12 or later is a sound alternative. The gap between the two is widest on one thread and narrows as threads are added:
 
 * On a 36-core Ice Lake Xeon, clang 18 runs the BGV, BFV and CKKS operations 25 to 35% faster than GCC 14 on one thread. On 36 threads it runs BGV and CKKS multiplication with relinearization 20 to 25% faster, while on CKKS functional bootstrapping the two compilers are within 10% of each other.
-* On the same machine, `binfhe` gates are 7 to 16% slower under GCC 14 than under clang 18 on one thread; on 8 threads the two compilers are within 8% of each other.
-* Older GCC releases fall further behind. On an 8-core i7-9700 desktop, GCC 11 is 24 to 37% slower than clang 15 on `binfhe` gates on one thread, and the two are within about 10% of each other on 8 threads; on CKKS bootstrapping GCC 11 is 5 to 17% slower.
+* On the same machine, `binfhe` gates are 7 to 16% slower under GCC 14 than under clang 18 on one thread; on 8 threads the two compilers are within 5% of each other.
+* Older GCC releases fall further behind. On an 8-core i7-9700 desktop, GCC 11 is 24 to 37% slower than clang 15 on `binfhe` gates on one thread, and the two are within about 6% of each other on 8 threads; on CKKS bootstrapping GCC 11 is 5 to 17% slower.
 
 A configuration that applies all of the above for a build that stays on one machine:
 
@@ -35,12 +35,12 @@ The two bootstrapping methods are GINX, the OpenFHE implementation of the TFHE (
 
 | method | Xeon, 1 thread | Xeon, 8 threads | Xeon, 36 threads | i7, 1 thread | i7, 8 threads | i7 turbo, 1 thread | i7 turbo, 8 threads |
 |---|---|---|---|---|---|---|---|
-| GINX (`STD128`) | 33 ms | 19 ms | 19 ms | 34 ms | 20 ms | 23 ms | 15 ms |
-| LMKCDEY (`STD128_LMKCDEY`) | 37 ms | 24 ms | 25 ms | 38 ms | 28 ms | 25 ms | 19 ms |
+| GINX (`STD128`) | 33 ms | 19 ms | 18 ms | 34 ms | 20 ms | 22 ms | 15 ms |
+| LMKCDEY (`STD128_LMKCDEY`) | 37 ms | 24 ms | 25 ms | 37 ms | 27 ms | 24 ms | 19 ms |
 
 This table and every measurement in this document come from two machines, both built with `WITH_NATIVEOPT=ON`: a two-socket Intel Xeon Platinum 8360Y (Ice Lake, 36 cores per socket, no SMT, 128 GB of memory) with clang 18, and an 8-core Intel Core i7-9700 desktop (64 GB) running Ubuntu with clang 15. Both hold every core at its base clock with turbo disabled, 2.4 GHz on the Xeon and 3.0 GHz on the i7, which makes the numbers repeatable from run to run; at these clocks the two machines are within about 10% of each other on one thread. A desktop or laptop at its turbo clock is correspondingly faster: with turbo enabled the same i7 runs one core at 4.7 GHz and takes about two thirds of the time on one thread, while at 8 threads its all-core clock settles near 3.8 to 4.2 GHz under load and the gain is 10 to 30%.
 
-Use GINX: from 8 threads on it is the faster method on every predefined set, an LMKCDEY gate taking 1.1 to 1.4 times as long on the two-input sets and 1.1 to 2.6 times as long on the three- and four-input ones. Single-threaded the two-input sets are closer, an LMKCDEY gate taking 0.96 to 1.17 times as long and leading only on `STD256Q`, while on the three- and four-input sets it takes 1.1 to 2.5 times as long. A single gate gains little from more than about 8 threads under any method, because the blind rotation parallelizes over the gadget digits of one ciphertext and there are only a handful of those: on the Xeon, 36 threads take within 5% of the 8-thread time on most predefined sets and 5 to 21% less on the rest, most of them at the 256-bit level. Running many gates concurrently at the application level is the way to use a larger machine, with `OMP_NUM_THREADS` kept small so the per-gate teams do not oversubscribe the cores. Setting `OMP_NUM_THREADS=1` gives the same runtimes as a build with `WITH_OPENMP=OFF`.
+Use GINX: from 8 threads on it is the faster method on every predefined set, an LMKCDEY gate on the i7 taking 1.1 to 1.6 times as long on the two-input sets and 1.1 to 2.2 times as long on the three- and four-input ones. Single-threaded the two methods are close, an LMKCDEY gate taking 0.96 to 1.14 times as long on the two-input sets and leading on `STD128Q`, `STD256Q` and `LPF_STD256Q`, and 0.95 to 2.0 times as long on the three- and four-input sets. A single gate gains little from more than about 8 threads under any method, because the blind rotation parallelizes over the gadget digits of one ciphertext and there are only a handful of those: on the Xeon, 36 threads take within 5% of the 8-thread time on most predefined sets and 6 to 9% less on the rest, most of them at the 256-bit level. Running many gates concurrently at the application level is the way to use a larger machine, with `OMP_NUM_THREADS` kept small so the per-gate teams do not oversubscribe the cores. Setting `OMP_NUM_THREADS=1` gives the same runtimes as a build with `WITH_OPENMP=OFF`.
 
 ## BGV, BFV and CKKS (the `pke` module)
 
