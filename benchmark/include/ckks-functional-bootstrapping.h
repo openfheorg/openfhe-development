@@ -33,6 +33,7 @@
 #define BENCHMARK_INCLUDE_CKKS_FUNCTIONAL_BOOTSTRAPPING_H_
 
 #include <algorithm>
+#include <cmath>
 #include <complex>
 #include <cstdint>
 #include <exception>
@@ -224,6 +225,227 @@ static CryptoContext<DCRTPoly> GenFBTContext(const fbt_config& t, uint32_t numSl
             ->Unit(benchmark::kSecond)
             ->Iterations(4)
             ->Apply(ArbLUTBitsFA);
+}
+
+struct sign_config {
+    SecretKeyDist skd;
+    uint32_t inputBits;
+    uint32_t digitBits;
+    uint32_t numSlots;
+    uint32_t ringDim;
+    uint32_t dnum;
+    std::vector<uint32_t> lvlb;
+    uint32_t logq;
+    double scaleTHI;
+    double scaleStepTHI;
+    uint32_t firstModBits = 0;
+};
+
+[[maybe_unused]] static void FBTSign(benchmark::State& state, const sign_config& s) {
+    const uint32_t paddedBits = (s.inputBits + s.digitBits - 1) / s.digitBits * s.digitBits;
+    const uint32_t logQ = paddedBits - s.digitBits + s.logq;
+    const uint32_t firstBits = s.firstModBits ? s.firstModBits : s.logq;
+    const uint32_t lvlsAfter = (paddedBits + 15 > firstBits) ? (paddedBits + 15 - firstBits + s.logq - 1) / s.logq : 0;
+    const BigInteger pInput(BigInteger(1) << s.inputBits);
+    const fbt_config t{s.skd,
+                       FA,
+                       BigInteger(1) << (logQ + 10),
+                       BigInteger(1) << paddedBits,
+                       BigInteger(1) << s.digitBits,
+                       BigInteger(1) << logQ,
+                       BigInteger(1) << s.logq,
+                       s.scaleTHI,
+                       s.scaleStepTHI,
+                       1,
+                       s.numSlots,
+                       s.ringDim,
+                       s.dnum,
+                       s.lvlb};
+
+    bool flagSP = (t.numSlots <= t.ringDim / 2);  // sparse packing
+
+    auto numSlotsCKKS = flagSP ? t.numSlots : t.numSlots / 2;
+
+    auto b = t.POutput.ConvertToInt<int64_t>();
+
+    auto funcMod = [b](int64_t x) -> int64_t {
+        return (x % b);
+    };
+    auto funcStep = [b](int64_t x) -> int64_t {
+        return x >= (b / 2);
+    };
+
+    // inputs of 64 bits are passed as int64_t values of the same residue modulo 2^64
+    const uint32_t signBit = s.inputBits - 1;
+    const uint64_t half = uint64_t(1) << signBit;
+    const uint64_t maxInput = (s.inputBits == 64) ? static_cast<uint64_t>(-1) : (uint64_t(1) << s.inputBits) - 1;
+    const std::vector<int64_t> pattern = {
+            static_cast<int64_t>(half),    static_cast<int64_t>(half + 1), static_cast<int64_t>(half - 1), 0, 3, 33, 64,
+            static_cast<int64_t>(maxInput)};
+    // iteration i starts the pattern at its i-th value, so that the rows with fewer values than the pattern check
+    // inputs of both signs over their iterations
+    auto inputFor = [&](size_t iteration) {
+        std::vector<int64_t> v(pattern);
+        std::rotate(v.begin(), v.begin() + iteration % v.size(), v.end());
+        if (v.size() < t.numSlots)
+            v = Fill<int64_t>(v, t.numSlots);
+        v.resize(t.numSlots);
+        return v;
+    };
+
+    std::vector<int64_t> coeffintMod;
+    std::vector<std::complex<double>> coeffcompMod;
+    std::vector<std::complex<double>> coeffcompStep;
+    bool binaryLUT = (t.POutput.ConvertToInt() == 2) && (t.order == 1);
+    if (binaryLUT) {
+        coeffintMod = {funcMod(1), funcMod(0) - funcMod(1)};  // coeffs for [1, cos^2(pi x)], not [1, cos(2pi x)]
+    } else {
+        coeffcompMod =
+                GetHermiteTrigCoefficients(funcMod, t.POutput.ConvertToInt(), t.order, t.scaleTHI);  // divided by 2
+        coeffcompStep = GetHermiteTrigCoefficients(funcStep, t.POutput.ConvertToInt(), t.order,
+                                                   t.scaleStepTHI);  // divided by 2
+    }
+
+    uint32_t dcrtBits = t.Bigq.GetMSB() - 1;
+
+    uint32_t depth = lvlsAfter;
+    if (binaryLUT)
+        depth += FHECKKSRNS::GetFBTDepth(t.lvlb, coeffintMod, t.POutput, t.order, t.skd);
+    else
+        depth += FHECKKSRNS::GetFBTDepth(t.lvlb, coeffcompMod, t.POutput, t.order, t.skd);
+
+    CryptoContext<DCRTPoly> cc;
+    try {
+        cc = GenFBTContext(t, numSlotsCKKS, depth, firstBits);
+    } catch (const std::exception& e) {
+        state.SkipWithError(e.what());
+        CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
+        return;
+    }
+
+    auto keyPair = cc->KeyGen();
+
+    if (binaryLUT)
+        cc->EvalFBTSetup(coeffintMod, numSlotsCKKS, t.POutput, t.PInput, t.Bigq, keyPair.publicKey, {0, 0}, t.lvlb,
+                         lvlsAfter, 0, t.order, t.numSlots);
+    else
+        cc->EvalFBTSetup(coeffcompMod, numSlotsCKKS, t.POutput, t.PInput, t.Bigq, keyPair.publicKey, {0, 0}, t.lvlb,
+                         lvlsAfter, 0, t.order, t.numSlots);
+
+    cc->EvalBootstrapKeyGen(keyPair.secretKey, numSlotsCKKS);
+    cc->EvalMultKeyGen(keyPair.secretKey);
+
+    auto ep = SchemeletRLWEMP::GetElementParams(keyPair.secretKey, depth);
+
+    // an input of B bits encrypted with plaintext modulus 2^B is the input shifted to the padded size
+    auto epEnc = SchemeletRLWEMP::GetElementParams(keyPair.secretKey, depth - lvlsAfter);
+
+    const bool checkgt2 = t.POutput.ConvertToInt() > 2;
+    const uint32_t pDigitBits = t.POutput.GetMSB() - 1;
+
+    std::vector<Poly> ctxtBFV;
+    BigInteger Q;
+    BigInteger PInput;
+    size_t iteration = 0;
+    int64_t wrong = 0;
+
+    for (auto _ : state) {
+        state.PauseTiming();
+        const auto x = inputFor(iteration++);
+        ctxtBFV = SchemeletRLWEMP::EncryptCoeff(x, t.QBFVInit, pInput, keyPair.secretKey, epEnc);
+        SchemeletRLWEMP::ModSwitch(ctxtBFV, t.Q, t.QBFVInit);
+        state.ResumeTiming();
+
+        Q = t.Q;
+        PInput = t.PInput;
+        uint32_t QBFVBits = t.Q.GetMSB() - 1;
+
+        std::vector<int64_t> coeffint = coeffintMod;
+        std::vector<std::complex<double>> coeffcomp = coeffcompMod;
+        uint64_t scaleTHI = t.scaleTHI;
+        bool step = false;
+        bool go = QBFVBits > dcrtBits;
+        size_t levelsToDrop = 0;
+
+        while (go) {
+            auto encryptedDigit = ctxtBFV;
+
+            // Apply mod q
+            encryptedDigit[0].SwitchModulus(t.Bigq, 1, 0, 0);
+            encryptedDigit[1].SwitchModulus(t.Bigq, 1, 0, 0);
+
+            auto ctxt = SchemeletRLWEMP::ConvertRLWEToCKKS(*cc, encryptedDigit, keyPair.publicKey, t.Bigq, numSlotsCKKS,
+                                                           depth);
+
+            // Bootstrap the digit.
+            Ciphertext<DCRTPoly> ctxtAfterFBT;
+            if (binaryLUT)
+                ctxtAfterFBT =
+                        cc->EvalFBT(ctxt, coeffint, pDigitBits, ep->GetModulus(), scaleTHI, levelsToDrop, t.order);
+            else
+                ctxtAfterFBT =
+                        cc->EvalFBT(ctxt, coeffcomp, pDigitBits, ep->GetModulus(), scaleTHI, levelsToDrop, t.order);
+
+            // converted modulo the initial Q, where every digit has the scale of the input, then reduced to the
+            // current modulus
+            auto polys = SchemeletRLWEMP::ConvertCKKSToRLWE(ctxtAfterFBT, t.Q);
+            polys[0].SwitchModulus(Q, 1, 0, 0);
+            polys[1].SwitchModulus(Q, 1, 0, 0);
+
+            if (!step) {
+                BigInteger QNew = Q >> pDigitBits;
+
+                // Subtract digit and switch mod from Q to QNew for BFV ciphertext
+                ctxtBFV[0] = (ctxtBFV[0] - polys[0]).MultiplyAndRound(QNew, Q);
+                ctxtBFV[0].SwitchModulus(QNew, 1, 0, 0);
+                ctxtBFV[1] = (ctxtBFV[1] - polys[1]).MultiplyAndRound(QNew, Q);
+                ctxtBFV[1].SwitchModulus(QNew, 1, 0, 0);
+                Q >>= pDigitBits;
+                PInput >>= pDigitBits;
+                QBFVBits -= pDigitBits;
+            } else {
+                ctxtBFV[0] = std::move(polys[0]);
+                ctxtBFV[1] = std::move(polys[1]);
+            }
+
+            go = QBFVBits > dcrtBits;
+
+            // the top digit goes through the step function instead of the floor
+            if (checkgt2 && !go && !step) {
+                if (!binaryLUT)
+                    coeffcomp = coeffcompStep;
+                scaleTHI = t.scaleStepTHI;
+                step = true;
+                go = true;
+                int64_t lvlsToDrop = GetMultiplicativeDepthByCoeffVector(coeffcompMod, true) -
+                                     GetMultiplicativeDepthByCoeffVector(coeffcompStep, true);
+                if (coeffcompMod.size() > 4 && lvlsToDrop > 0)
+                    levelsToDrop = lvlsToDrop;
+            }
+        }
+
+        state.PauseTiming();
+        auto computed =
+                SchemeletRLWEMP::DecryptCoeff(ctxtBFV, Q, PInput, keyPair.secretKey, ep, numSlotsCKKS, t.numSlots);
+        for (size_t i = 0; i < x.size(); ++i)
+            wrong += (computed[i] != static_cast<int64_t>((static_cast<uint64_t>(x[i]) >> signBit) & 1));
+        state.ResumeTiming();
+    }
+    // wrong signs over all iterations
+    state.counters["wrong"] = wrong;
+
+    CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
+}
+
+[[maybe_unused]] static void RegisterSignBenchmarks(const std::vector<sign_config>& table, const std::string& prefix) {
+    for (const auto& s : table) {
+        std::string name = prefix + (s.skd == HT ? "HT" : "SE") + "/bits:" + std::to_string(s.inputBits) +
+                           "/digit:" + std::to_string(s.digitBits) + "/slots:" + std::to_string(s.numSlots) +
+                           "/logN:" + std::to_string(static_cast<uint32_t>(std::log2(s.ringDim))) +
+                           "/dnum:" + std::to_string(s.dnum) +
+                           (s.firstModBits ? "/first:" + std::to_string(s.firstModBits) : std::string());
+        benchmark::RegisterBenchmark(name, FBTSign, s)->Unit(benchmark::kSecond)->Iterations(4);
+    }
 }
 
 #endif  // BENCHMARK_INCLUDE_CKKS_FUNCTIONAL_BOOTSTRAPPING_H_
