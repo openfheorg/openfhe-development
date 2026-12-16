@@ -179,7 +179,8 @@ class PackedEncoding : public PlaintextImpl {
     }
 
     /**
-     * @brief Method to set encoding params
+     * @brief Method to set encoding params. Recomputes the roots, big modulus and generator if the root in params is
+     * not valid for m and the plaintext modulus.
      * @param m the encoding cyclotomic order.
      * @param params data structure storing encoding parameters
      */

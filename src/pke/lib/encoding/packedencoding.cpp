@@ -38,6 +38,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -52,6 +53,21 @@ namespace {
 // Absolute value in unsigned arithmetic; llabs() is undefined for INT64_MIN
 uint64_t AbsValue(int64_t value) {
     return (value < 0) ? uint64_t(0) - static_cast<uint64_t>(value) : static_cast<uint64_t>(value);
+}
+
+// For m not a power of two, Bluestein's transform needs the square of the root to have order m
+bool IsRootForOrder(const NativeInteger& root, uint32_t m, const NativeInteger& modulus) {
+    const NativeInteger w = IsPowerOfTwo(m) ? root.Mod(modulus) : root.ModExp(NativeInteger(2), modulus);
+    if (w.ModExp(NativeInteger(m), modulus) != NativeInteger(1))
+        return false;
+
+    std::set<NativeInteger> primeFactors;
+    PrimeFactorize<NativeInteger>(NativeInteger(m), primeFactors);
+    for (const auto& factor : primeFactors) {
+        if (w.ModExp(NativeInteger(m).DividedBy(factor), modulus) == NativeInteger(1))
+            return false;
+    }
+    return true;
 }
 
 }  // namespace
@@ -220,6 +236,14 @@ void PackedEncoding::SetParams(uint32_t m, EncodingParams params) {
         current->bigRoot == params->GetPlaintextBigRootOfUnity() &&
         current->generator == params->GetPlaintextGenerator())
         return;
+
+    // the values are left over from another order or modulus
+    if (params->GetPlaintextRootOfUnity() != 0 && !IsRootForOrder(params->GetPlaintextRootOfUnity(), m, modulusNI)) {
+        params->SetPlaintextRootOfUnity(0);
+        params->SetPlaintextBigModulus(0);
+        params->SetPlaintextBigRootOfUnity(0);
+        params->SetPlaintextGenerator(0);
+    }
 
     auto precomp = std::make_shared<PackedEncodingPrecomp>();
 
