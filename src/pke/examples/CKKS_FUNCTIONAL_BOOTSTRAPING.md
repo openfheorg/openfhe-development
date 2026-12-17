@@ -22,7 +22,8 @@ examples on how to run:
 - `ArbitraryLUT`, which applies a function specified as an LUT over an input ciphertext, for various values of the input and output bit-sizes;
 - `MultiValueBootstrapping`, which applies different functions specified as LUTs over the same input ciphertext, reusing intermediate
 computations; it also shows how to apply leveled computations after an LUT evaluation;
-- `MultiPrecisionSign`, which evaluates the sign of a large value using digit decomposition, for various sizes of the digits.
+- `MultiPrecisionSign`, which evaluates the sign of a large value (up to 64 bits) using digit decomposition, for various sizes of
+the digits.
 
 The example file for the Fourier-extension functional bootstrapping is located at
 [FE-functional-bootstrapping-ckks.cpp](FE-functional-bootstrapping-ckks.cpp). It refreshes one CKKS ciphertext and evaluates
@@ -117,6 +118,19 @@ For certain computations, such as sign, we can support LUTs over larger inputs t
 functions. In particular, we achieve this by performing homomorphic digit decomposition using functional bootstrapping for the
 smaller digits, and process these smaller digits separately.
 
+`MultiPrecisionSign` takes inputs of up to 64 bits (the values are passed as `int64_t`). For an input of B bits and digits of d
+bits, the RLWE modulus Q and the modulus q of a digit, which is also the CKKS scaling factor, satisfy log Q - log q = B - d. The
+digits are processed from the least significant one: a functional bootstrapping evaluates the digit, the digit is subtracted,
+and the ciphertext is switched from Q to Q / 2^d. For digits of more than one bit, the top digit goes through a step function.
+
+Each functional bootstrapping has to keep enough CKKS levels for its output modulus to exceed the input space by 15 bits. When
+the first CKKS modulus has the size of q, as in the example, that is floor((B + 14) / log q) levels. Under FLEXIBLEAUTO and
+FLEXIBLEAUTOEXT the first modulus q_0 can be larger than q without costing a level, since the correction is folded into the
+normalization after the modulus raise, and the number of levels kept becomes ceil((B + 15 - log q_0) / log q), or none if
+log q_0 is at least B + 15. Under FIXEDMANUAL and FIXEDAUTO a first modulus that differs from q costs a level. The `FBTSign`
+rows of the [ckks-functional-bootstrapping](../../../benchmark/src/ckks-functional-bootstrapping.cpp) benchmark use a larger
+first modulus where it is faster.
+
 **Secret key distributions**
 
 Functional bootstrapping is supported for sparse secret keys (SPARSE_TERNARY and SPARSE_ENCAPSULATED) and for
@@ -173,10 +187,16 @@ should guarantee correct decryption in RLWE (the error should not corrupt the me
 $\textsf{IND}-\textsf{CPA}^{D}$ security.
 If the output is decrypted under CKKS, noise flooding should be applied in order to achieve $\textsf{IND}-\textsf{CPA}^{D}$
 security.
+The [ckks-functional-bootstrapping](../../../benchmark/src/ckks-functional-bootstrapping.cpp) benchmark lists parameter sets at
+128-bit security chosen for a failure probability of at most 2^-40 per ciphertext, for lookup tables of 1 to 16 bits and for
+the sign of 32- and 64-bit inputs.
 - With a scaling factor fitting on native int size of 64 bits, LUTs up to 14 bits in size are supported. Larger scaling
 factors (e.g., 90 bits) are supported with the COMPOSITESCALING* modes, which represent the scaling factor as a product
 of several smaller primes.
-- The current multiprecision sign evaluation implementation requires that the digit bit size divides the input bit size.
+- The multiprecision sign evaluation requires that the digit bit size divides the bit size of the plaintext space it runs on.
+An input whose size B is not a multiple of the digit size can be encrypted with plaintext modulus 2^B and evaluated over the next
+multiple of the digit size: the input is then shifted up and its sign bit stays the top bit. The `FBTSign` benchmark does this
+for 6-bit digits.
 - In the COMPOSITESCALING* modes, the first modulus has to be at least one bit larger than the scaling factor (whose bit
 length matches the RLWE ciphertext modulus), as required by the parameter generation for composite scaling.
 - The 128-bit build (`NATIVE_SIZE == 128`) is not supported; `EvalFBTSetup` rejects it.

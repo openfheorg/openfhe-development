@@ -355,7 +355,7 @@ std::tuple<Plaintext, Plaintext, Plaintext, Plaintext, Plaintext> serverVerifica
                            serverPlaintextFromClient_Rot, serverPlaintextFromClient_RotNeg);
 }
 int main() {
-    std::cout << "This program requres the subdirectory `" << DATAFOLDER << "' to exist, otherwise you will get "
+    std::cout << "This program requires the subdirectory `" << DATAFOLDER << "' to exist, otherwise you will get "
               << "an error writing serializations." << std::endl;
 
     // Set main params

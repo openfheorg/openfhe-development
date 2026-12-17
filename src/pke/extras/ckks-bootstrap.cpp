@@ -54,9 +54,8 @@ void BootstrapExample(SecretKeyDist secretKeyDist, uint32_t n, uint32_t slots, u
 void BootstrapExampleClean(SecretKeyDist secretKeyDist, uint32_t n, uint32_t slots, uint32_t levelsRemaining);
 
 int main(int argc, char* argv[]) {
-    // MODE - secret key distribution
-    // SPARSE - sparse ternary secrets (with h = 64)
-    // OPTIMIZED - uniform ternary secrets
+    // secret key distribution: SPARSE_TERNARY (Hamming weight 192, not recommended) or UNIFORM_TERNARY;
+    // see CKKS_BOOTSTRAPPING.md
 
     // low-security examples
     // BootstrapExample(SPARSE_TERNARY, 1<<12, 1<<11, 10);
@@ -103,7 +102,7 @@ void BootstrapExample(SecretKeyDist secretKeyDist, uint32_t n, uint32_t slots, u
 #endif
 
     // computes how many levels are needed for
-    uint32_t depth = levelsRemaining + FHECKKSRNS::GetBootstrapDepth(9, levelBudget1, secretKeyDist);
+    uint32_t depth = levelsRemaining + FHECKKSRNS::GetBootstrapDepth(levelBudget1, secretKeyDist);
 
     CCParams<CryptoContextCKKSRNS> parameters;
     parameters.SetMultiplicativeDepth(depth);
@@ -271,7 +270,7 @@ void BootstrapExampleClean(SecretKeyDist secretKeyDist, uint32_t n, uint32_t slo
 #endif
 
     // computes how many levels are needed for
-    uint32_t depth = levelsRemaining + FHECKKSRNS::GetBootstrapDepth(9, levelBudget, secretKeyDist);
+    uint32_t depth = levelsRemaining + FHECKKSRNS::GetBootstrapDepth(levelBudget, secretKeyDist);
 
     CCParams<CryptoContextCKKSRNS> parameters;
     parameters.SetMultiplicativeDepth(depth);
