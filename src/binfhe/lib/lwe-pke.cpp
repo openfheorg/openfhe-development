@@ -248,10 +248,40 @@ void LWEEncryptionScheme::EvalMultConstEq(LWECiphertext& ct1, NativeInteger cnst
 LWECiphertext LWEEncryptionScheme::ModSwitch(NativeInteger q, ConstLWECiphertext& ctQ) const {
     uint32_t n = ctQ->GetLength();
     auto Q = ctQ->GetModulus();
+    const auto& aQ = ctQ->GetA();
+    const NativeInteger halfQ = Q >> 1;
+    const NativeInteger mu = Q.ComputeMu();
+    const bool evenQ = (Q.ConvertToInt() & 0x1) == 0;
     NativeVector a(n, q);
-    for (uint32_t i = 0; i < n; ++i)
-        a[i] = RoundqQ(ctQ->GetA()[i], q, Q);
+    for (uint32_t i = 0; i < n; ++i) {
+        a[i] = RoundqQ(aQ[i], q, Q);
+        // a tie goes down when the next coefficient is in the upper half, so the error has zero mean for any key
+        if (evenQ && aQ[i].ModMul(q, Q, mu) == halfQ && aQ[i + 1 < n ? i + 1 : 0] >= halfQ)
+            a[i] = a[i].ModSubFast(1, q);
+    }
     return std::make_shared<LWECiphertextImpl>(std::move(a), RoundqQ(ctQ->GetB(), q, Q));
+}
+
+LWECiphertext LWEEncryptionScheme::ModSwitchToOdd(NativeInteger M, ConstLWECiphertext& ctQ) const {
+    const BasicInteger Q = ctQ->GetModulus().ConvertToInt();
+    const BasicInteger m = M.ConvertToInt();
+    if (m == 0 || Q % (2 * m) != 0)
+        OPENFHE_THROW("ModSwitchToOdd needs a source modulus that is a multiple of twice the target");
+    const BasicInteger span = 2 * (Q / m);  // source values per odd target value
+    const BasicInteger halfQ = Q >> 1;
+    const auto& aQ = ctQ->GetA();
+    const uint32_t n = ctQ->GetLength();
+    NativeVector a(n, M);
+    for (uint32_t i = 0; i < n; ++i) {
+        const BasicInteger u = aQ[i].ConvertToInt();
+        BasicInteger y = 2 * (u / span) + 1;
+        // a tie goes down when the next coefficient is in the upper half, so the error has zero mean for any key
+        if (u % span == 0 && aQ[i + 1 < n ? i + 1 : 0].ConvertToInt() >= halfQ)
+            y = y > 1 ? y - 2 : m - 1;
+        a[i] = y;
+    }
+    return std::make_shared<LWECiphertextImpl>(std::move(a), RoundqQ(ctQ->GetB(), M, ctQ->GetModulus()),
+                                               ctQ->GetptModulus());
 }
 
 // Switching key as described in Section 3 of https://eprint.iacr.org/2014/816

@@ -240,7 +240,9 @@ TEST(UnitTestFHEWNativeSize, NarrowKeysSerializeNarrow) {
 TEST(UnitTestFHEWNativeSize, SwitchingKeyTopPositionCompact) {
     const std::string msg("UnitTestFHEWNativeSize.SwitchingKeyTopPositionCompact:");
     BinFHEContext cc;
-    cc.GenerateBinFHEContext(STD128, GINX);
+    // explicit parameters: the top digit position must be only partly filled
+    cc.GenerateBinFHEContext(
+            BinFHEContextParams{27, 2048, 554, 2048, 32768, 256, 128, 64, 10, UNIFORM_TERNARY, 3.19, {}}, GINX);
     auto&& lwe = cc.GetParams()->GetLWEParams();
     const uint32_t d = lwe->GetDigitCountKS();
     const uint32_t baseKS = lwe->GetBaseKS();

@@ -32,6 +32,7 @@
 #ifndef SRC_BINFHE_INCLUDE_RGSW_CRYPTOPARAMETERS_H_
 #define SRC_BINFHE_INCLUDE_RGSW_CRYPTOPARAMETERS_H_
 
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -184,6 +185,11 @@ class RingGSWCryptoParams : public Serializable {
         return m_q;
     }
 
+    // the modulus the accumulator rotates by: q, or 2N for q above 2N
+    NativeInteger GetAccq() const {
+        return std::min(m_q, NativeInteger(2 * m_N));
+    }
+
     uint32_t GetBaseG() const {
         return m_baseG;
     }
@@ -258,8 +264,8 @@ class RingGSWCryptoParams : public Serializable {
     }
 
     /**
-     * Gets the number of values the digit at position pos can take when a coefficient below q is written in base
-     * baseR: every position spans the whole base except the top one (AP bootstrapping only)
+     * Gets the number of values the digit at position pos can take when a coefficient below GetAccq() is written
+     * in base baseR: every position spans the whole base except the top one (AP bootstrapping only)
      *
      * @param pos digit position, 0 being the least significant
      * @return the number of values the digit can take
@@ -267,8 +273,7 @@ class RingGSWCryptoParams : public Serializable {
     uint32_t GetDigitExtentR(uint32_t pos) const {
         if (pos + 1 < m_digitsR.size())
             return m_baseR;
-        return static_cast<uint32_t>((m_q.ConvertToInt<uint64_t>() - 1) / m_digitsR.back().ConvertToInt<uint64_t>()) +
-               1;
+        return ((GetAccq() - 1) / m_digitsR.back() + 1).ConvertToInt<uint32_t>();
     }
 
     const std::shared_ptr<ILNativeParams> GetPolyParams() const {
