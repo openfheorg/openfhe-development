@@ -504,6 +504,13 @@ TEST(UNITTestFHEWExtended, ModulusAboveTwoNMustBeAMultipleOfTwoN) {
         auto bad = kAbove2N;
         bad.mod = 3 * 512;
         EXPECT_THROW(cc.GenerateBinFHEContext(bad, method), OpenFHEException) << "method " << method;
+        // 6N: LMKCDEY's rounding to odd values needs a multiple of 4N
+        auto six = kAbove2N;
+        six.mod = 6 * 512;
+        if (method == LMKCDEY)
+            EXPECT_THROW(cc.GenerateBinFHEContext(six, method), OpenFHEException);
+        else
+            EXPECT_NO_THROW(cc.GenerateBinFHEContext(six, method)) << "method " << method;
     }
 }
 

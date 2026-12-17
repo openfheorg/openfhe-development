@@ -306,6 +306,10 @@ LWECiphertext BinFHEScheme::EvalFunc(const std::shared_ptr<BinFHECryptoParams>& 
 
     auto ct1 = std::make_shared<LWECiphertextImpl>(*ct);
     NativeInteger q{ct->GetModulus()};
+    // beta bounds the error at the accumulator modulus, where the input is rounded
+    const NativeInteger accq = params->GetRingGSWParams()->GetAccq();
+    if (q > accq)
+        beta *= q / accq;
     uint32_t functionProperty{this->checkInputFunction(LUT, q)};
 
     if (functionProperty == 0) {  // negacyclic function only needs one bootstrap
@@ -394,8 +398,10 @@ LWECiphertext BinFHEScheme::EvalFloor(const std::shared_ptr<BinFHECryptoParams>&
     if (ct == nullptr)
         OPENFHE_THROW("Ciphertext is empty");
 
-    const auto& LWEParams = params->GetLWEParams();
-    NativeInteger q{roundbits == 0 ? LWEParams->Getq() : beta * (1 << (roundbits + 1))};
+    const NativeInteger accq = params->GetRingGSWParams()->GetAccq();
+    NativeInteger q{roundbits == 0 ? accq : beta * (1 << (roundbits + 1))};
+    if (q > accq)
+        OPENFHE_THROW("roundbits is too large: 2^(roundbits + 1) * beta must not exceed min(q, 2N)");
     NativeInteger mod{ct->GetModulus()};
 
     auto ct1 = std::make_shared<LWECiphertextImpl>(*ct);
@@ -441,12 +447,12 @@ LWECiphertext BinFHEScheme::EvalSign(const std::shared_ptr<BinFHECryptoParams>& 
         OPENFHE_THROW("Ciphertext is empty");
 
     auto mod{ct->GetModulus()};
-    const auto& LWEParams = params->GetLWEParams();
-    auto q{LWEParams->Getq()};
+    const auto& RGSWParams = params->GetRingGSWParams();
+    const NativeInteger q = RGSWParams->GetAccq();              // digit modulus
+    const NativeInteger qOut = params->GetLWEParams()->Getq();  // modulus of the result
     if (mod <= q)
         OPENFHE_THROW("This function only for large precision. For small precision, use bootstrapping directly");
 
-    const auto& RGSWParams = params->GetRingGSWParams();
     const auto curBase = RGSWParams->GetBaseG();
     auto search = EKs.find(curBase);
     if (search == EKs.end())
@@ -486,14 +492,14 @@ LWECiphertext BinFHEScheme::EvalSign(const std::shared_ptr<BinFHECryptoParams>& 
         auto f3 = [](NativeInteger x, NativeInteger q, NativeInteger Q) -> NativeInteger {
             return (x < q / 2) ? (Q / 4) : (Q - Q / 4);
         };
-        cttmp = BootstrapFunc(params, curEK, cttmp, f3, q);  // this is 1/4q_small or -1/4q_small mod q
-        LWEscheme->EvalSubConstEq(cttmp, q >> 2);
+        cttmp = BootstrapFunc(params, curEK, cttmp, f3, qOut);  // this is 1/4q_small or -1/4q_small mod q
+        LWEscheme->EvalSubConstEq(cttmp, qOut >> 2);
     } else {  // return the negated f3 and do not subtract q/4 for a more natural encoding in scheme switching
         // if the ended q is smaller than q, we need to change the param for the final boostrapping
         auto f3 = [](NativeInteger x, NativeInteger q, NativeInteger Q) -> NativeInteger {
             return (x < q / 2) ? (Q - Q / 4) : (Q / 4);
         };
-        cttmp = BootstrapFunc(params, curEK, cttmp, f3, q);  // this is 1/4q_small or -1/4q_small mod q
+        cttmp = BootstrapFunc(params, curEK, cttmp, f3, qOut);  // this is 1/4q_small or -1/4q_small mod q
     }
     RGSWParams->Change_BaseG(curBase);
     return cttmp;
@@ -509,10 +515,9 @@ std::vector<LWECiphertext> BinFHEScheme::EvalDecomp(const std::shared_ptr<BinFHE
         OPENFHE_THROW("Ciphertext is empty");
 
     auto mod = ct->GetModulus();
-    auto& LWEParams = params->GetLWEParams();
     auto& RGSWParams = params->GetRingGSWParams();
 
-    NativeInteger q = LWEParams->Getq();
+    NativeInteger q = RGSWParams->GetAccq();
     if (mod <= q)
         OPENFHE_THROW("Function only for large precision. For small precision, use bootstrapping directly");
 
@@ -675,6 +680,8 @@ RLWECiphertext BinFHEScheme::BootstrapFuncCore(const std::shared_ptr<BinFHECrypt
     NativeInteger accMod = ctAcc->GetModulus();
     NativeInteger scale = ctMod / accMod;
     const uint32_t accq = accMod.ConvertToInt<uint32_t>();
+    if (accq == 0 || (2 * N) % accq != 0)
+        OPENFHE_THROW("Ciphertext modulus must divide 2N or be equal to q");
     uint32_t factor = 2 * N / accq;
     NativeInteger b = ctAcc->GetB();
     for (uint32_t j = 0; j < accq / 2; ++j) {

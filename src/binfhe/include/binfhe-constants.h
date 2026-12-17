@@ -81,22 +81,22 @@ enum BINFHE_METHOD_SET : uint32_t {
     /* NAME                    METHODS            DESCRIPTION                                                     : PROBABILITY OF FAILURE */ \
     X(TOY,                     FOR_ANY_METHOD) /* no security                                                     : 2^(-270) */ \
     X(MEDIUM,                  FOR_ANY_METHOD) /* 103 bits of security for classical and 96 bits for quantum      : 2^(-38) */ \
-    X(STD128,                  FOR_ANY_METHOD) /* more than 128 bits of security for classical computer attacks   : 2^(-67) */ \
+    X(STD128,                  FOR_ANY_METHOD) /* 128 bits of security (within one bit) for classical attacks     : 2^(-67) */ \
     X(STD128_3,                FOR_ANY_METHOD) /* STD128 for 3 binary inputs                                      : 2^(-67) */ \
     X(STD128_4,                FOR_ANY_METHOD) /* STD128 for 4 binary inputs                                      : 2^(-66) */ \
-    X(STD128Q,                 FOR_ANY_METHOD) /* more than 128 bits of security for quantum attacks              : 2^(-66) */ \
+    X(STD128Q,                 FOR_ANY_METHOD) /* 128 bits of security (within one bit) for quantum attacks       : 2^(-66) */ \
     X(STD128Q_3,               FOR_ANY_METHOD) /* STD128Q for 3 binary inputs                                     : 2^(-69) */ \
     X(STD128Q_4,               FOR_ANY_METHOD) /* STD128Q for 4 binary inputs                                     : 2^(-67) */ \
-    X(STD192,                  FOR_ANY_METHOD) /* more than 192 bits of security for classical computer attacks   : 2^(-68) */ \
+    X(STD192,                  FOR_ANY_METHOD) /* 192 bits of security (within one bit) for classical attacks     : 2^(-68) */ \
     X(STD192_3,                FOR_ANY_METHOD) /* STD192 for 3 binary inputs                                      : 2^(-65) */ \
     X(STD192_4,                FOR_ANY_METHOD) /* STD192 for 4 binary inputs                                      : 2^(-65) */ \
-    X(STD192Q,                 FOR_ANY_METHOD) /* more than 192 bits of security for quantum attacks              : 2^(-65) */ \
+    X(STD192Q,                 FOR_ANY_METHOD) /* 192 bits of security (within one bit) for quantum attacks       : 2^(-65) */ \
     X(STD192Q_3,               FOR_ANY_METHOD) /* STD192Q for 3 binary inputs                                     : 2^(-64) */ \
     X(STD192Q_4,               FOR_ANY_METHOD) /* STD192Q for 4 binary inputs                                     : 2^(-65) */ \
-    X(STD256,                  FOR_ANY_METHOD) /* more than 256 bits of security for classical computer attacks   : 2^(-65) */ \
+    X(STD256,                  FOR_ANY_METHOD) /* 256 bits of security (within one bit) for classical attacks     : 2^(-65) */ \
     X(STD256_3,                FOR_ANY_METHOD) /* STD256 for 3 binary inputs                                      : 2^(-66) */ \
     X(STD256_4,                FOR_ANY_METHOD) /* STD256 for 4 binary inputs                                      : 2^(-67) */ \
-    X(STD256Q,                 FOR_ANY_METHOD) /* more than 256 bits of security for quantum attacks              : 2^(-65) */ \
+    X(STD256Q,                 FOR_ANY_METHOD) /* 256 bits of security (within one bit) for quantum attacks       : 2^(-65) */ \
     X(STD256Q_3,               FOR_ANY_METHOD) /* STD256Q for 3 binary inputs                                     : 2^(-66) */ \
     X(STD256Q_4,               FOR_ANY_METHOD) /* STD256Q for 4 binary inputs                                     : 2^(-67) */ \
     X(LPF_STD128,              FOR_ANY_METHOD) /* STD128 configured with lower probability of failures            : 2^(-135) */ \
@@ -153,14 +153,14 @@ enum BINFHE_METHOD_SET : uint32_t {
     X(LPF_STD256Q_LMKCDEY,     FOR_LMKCDEY)    /* LPF_STD256Q optimized for LMKCDEY                               : 2^(-129) */ \
     X(LPF_STD256Q_3_LMKCDEY,   FOR_LMKCDEY)    /* LPF_STD256Q_LMKCDEY for 3 binary inputs                         : 2^(-135) */ \
     X(LPF_STD256Q_4_LMKCDEY,   FOR_LMKCDEY)    /* LPF_STD256Q_LMKCDEY for 4 binary inputs                         : 2^(-134) */ \
-    X(STD128_AP,               FOR_AP)         /* STD128 optimized for AP                                         : 2^(-68) */ \
+    X(STD128_AP,               FOR_AP)         /* STD128 optimized for AP (using Gaussian secrets)                : 2^(-68) */ \
     X(STD128_3_AP,             FOR_AP)         /* STD128_AP for 3 binary inputs                                   : 2^(-70) */ \
     X(STD128_4_AP,             FOR_AP)         /* STD128_AP for 4 binary inputs                                   : 2^(-68) */ \
-    X(STD128Q_AP,              FOR_AP)         /* STD128Q optimized for AP                                        : 2^(-67) */ \
+    X(STD128Q_AP,              FOR_AP)         /* STD128Q optimized for AP (using Gaussian secrets)               : 2^(-67) */ \
     X(STD128Q_3_AP,            FOR_AP)         /* STD128Q_AP for 3 binary inputs                                  : 2^(-66) */ \
     X(STD128Q_4_AP,            FOR_AP)         /* STD128Q_AP for 4 binary inputs                                  : 2^(-67) */ \
     X(STD192_AP,               FOR_AP)         /* STD192 optimized for AP                                         : 2^(-67) */ \
-    X(STD192_3_AP,             FOR_AP)         /* STD192_AP for 3 binary inputs                                   : 2^(-68) */ \
+    X(STD192_3_AP,             FOR_AP)         /* STD192_AP for 3 binary inputs (using Gaussian secrets)          : 2^(-68) */ \
     X(STD192_4_AP,             FOR_AP)         /* STD192_AP for 4 binary inputs                                   : 2^(-67) */ \
     X(STD192Q_AP,              FOR_AP)         /* STD192Q optimized for AP                                        : 2^(-65) */ \
     X(STD192Q_3_AP,            FOR_AP)         /* STD192Q_AP for 3 binary inputs                                  : 2^(-67) */ \
@@ -177,16 +177,16 @@ enum BINFHE_METHOD_SET : uint32_t {
     X(LPF_STD128Q_AP,          FOR_AP)         /* LPF_STD128Q optimized for AP                                    : 2^(-137) */ \
     X(LPF_STD128Q_3_AP,        FOR_AP)         /* LPF_STD128Q_AP for 3 binary inputs                              : 2^(-143) */ \
     X(LPF_STD128Q_4_AP,        FOR_AP)         /* LPF_STD128Q_AP for 4 binary inputs                              : 2^(-138) */ \
-    X(LPF_STD192_AP,           FOR_AP)         /* LPF_STD192 optimized for AP                                     : 2^(-138) */ \
+    X(LPF_STD192_AP,           FOR_AP)         /* LPF_STD192 optimized for AP (using Gaussian secrets)            : 2^(-138) */ \
     X(LPF_STD192_3_AP,         FOR_AP)         /* LPF_STD192_AP for 3 binary inputs                               : 2^(-138) */ \
     X(LPF_STD192_4_AP,         FOR_AP)         /* LPF_STD192_AP for 4 binary inputs                               : 2^(-138) */ \
     X(LPF_STD192Q_AP,          FOR_AP)         /* LPF_STD192Q optimized for AP                                    : 2^(-136) */ \
     X(LPF_STD192Q_3_AP,        FOR_AP)         /* LPF_STD192Q_AP for 3 binary inputs                              : 2^(-138) */ \
     X(LPF_STD192Q_4_AP,        FOR_AP)         /* LPF_STD192Q_AP for 4 binary inputs                              : 2^(-138) */ \
-    X(LPF_STD256_AP,           FOR_AP)         /* LPF_STD256 optimized for AP                                     : 2^(-138) */ \
+    X(LPF_STD256_AP,           FOR_AP)         /* LPF_STD256 optimized for AP (using Gaussian secrets)            : 2^(-138) */ \
     X(LPF_STD256_3_AP,         FOR_AP)         /* LPF_STD256_AP for 3 binary inputs                               : 2^(-137) */ \
     X(LPF_STD256_4_AP,         FOR_AP)         /* LPF_STD256_AP for 4 binary inputs                               : 2^(-139) */ \
-    X(LPF_STD256Q_AP,          FOR_AP)         /* LPF_STD256Q optimized for AP                                    : 2^(-138) */ \
+    X(LPF_STD256Q_AP,          FOR_AP)         /* LPF_STD256Q optimized for AP (using Gaussian secrets)           : 2^(-138) */ \
     X(LPF_STD256Q_3_AP,        FOR_AP)         /* LPF_STD256Q_AP for 3 binary inputs                              : 2^(-140) */ \
     X(LPF_STD256Q_4_AP,        FOR_AP)         /* LPF_STD256Q_AP for 4 binary inputs                              : 2^(-134) */ \
     X(SIGNED_MOD_TEST,         FOR_ANY_METHOD) /* special parameter set for confirming the signed modular reduction in the accumulator updates works correctly: 2^(-45) */ \

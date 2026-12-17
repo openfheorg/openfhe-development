@@ -82,6 +82,8 @@ class BinFHECryptoParams : public Serializable {
         const NativeInteger q = m_LWEParams->Getq();
         if (twoN % q != 0 && q % twoN != 0)
             OPENFHE_THROW("the LWE modulus q must divide 2N or be a multiple of 2N");
+        if (m_RGSWParams->GetMethod() == LMKCDEY && q > twoN && q % (twoN << 1) != 0)
+            OPENFHE_THROW("LMKCDEY requires an LWE modulus q above 2N to be a multiple of 4N");
     }
 
     /**
