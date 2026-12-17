@@ -144,12 +144,7 @@ int main(int argc, char* argv[]) {
         parameters.SetScalingModSize(smod);
         parameters.SetFirstModSize(fmod);
         parameters.SetScalingTechnique(tech);
-        uint32_t depth;
-        if (stcFirst) {
-            depth = 10 + levelBudget[1] + FHECKKSRNS::GetBootstrapDepth({levelBudget[0], 0}, skd);
-        } else {
-            depth = 10 + FHECKKSRNS::GetBootstrapDepth(9, levelBudget, skd);
-        }
+        const uint32_t depth = 10 + FHECKKSRNS::GetBootstrapDepth(levelBudget, skd);
         parameters.SetMultiplicativeDepth(depth);
 
         CryptoContext<DCRTPoly> cc = GenCryptoContext(parameters);

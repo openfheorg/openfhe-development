@@ -53,7 +53,7 @@ using namespace lbcrypto;
 const std::string DATAFOLDER = "demoData";
 
 int main() {
-    std::cout << "This program requres the subdirectory `" << DATAFOLDER << "' to exist, otherwise you will get "
+    std::cout << "This program requires the subdirectory `" << DATAFOLDER << "' to exist, otherwise you will get "
               << "an error writing serializations." << std::endl;
 
     // Sample Program: Step 1: Set CryptoContext

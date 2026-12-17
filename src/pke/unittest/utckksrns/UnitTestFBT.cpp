@@ -229,7 +229,9 @@ static auto testName = [](const testing::TestParamInfo<TEST_CASE_FBT>& test) {
 [[maybe_unused]] const BigInteger Q71(BigInteger(1) << 71);
 [[maybe_unused]] const BigInteger Q80(BigInteger(1) << 80);
 [[maybe_unused]] const BigInteger Q90(BigInteger(1) << 90);
+[[maybe_unused]] const BigInteger Q102(BigInteger(1) << 102);
 [[maybe_unused]] const BigInteger Q110(BigInteger(1) << 110);
+[[maybe_unused]] const BigInteger Q112(BigInteger(1) << 112);
 [[maybe_unused]] const BigInteger Q119(BigInteger(1) << 119);
 [[maybe_unused]] const BigInteger Q120(BigInteger(1) << 120);
 [[maybe_unused]] const BigInteger Q140(BigInteger(1) << 140);
@@ -272,6 +274,9 @@ static std::vector<TEST_CASE_FBT> testCases = {
     { FBT_SIGNDIGIT, "14",      Q71,    Q21,       2, Q55, Q35,        1,            1,     2,   SLOTFULL,  RINGDM,     AFTERBOOT,     BEFOREBOOT,    3, LVLSCOMP,  LVLBDFLT, SPARSE_TERNARY},
     { FBT_SIGNDIGIT, "15",      Q71,    Q21,       2, Q56, Q36,        1,            1,     1, SLOTSPARSE,  RINGDM,     AFTERBOOT,     BEFOREBOOT,    3, LVLSCOMP,  LVLBDFLT, SPARSE_TERNARY},
     { FBT_SIGNDIGIT, "16",      Q71,    Q21,       2, Q55, Q35,        1,            1,     2, SLOTSPARSE,  RINGDM,     AFTERBOOT,     BEFOREBOOT,    3, LVLSCOMP,  LVLBDFLT, SPARSE_TERNARY},
+    // 64-bit input with 2-bit digits: one level kept after bootstrapping makes the output modulus (2^80) exceed the
+    // 64-bit input space
+    { FBT_SIGNDIGIT, "26",     Q112,    Q64,       4, Q102, Q40,      16,            4,     1, SLOTSPARSE,  RINGDM,             1,     BEFOREBOOT,    3, LVLSCOMP,  LVLBDFLT, SPARSE_TERNARY},
     { FBT_CONSECLEV, "17",      Q60,      2,       2, Q35, Q35,        1, SCALESTEPTHI,     1,   SLOTFULL,  RINGDM,     AFTERBOOT,     BEFOREBOOT,    3,        1,  LVLBDFLT, SPARSE_TERNARY},
     { FBT_CONSECLEV, "18",      Q60, PINPUT,  PINPUT, Q48, Q48, SCALETHI, SCALESTEPTHI,     1,   SLOTFULL,  RINGDM,     AFTERBOOT,     BEFOREBOOT,    3,        1,  LVLBDFLT, SPARSE_TERNARY},
     { FBT_CONSECLEV, "19",      Q60,      2,       2, Q35, Q35,        1, SCALESTEPTHI,     1, SLOTSPARSE,  RINGDM,     AFTERBOOT,     BEFOREBOOT,    3,        1,  LVLBDFLT, SPARSE_TERNARY},
@@ -836,25 +841,27 @@ class UTCKKSRNS_FBT : public ::testing::TestWithParam<TEST_CASE_FBT> {
             // t.numSlots represents number of values to be encrypted in BFV. If same as ring dimension, CKKS slots is halved.
             auto numSlotsCKKS = flagSP ? t.numSlots : t.numSlots / 2;
 
-            auto a = t.PInput.ConvertToInt<int64_t>();
             auto b = t.POutput.ConvertToInt<int64_t>();
 
             auto funcMod = [b](int64_t x) -> int64_t {
                 return (x % b);
             };
-            auto funcStep = [a, b](int64_t x) -> int64_t {
-                return (x % a) >= (b / 2);
+            auto funcStep = [b](int64_t x) -> int64_t {
+                return x >= (b / 2);
             };
 
-            std::vector<int64_t> x = {
-                    t.PInput.ConvertToInt<int64_t>() / 2, t.PInput.ConvertToInt<int64_t>() / 2 + 1, 0, 3, 16, 33, 64,
-                    t.PInput.ConvertToInt<int64_t>() - 1};
+            // inputs of 64 bits are passed as int64_t values of the same residue modulo 2^64
+            const uint32_t inputBits = t.PInput.GetMSB() - 1;
+            const uint64_t half = uint64_t(1) << (inputBits - 1);
+            const uint64_t maxInput = (inputBits == 64) ? static_cast<uint64_t>(-1) : (uint64_t(1) << inputBits) - 1;
+            std::vector<int64_t> x = {static_cast<int64_t>(half),    static_cast<int64_t>(half + 1), 0, 3, 16, 33, 64,
+                                      static_cast<int64_t>(maxInput)};
             if (x.size() < t.numSlots)
                 x = Fill<int64_t>(x, t.numSlots);
 
             auto exact(x);
             std::transform(x.begin(), x.end(), exact.begin(),
-                           [&](int64_t elem) { return (elem >= t.PInput.ConvertToDouble() / 2.); });
+                           [&](int64_t elem) { return (static_cast<uint64_t>(elem) >> (inputBits - 1)) & 1; });
 
             std::vector<int64_t> coeffintMod;
             std::vector<std::complex<double>> coeffcompMod;
@@ -938,7 +945,11 @@ class UTCKKSRNS_FBT : public ::testing::TestWithParam<TEST_CASE_FBT> {
             auto ep = SchemeletRLWEMP::GetElementParams(keyPair.secretKey,
                                                         depth - (t.levelsAvailableBeforeBootstrap > 0));
 
-            auto ctxtBFV = SchemeletRLWEMP::EncryptCoeff(x, t.QBFVInit, t.PInput, keyPair.secretKey, ep);
+            // the encryption noise is amplified by PInput / Q', so the encryption keeps the levels after bootstrapping
+            auto epEnc = SchemeletRLWEMP::GetElementParams(
+                    keyPair.secretKey,
+                    depth - (t.levelsAvailableBeforeBootstrap > 0) - t.levelsAvailableAfterBootstrap);
+            auto ctxtBFV = SchemeletRLWEMP::EncryptCoeff(x, t.QBFVInit, t.PInput, keyPair.secretKey, epEnc);
 
 #ifdef BENCH
             stop = std::chrono::high_resolution_clock::now();
@@ -970,7 +981,6 @@ class UTCKKSRNS_FBT : public ::testing::TestWithParam<TEST_CASE_FBT> {
             bool step = false;
             bool go = QBFVBits > dcrtBits;
             size_t levelsToDrop = 0;
-            uint32_t postScalingBits = 0;
 
             // For arbitrary digit size, pNew > 2, the last iteration needs to evaluate step pNew not mod pNew.
             // Currently this only works when log(pNew) divides log(p).
@@ -988,13 +998,17 @@ class UTCKKSRNS_FBT : public ::testing::TestWithParam<TEST_CASE_FBT> {
                 // Bootstrap the digit.
                 Ciphertext<DCRTPoly> ctxtAfterFBT;
                 if (binaryLUT)
-                    ctxtAfterFBT = cc->EvalFBT(ctxt, coeffint, pDigitBits, ep->GetModulus(),
-                                               scaleTHI * (1 << postScalingBits), levelsToDrop, t.order);
+                    ctxtAfterFBT =
+                            cc->EvalFBT(ctxt, coeffint, pDigitBits, ep->GetModulus(), scaleTHI, levelsToDrop, t.order);
                 else
-                    ctxtAfterFBT = cc->EvalFBT(ctxt, coeffcomp, pDigitBits, ep->GetModulus(),
-                                               scaleTHI * (1 << postScalingBits), levelsToDrop, t.order);
+                    ctxtAfterFBT =
+                            cc->EvalFBT(ctxt, coeffcomp, pDigitBits, ep->GetModulus(), scaleTHI, levelsToDrop, t.order);
 
-                auto polys = SchemeletRLWEMP::ConvertCKKSToRLWE(ctxtAfterFBT, Q);
+                // converted modulo the initial Q, where every digit has the scale of the input, then reduced to the
+                // current modulus
+                auto polys = SchemeletRLWEMP::ConvertCKKSToRLWE(ctxtAfterFBT, t.Q);
+                polys[0].SwitchModulus(Q, 1, 0, 0);
+                polys[1].SwitchModulus(Q, 1, 0, 0);
 
                 if (!step) {
                     QNew = Q >> pDigitBits;
@@ -1007,7 +1021,6 @@ class UTCKKSRNS_FBT : public ::testing::TestWithParam<TEST_CASE_FBT> {
                     Q >>= pDigitBits;
                     PInput >>= pDigitBits;
                     QBFVBits -= pDigitBits;
-                    postScalingBits += pDigitBits;
                 } else {
                     ctxtBFV[0] = std::move(polys[0]);
                     ctxtBFV[1] = std::move(polys[1]);
@@ -1034,7 +1047,7 @@ class UTCKKSRNS_FBT : public ::testing::TestWithParam<TEST_CASE_FBT> {
 
                     std::transform(exact.begin(), exact.end(), computed.begin(), exact.begin(), std::minus<int64_t>());
                     std::transform(exact.begin(), exact.end(), exact.begin(),
-                                   [&](int64_t elem) { return (std::abs(elem)) % (t.PInput.ConvertToInt()); });
+                                   [&](int64_t elem) { return std::abs(elem); });
                     auto max_error_it = std::max_element(exact.begin(), exact.end());
                     // std::cerr << "\n=======Error count: " << std::accumulate(exact.begin(), exact.end(), 0) << "\n";
                     // std::cerr << "\n=======Max absolute error: " << *max_error_it << "\n";

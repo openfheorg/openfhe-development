@@ -454,6 +454,17 @@ static uint32_t FEFBTEncodeLevel(const CryptoContext<DCRTPoly>& cc, const TEST_C
     return compositeDegree * (MULT_DEPTH - testData.levelBudget[1]);
 }
 
+// levels left for computation on a ciphertext: the towers of the chain beyond the first level, less the towers
+// dropped and the rescalings pending, in levels of compositeDegree towers (the extra modulus of FLEXIBLEAUTOEXT
+// counts as the pending rescaling of a fresh ciphertext)
+static uint32_t LevelsRemaining(const CryptoContext<DCRTPoly>& cc, const Ciphertext<DCRTPoly>& ciphertext) {
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc->GetCryptoParameters());
+    const uint32_t compositeDegree = cryptoParams->GetCompositeDegree();
+    const uint32_t sizeQ = cryptoParams->GetElementParams()->GetParams().size();
+    return (sizeQ - compositeDegree - ciphertext->GetLevel() - compositeDegree * (ciphertext->GetNoiseScaleDeg() - 1)) /
+           compositeDegree;
+}
+
 class UTCKKSRNS_FEFBT : public ::testing::TestWithParam<TEST_CASE_UTCKKSRNS_FEFBT> {
     using Element = DCRTPoly;
 
@@ -570,6 +581,16 @@ class UTCKKSRNS_FEFBT : public ::testing::TestWithParam<TEST_CASE_UTCKKSRNS_FEFB
             checkEquality(result->GetRealPackedValue(), expected, eps,
                           failmsg + " FE functional bootstrapping failed for " +
                                   GetFunctionName(testData.functionType) + ".");
+
+            // GetFEFBTDepth must match the levels the evaluation consumes exactly: the output keeps the levelBudget[1]
+            // levels the next SlotsToCoeffs needs on top of the levels of the context beyond the depth (an estimate
+            // too small fails the second bootstrapping of FEFBT_CHAINED; one too large is caught here)
+            const uint32_t depth =
+                    FHECKKSRNS::GetFEFBTDepth(testData.levelBudget, GetCoefficients(testData.functionType),
+                                              static_cast<SecretKeyDist>(testData.params.secretKeyDist),
+                                              static_cast<uint32_t>(testData.params.firstModSize));
+            EXPECT_EQ(LevelsRemaining(cc, resultCt), MULT_DEPTH - depth + testData.levelBudget[1])
+                    << failmsg << " the levels left after FE functional bootstrapping do not match GetFEFBTDepth.";
         } catch (std::exception& e) {
             std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
             EXPECT_TRUE(0 == 1) << failmsg;

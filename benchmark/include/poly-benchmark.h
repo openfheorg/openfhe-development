@@ -29,8 +29,8 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //==================================================================================
 
-#ifndef BENCHMARK_SRC_POLY_BENCHMARK_H_
-#define BENCHMARK_SRC_POLY_BENCHMARK_H_
+#ifndef BENCHMARK_INCLUDE_POLY_BENCHMARK_H_
+#define BENCHMARK_INCLUDE_POLY_BENCHMARK_H_
 
 #define _USE_MATH_DEFINES
 
@@ -544,4 +544,4 @@ BENCHMARK(DCRT_AutomorphismTransform)->Unit(benchmark::kMicrosecond)->Apply(DCRT
 
 BENCHMARK(DCRT_DropLastElementAndScale)->Unit(benchmark::kMicrosecond)->Apply(DCRTArguments)->MinTime(5.0);
 
-#endif  // BENCHMARK_SRC_POLY_BENCHMARK_H_
+#endif  // BENCHMARK_INCLUDE_POLY_BENCHMARK_H_
