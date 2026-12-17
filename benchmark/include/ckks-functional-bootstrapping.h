@@ -239,6 +239,7 @@ struct sign_config {
     double scaleTHI;
     double scaleStepTHI;
     uint32_t firstModBits = 0;
+    ScalingTechnique scalTech = FA;
 };
 
 [[maybe_unused]] static void FBTSign(benchmark::State& state, const sign_config& s) {
@@ -248,7 +249,7 @@ struct sign_config {
     const uint32_t lvlsAfter = (paddedBits + 15 > firstBits) ? (paddedBits + 15 - firstBits + s.logq - 1) / s.logq : 0;
     const BigInteger pInput(BigInteger(1) << s.inputBits);
     const fbt_config t{s.skd,
-                       FA,
+                       s.scalTech,
                        BigInteger(1) << (logQ + 10),
                        BigInteger(1) << paddedBits,
                        BigInteger(1) << s.digitBits,
@@ -439,8 +440,9 @@ struct sign_config {
 
 [[maybe_unused]] static void RegisterSignBenchmarks(const std::vector<sign_config>& table, const std::string& prefix) {
     for (const auto& s : table) {
-        std::string name = prefix + (s.skd == HT ? "HT" : "SE") + "/bits:" + std::to_string(s.inputBits) +
-                           "/digit:" + std::to_string(s.digitBits) + "/slots:" + std::to_string(s.numSlots) +
+        std::string name = prefix + (s.skd == HT ? "HT" : "SE") + (s.scalTech == FM ? "/FM" : "/FA") +
+                           "/bits:" + std::to_string(s.inputBits) + "/digit:" + std::to_string(s.digitBits) +
+                           "/slots:" + std::to_string(s.numSlots) +
                            "/logN:" + std::to_string(static_cast<uint32_t>(std::log2(s.ringDim))) +
                            "/dnum:" + std::to_string(s.dnum) +
                            (s.firstModBits ? "/first:" + std::to_string(s.firstModBits) : std::string());
