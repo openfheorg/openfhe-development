@@ -4766,11 +4766,13 @@ std::vector<NativeInteger> RaiseConstantModq(double x, const std::shared_ptr<DCR
         constants[i] =
                 NativeInteger(static_cast<BasicInteger>(c % params[i]->GetModulus().ConvertToInt<BasicInteger>()));
 #else
-    if (x * R >= 9.2e18L)
-        OPENFHE_THROW("The normalization constant of the modulus raise does not fit 64 bits on this platform.");
-    const uint64_t c = static_cast<uint64_t>(std::roundl(static_cast<long double>(x) * R));
+    constexpr long double two64 = 0x1p64L;  // 2^64
+    const long double cl = std::roundl(static_cast<long double>(x) * R);
+    const auto hi = static_cast<uint64_t>(cl / two64);
+    const auto lo = static_cast<uint64_t>(cl - static_cast<long double>(hi) * two64);
+    const BigInteger c = (BigInteger(hi) << 64) + BigInteger(lo);
     for (uint32_t i = 0; i < size; ++i)
-        constants[i] = NativeInteger(c % params[i]->GetModulus().ConvertToInt<uint64_t>());
+        constants[i] = NativeInteger(c.Mod(BigInteger(params[i]->GetModulus())).ConvertToInt<uint64_t>());
 #endif
     return constants;
 }
