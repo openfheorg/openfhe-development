@@ -8,43 +8,40 @@ this repository but also independent repositories.
 
 **Table of Contents**
 
-- [OpenFHE/PALISADE Integer Examples](#OpenFHE-integer-examples)
-- [OpenFHE/PALISADE Encrypted Circuit Emulator](#OpenFHE-encrypted-circuit-emulator)
-- [OpenFHE/PALISADE Python 3 Demos](#OpenFHE-python-3-demos)
-- [OpenFHE/PALISADE Serial examples](#OpenFHE-serial-examples)
+- [OpenFHE Integer Examples](#openfhe-integer-examples)
+- [OpenFHE Boolean Circuit Evaluator](#openfhe-boolean-circuit-evaluator)
+- [OpenFHE-Python](#openfhe-python)
+- [OpenFHE Serial Examples](#openfhe-serial-examples)
 - [Local Examples](#local-examples)
 
 ---
 
-[OpenFHE Integer Examples](https://gitlab.com/palisade/palisade-integer-examples)
+[OpenFHE Integer Examples](https://github.com/openfheorg/openfhe-integer-examples)
 ---------------------------
 
 This repository has a number of examples related to FHE integer operations. Check out
-the [README](https://gitlab.com/palisade/palisade-integer-examples/-/blob/master/README.md) in the repository for more
+the [README](https://github.com/openfheorg/openfhe-integer-examples/blob/master/README.md) in the repository for more
 details.
 
 
-[OpenFHE Encrypted Circuit Emulator](https://gitlab.com/palisade/palisade-encrypted-circuit-emulator)
--------------------------------------
+[OpenFHE Boolean Circuit Evaluator](https://github.com/openfheorg/openfhe-boolean-circuit-evaluator)
+------------------------------------
 
 This is a demonstration application using OpenFHE's binfhe module for encrypted boolean logic. Check out
-the [README](https://gitlab.com/palisade/palisade-encrypted-circuit-emulator/-/blob/master/README.md) in the repository
+the [README](https://github.com/openfheorg/openfhe-boolean-circuit-evaluator/blob/main/README.md) in the repository
 for more details.
 
-[OpenFHE Python 3 Demos](https://gitlab.com/palisade/palisade-python-demo)
--------------------------
+[OpenFHE-Python](https://github.com/openfheorg/openfhe-python)
+----------------
 
-This repository contains an example python 3 wrapper for OpenFHE. It does not expose all functionality of OpenFHE,
-rather it is an example of how to build a specific python application program using a python wrapper, Boost/python
-bindings and an installed OpenFHE library. Check out
-the [README](https://gitlab.com/palisade/palisade-python-demo/-/blob/master/README.md) in the repository for more
-details.
+This is the official Python wrapper for OpenFHE, and it includes Python examples. Check out
+the [README](https://github.com/openfheorg/openfhe-python/blob/main/README.md) in the repository for more details.
 
-[OpenFHE serial examples](https://gitlab.com/palisade/palisade-serial-examples)
+[OpenFHE Serial Examples](https://github.com/openfheorg/openfhe-serial-examples)
 --------------------------
 
 Sample programs for Encrypted Processing between cooperating processes. Check out
-the [README](https://gitlab.com/palisade/palisade-serial-examples/-/blob/master/README.md) in the repository for more
+the [README](https://github.com/openfheorg/openfhe-serial-examples/blob/main/README.md) in the repository for more
 details.
 
 Local Examples
