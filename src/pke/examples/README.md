@@ -213,7 +213,7 @@ The set methods are `SetFirstModSize` and `SetScalingModSize`.
 
 **EncryptionTechnique encryptionTechnique (BFV only)** - STANDARD or EXTENDED mode for BFV encryption; EXTENDED slightly reduces the size of Q (by few bits) but makes encryption somewhat slower (see https://eprint.iacr.org/2022/915 for details). Although not available for CKKS/BGV, STANDARD is used for these 2 schemes internally. The set method is `SetEncryptionTechnique`.
 
-**MultiplicationTechnique multiplicationTechnique (BFV only)** - multiplication method in BFV: BEHZ, HPS, HPSPOVERQ, HPSPOVERLEVELED (see https://eprint.iacr.org/2022/915 for details). The set method is `SetMultiplicationTechnique`.
+**MultiplicationTechnique multiplicationTechnique (BFV only)** - multiplication method in BFV: BEHZ, HPS, HPSPOVERQ, HPSPOVERQLEVELED (see https://eprint.iacr.org/2022/915 for details). The set method is `SetMultiplicationTechnique`.
 
 **uint32_t keySwitchCount (BGV/BFV only)** - maximum number of key switching operations (used for setting noise). The set method is `SetKeySwitchCount`.
 

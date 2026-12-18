@@ -1,3 +1,13 @@
+12/18/2026: OpenFHE 1.6.2 (stable) is released
+
+* Adds the lattice parameter tables (HEORG24) from "Security Guidelines for Implementing Homomorphic Encryption" (https://doi.org/10.62056/anxra69p1), which are recommended by HomomorphicEncryption.org at https://homomorphicencryption.org/security-guidelines/ (#1251)
+* Updates binfhe parameter sets to use the new HEORG24 tables (#1305)
+* Implements multiple optimizations for CKKS (functional) bootstrapping from https://ia.cr/2026/2989, including the new secret key setting HYBRID_TERNARY
+* Implements multiple optimizations for BFV
+* Fixes many bugs
+
+The detailed list of changes is available at https://github.com/openfheorg/openfhe-development/issues?q=is%3Aissue+milestone%3A%22Release+1.6.2%22
+
 10/09/2026: OpenFHE 1.6.1 (stable) is released
 
 * Fixes decryption failures after CKKS bootstrapping with uniform ternary secrets for affected scenarios (#1364)
@@ -32,7 +42,7 @@ The detailed list of changes is available at https://github.com/openfheorg/openf
 
 * Optimizes CKKS bootstrapping and polynomial evaluation for multithreaded scenarios (#908)
 * Adds a new mode of CKKS bootstrapping that achieves a smaller latency and higher precision (#1074)
-* Adds support of multiparty CKKS for the COMPOSINGSCALING* modes (#1123)
+* Adds support of multiparty CKKS for the COMPOSITESCALING* modes (#1123)
 * Updates FHEW/TFHE parameters to reduce the probability of failure (#1098)
 * Changes the default for PREMode from `INDCPA` to `NOT_SET` (#1108)
 * Fixes several bugs, includes several smaller optimizations, and improves the documentation
@@ -41,7 +51,7 @@ The detailed list of changes is available at https://github.com/openfheorg/openf
 
 10/20/2025: OpenFHE 1.4.2 (stable) is released
 
-* Fixes a bug introduced by PR #1007 that affected large-depth scenarios for the `HPSPOVERLEVELED` mode of BFV (#1066)
+* Fixes a bug introduced by PR #1007 that affected large-depth scenarios for the `HPSPOVERQLEVELED` mode of BFV (#1066)
 
 The detailed list of changes is available at https://github.com/openfheorg/openfhe-development/issues?q=is%3Aissue+milestone%3A%22Release+1.4.2%22
 
@@ -49,7 +59,7 @@ The detailed list of changes is available at https://github.com/openfheorg/openf
 
 * Changes `convert` to `ConvertRLWEToCKKS` and `ConvertCKKSToRLWE` + other small API updates for functional CKKS bootstrapping (#1047)
 * Removes the need for setting `LD_LIBRARY_PATH` when installing the library at a different location for user projects (#1050)
-* Adds a new API for `EvalFastRotation` that does not requre specifying the cyclotomic order (#1051)
+* Adds a new API for `EvalFastRotation` that does not require specifying the cyclotomic order (#1051)
 * Fixes several bugs
 
 The detailed list of changes is available at https://github.com/openfheorg/openfhe-development/issues?q=is%3Aissue+milestone%3A%22Release+1.4.1%22
@@ -124,7 +134,7 @@ The detailed list of changes is available at https://github.com/openfheorg/openf
 * Adds several optimizations for BFV, including support for modulus switching during computation (#682, #715, #731)
 * Fixes parameter estimation bugs for BGV, BFV, and CKKS (insecure configurations were possible for scenarios with hybrid key switching) (#785, #786)
 * Includes several fixes related to handling the map of automorphism keys for various EvalSum*KeyGen operations (#756, #773, #783, #797)
-* Add support for selective serialization/deserialization of automorphism/rotation keys (#775)
+* Adds support for selective serialization/deserialization of automorphism/rotation keys (#775)
 * Updates the HRA-Secure BGV PRE implementation based on https://eprint.iacr.org/2024/681 (#767)
 * Includes many other bug fixes
 
@@ -145,7 +155,7 @@ The detailed list of changes is available at https://github.com/openfheorg/openf
 * Low-level optimizations for polynomial arithmetic (minor efficiency improvements for BGV-like schemes)
 * Scheme switching code improvements; note that the API for scheme switching has changed! (#631)
 * Improves runtime for systems with a large number of threads/cores (#617)
-* Fast rotations are now fully operations in BFV (#569)
+* Fast rotations are now fully operational in BFV (#569)
 * Includes fixes for 18 bugs
 
 The detailed list of changes is available at https://github.com/openfheorg/openfhe-development/issues?q=is%3Aissue+milestone%3A%22Release+1.1.3%22
@@ -171,7 +181,7 @@ The detailed list of changes is available at https://github.com/openfheorg/openf
 07/28/2023: OpenFHE 1.1.0 (development) is released
 
 * Adds scheme switching between CKKS and FHEW/TFHE
-* Adds comparison and (arg)min evaluation in CKKS via scheme switching to FHEW/FHEW
+* Adds comparison and (arg)min evaluation in CKKS via scheme switching to FHEW/TFHE
 * Implements a new FHEW/TFHE bootstrapping method proposed in https://eprint.iacr.org/2022/198 (EUROCRYPT'23)
 * Adds support for multi-input Boolean gates
 * Adds a parameter selection tool for FHEW/TFHE based on the lattice estimator (see https://github.com/openfheorg/openfhe-lattice-estimator)
@@ -216,7 +226,7 @@ The detailed list is available at https://github.com/openfheorg/openfhe-developm
 
 * Doubles the precision of CKKS bootstrapping
 * Adds support for evaluating arbitrary smooth functions, including logistic function, sine, cosine, and division
-* Implements recommendations for INDCPA^D secure implemementation of CKKS proposed in https://eprint.iacr.org/2022/816 (CRYPTO'22)
+* Implements recommendations for INDCPA^D secure implementation of CKKS proposed in https://eprint.iacr.org/2022/816 (CRYPTO'22)
 * Adds a new security mode for threshold FHE
 * Fixes many bugs
 
@@ -254,7 +264,7 @@ The detailed list is available at https://github.com/openfheorg/openfhe-developm
 
 Includes all prior FHE functionality of PALISADE. Also adds the following new features:
 * New BGV and BFV RNS variants proposed in https://eprint.iacr.org/2021/204
-* A new CKKS RNS variant variant proposed in https://eprint.iacr.org/2020/1118
+* A new CKKS RNS variant proposed in https://eprint.iacr.org/2020/1118
 * A full RNS implementation of CKKS bootstrapping
 * Adds support for multiple hardware acceleration backends using a Hardware Abstraction Layer feature
 * Large-precision comparison and other algorithms proposed in https://eprint.iacr.org/2021/1337
