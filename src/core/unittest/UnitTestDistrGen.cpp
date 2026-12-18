@@ -581,8 +581,9 @@ void ParallelDiscreteGaussianGenerator_VERY_LONG(const std::string& msg) {
         }
         mean /= size;
 
-        EXPECT_LE(mean, 0.1) << msg << " Failure parallel generate_char_vector_mean_test mean > 0.1";
-        EXPECT_GE(mean, -0.1) << msg << " Failure parallel generate_char_vector_mean_test mean < -0.1";
+        const double meanTolerance = 6.0 * stdev / std::sqrt(size);
+        EXPECT_LE(mean, meanTolerance) << msg << " Failure parallel generate_char_vector_mean_test mean > tolerance";
+        EXPECT_GE(mean, -meanTolerance) << msg << " Failure parallel generate_char_vector_mean_test mean < -tolerance";
     }
 
     // generate_vector_mean_test
