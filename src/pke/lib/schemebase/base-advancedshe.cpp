@@ -117,25 +117,30 @@ Ciphertext<Element> AdvancedSHEBase<Element>::EvalMultMany(const std::vector<Cip
 
     auto algo = ciphertextVec[0]->GetCryptoContext()->GetScheme();
 
+    // One node of the multiplication tree: the product, relinearized and modulus reduced. For two-element inputs
+    // this is ComposedEvalMult, whose scheme-specific implementation can fuse the relinearization with the modulus
+    // reduction; inputs with more elements take the generic path.
+    auto multNode = [&](ConstCiphertext<Element>& a, ConstCiphertext<Element>& b) {
+        if (a->GetElements().size() == 2 && b->GetElements().size() == 2)
+            return algo->ComposedEvalMult(a, b, evalKeys[0]);
+        auto result = algo->EvalMultAndRelinearize(a, b, evalKeys);
+        algo->ModReduceInPlace(result, levelsToDrop);
+        return result;
+    };
+
     uint32_t i = 0, j = 0;
     // input x input
-    for (; i < (size - 1); i += 2) {
-        ciphertextMultVec[j] = algo->EvalMultAndRelinearize(ciphertextVec[i], ciphertextVec[i + 1], evalKeys);
-        algo->ModReduceInPlace(ciphertextMultVec[j++], levelsToDrop);
-    }
+    for (; i < (size - 1); i += 2)
+        ciphertextMultVec[j++] = multNode(ciphertextVec[i], ciphertextVec[i + 1]);
     // odd size: the last input pairs with the first partial
     if (i < size) {
-        ciphertextMultVec[j] =
-                algo->EvalMultAndRelinearize(ciphertextVec[i], ciphertextMultVec[i + 1 - size], evalKeys);
-        algo->ModReduceInPlace(ciphertextMultVec[j++], levelsToDrop);
+        ciphertextMultVec[j++] = multNode(ciphertextVec[i], ciphertextMultVec[i + 1 - size]);
         ciphertextMultVec[i + 1 - size].reset();
         i += 2;
     }
     // partial x partial
     for (; i < lim; i += 2) {
-        ciphertextMultVec[j] =
-                algo->EvalMultAndRelinearize(ciphertextMultVec[i - size], ciphertextMultVec[i + 1 - size], evalKeys);
-        algo->ModReduceInPlace(ciphertextMultVec[j++], levelsToDrop);
+        ciphertextMultVec[j++] = multNode(ciphertextMultVec[i - size], ciphertextMultVec[i + 1 - size]);
         ciphertextMultVec[i - size].reset();
         ciphertextMultVec[i + 1 - size].reset();
     }
@@ -197,7 +202,7 @@ Ciphertext<Element> AdvancedSHEBase<Element>::AddRandomNoise(ConstCiphertext<Ele
 
 template <class Element>
 std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> AdvancedSHEBase<Element>::EvalSumKeyGen(
-        const PrivateKey<Element> privateKey) const {
+        const PrivateKey<Element> privateKey, uint32_t levels) const {
     if (!privateKey)
         OPENFHE_THROW("Input private key is nullptr");
 
@@ -206,13 +211,13 @@ std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> AdvancedSHEBase<Element>::
     std::vector<uint32_t> indices(indx_set.begin(), indx_set.end());
 
     auto algo = privateKey->GetCryptoContext()->GetScheme();
-    return algo->EvalAutomorphismKeyGen(privateKey, indices);
+    return algo->EvalAutomorphismKeyGen(privateKey, indices, levels);
 }
 
 template <class Element>
 std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> AdvancedSHEBase<Element>::EvalSumRowsKeyGen(
-        const PrivateKey<Element> privateKey, uint32_t rowSize, uint32_t subringDim,
-        std::vector<uint32_t>& indices) const {
+        const PrivateKey<Element> privateKey, uint32_t rowSize, uint32_t subringDim, std::vector<uint32_t>& indices,
+        uint32_t levels) const {
     auto cc = privateKey->GetCryptoContext();
 
     if (!isCKKS(cc->getSchemeId()))
@@ -229,12 +234,12 @@ std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> AdvancedSHEBase<Element>::
     indices.insert(indices.end(), rowsIndices.begin(), rowsIndices.end());
 
     auto algo = cc->GetScheme();
-    return algo->EvalAutomorphismKeyGen(privateKey, indices);
+    return algo->EvalAutomorphismKeyGen(privateKey, indices, levels);
 }
 
 template <class Element>
 std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> AdvancedSHEBase<Element>::EvalSumColsKeyGen(
-        const PrivateKey<Element> privateKey, std::vector<uint32_t>& indices) const {
+        const PrivateKey<Element> privateKey, std::vector<uint32_t>& indices, uint32_t levels) const {
     auto cc = privateKey->GetCryptoContext();
 
     if (!isCKKS(cc->getSchemeId()))
@@ -255,7 +260,7 @@ std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> AdvancedSHEBase<Element>::
     indices.insert(indices.end(), evalSumColsIndices.begin(), evalSumColsIndices.end());
 
     auto algo = cc->GetScheme();
-    return algo->EvalAutomorphismKeyGen(privateKey, indices);
+    return algo->EvalAutomorphismKeyGen(privateKey, indices, levels);
 }
 
 template <class Element>
@@ -366,6 +371,10 @@ template <class Element>
 Ciphertext<Element> AdvancedSHEBase<Element>::EvalInnerProduct(
         ConstCiphertext<Element> ciphertext1, ConstCiphertext<Element> ciphertext2, uint32_t batchSize,
         const std::map<uint32_t, EvalKey<Element>>& evalSumKeyMap, const EvalKey<Element> evalMultKey) const {
+    // the multiplication relinearizes with the key for s^2 only, so it needs 2-element ciphertexts
+    if (ciphertext1->NumberCiphertextElements() != 2 || ciphertext2->NumberCiphertextElements() != 2)
+        OPENFHE_THROW("Ciphertext should be relinearized before.");
+
     auto algo = ciphertext1->GetCryptoContext()->GetScheme();
 
     Ciphertext<Element> result = algo->EvalMult(ciphertext1, ciphertext2, evalMultKey);
@@ -517,6 +526,10 @@ Ciphertext<Element> AdvancedSHEBase<Element>::EvalSumRadixFold(
     Ciphertext<Element> result = ciphertext->Clone();
     if (size <= 1)
         return result;
+
+    // this operation can be performed on 2-element ciphertexts only
+    if (ciphertext->NumberCiphertextElements() != 2)
+        OPENFHE_THROW("Ciphertext should be relinearized before.");
 
     constexpr uint32_t radix = PARTIAL_SUM_RADIX;
     auto algo = ciphertext->GetCryptoContext()->GetScheme();

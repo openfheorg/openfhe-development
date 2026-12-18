@@ -523,7 +523,7 @@ BigVectorFixedT<IntegerType>& BigVectorFixedT<IntegerType>::MultiplyAndRoundEq(c
     for (uint32_t i = 0; i < this->m_length; i++) {
         if (this->m_data[i] > halfQ) {
             temp = this->m_modulus - this->m_data[i];
-            this->m_data[i] = this->m_modulus - temp.MultiplyAndRound(p, q);
+            this->m_data[i] = (this->m_modulus - temp.MultiplyAndRound(p, q).Mod(this->m_modulus)).Mod(this->m_modulus);
         } else {
             this->m_data[i].MultiplyAndRoundEq(p, q);
             this->m_data[i].ModEq(this->m_modulus);

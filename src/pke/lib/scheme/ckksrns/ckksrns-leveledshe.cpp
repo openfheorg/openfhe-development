@@ -185,6 +185,43 @@ void LeveledSHECKKSRNS::EvalMultInPlace(Ciphertext<DCRTPoly>& ciphertext, ConstP
 // Mod Reduce
 /////////////////////////////////////
 
+namespace {
+// DCRTPoly::DropLastElementAndScale of every element of cv, with the dropped towers of all elements switched to
+// coefficient format in one parallel region and the remaining towers of all elements scaled in another
+void DropLastElementAndScaleAll(std::vector<DCRTPoly>& cv, const std::vector<NativeInteger>& qlInvModq) {
+    const uint32_t sizeCv = cv.size();
+    if (cv[0].GetNumOfElements() < 2)
+        OPENFHE_THROW("Removing last element of DCRTPoly renders it invalid.");
+    const uint32_t size = cv[0].GetNumOfElements() - 1;
+    const uint32_t numTasks = sizeCv * size;
+
+    std::vector<DCRTPoly::PolyType> lastPolys(sizeCv);
+    std::vector<Format> formats(sizeCv);
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(sizeCv))
+    for (uint32_t k = 0; k < sizeCv; ++k) {
+        formats[k] = cv[k].GetFormat();
+        lastPolys[k] = std::move(cv[k].GetAllElements().back());
+        cv[k].DropLastElement();
+        cv[k].OverrideFormat(Format::EVALUATION);
+        lastPolys[k].SetFormat(Format::COEFFICIENT);
+    }
+
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(numTasks))
+    for (uint32_t task = 0; task < numTasks; ++task) {
+        const uint32_t k = task / size;
+        const uint32_t i = task % size;
+        auto& tower = cv[k].GetAllElements()[i];
+        DCRTPoly::PolyType tmp(tower.GetParams(), Format::COEFFICIENT);
+        tmp.SetValues(NativeVector(lastPolys[k].GetValues(), tower.GetModulus()), Format::COEFFICIENT);
+        if (formats[k] == Format::EVALUATION)
+            tmp.SetFormat(Format::EVALUATION);
+        tower -= tmp;
+        tower *= qlInvModq[i];
+        tower.SetFormat(Format::EVALUATION);
+    }
+}
+}  // namespace
+
 void LeveledSHECKKSRNS::ModReduceInternalInPlace(Ciphertext<DCRTPoly>& ciphertext, size_t levels) const {
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(ciphertext->GetCryptoParameters());
 
@@ -192,22 +229,45 @@ void LeveledSHECKKSRNS::ModReduceInternalInPlace(Ciphertext<DCRTPoly>& ciphertex
 
     size_t sizeQ = cryptoParams->GetElementParams()->GetParams().size();
     size_t sizeQl = cv[0].GetNumOfElements();
+    if (sizeQl <= levels)
+        OPENFHE_THROW("Too few towers to support ModReduce.");
     size_t diffQl = sizeQ - sizeQl;
 
+    for (size_t i = 0; i < levels; ++i)
+        DropLastElementAndScaleAll(cv, cryptoParams->GetqlInvModq(diffQl + i));
+
+    ModReduceMetadataInPlace(ciphertext, sizeQl, levels, cryptoParams);
+}
+
+void LeveledSHECKKSRNS::ModReduceMetadataInPlace(Ciphertext<DCRTPoly>& ciphertext, size_t sizeQl, size_t levels,
+                                                 const std::shared_ptr<CryptoParametersCKKSRNS>& cryptoParams) {
     ciphertext->SetNoiseScaleDeg(ciphertext->GetNoiseScaleDeg() - levels / cryptoParams->GetCompositeDegree());
     ciphertext->SetLevel(ciphertext->GetLevel() + levels);
-
-    for (size_t i = 0; i < levels; ++i) {
-        for (auto& dcrtpoly : cv)
-            dcrtpoly.DropLastElementAndScale(cryptoParams->GetqlInvModq(diffQl + i));
-        double modReduceFactor = cryptoParams->GetModReduceFactor(sizeQl - 1 - i);
-        ciphertext->SetScalingFactor(ciphertext->GetScalingFactor() / modReduceFactor);
-    }
+    for (size_t i = 0; i < levels; ++i)
+        ciphertext->SetScalingFactor(ciphertext->GetScalingFactor() / cryptoParams->GetModReduceFactor(sizeQl - 1 - i));
 }
 
 /////////////////////////////////////
 // Level Reduce
 /////////////////////////////////////
+
+/////////////////////////////////////
+// ComposedEvalMult
+/////////////////////////////////////
+
+Ciphertext<DCRTPoly> LeveledSHECKKSRNS::ComposedEvalMult(ConstCiphertext<DCRTPoly>& ciphertext1,
+                                                         ConstCiphertext<DCRTPoly>& ciphertext2,
+                                                         const EvalKey<DCRTPoly> evalKey) const {
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(ciphertext1->GetCryptoParameters());
+    // the public ModReduce rescales only under FIXEDMANUAL; the fused operation needs HYBRID key switching
+    if (cryptoParams->GetScalingTechnique() != FIXEDMANUAL || cryptoParams->GetKeySwitchTechnique() != HYBRID)
+        return LeveledSHERNS::ComposedEvalMult(ciphertext1, ciphertext2, evalKey);
+
+    auto ciphertext = EvalMult(ciphertext1, ciphertext2);
+    ciphertext->GetCryptoContext()->GetScheme()->KeySwitchAndModReduceInPlace(ciphertext, evalKey,
+                                                                              cryptoParams->GetCompositeDegree());
+    return ciphertext;
+}
 
 void LeveledSHECKKSRNS::LevelReduceInternalInPlace(Ciphertext<DCRTPoly>& ciphertext, size_t levels) const {
     for (auto& element : ciphertext->GetElements())
@@ -595,6 +655,10 @@ std::vector<DCRTPoly::Integer> LeveledSHECKKSRNS::GetElementForEvalMult(ConstCip
 Ciphertext<DCRTPoly> LeveledSHECKKSRNS::EvalFastRotationExt(
         ConstCiphertext<DCRTPoly>& ciphertext, uint32_t index, const std::shared_ptr<std::vector<DCRTPoly>> digits,
         bool addFirst, const std::map<uint32_t, EvalKey<DCRTPoly>>& evalKeys) const {
+    // this operation can be performed on 2-element ciphertexts only
+    if (ciphertext->NumberCiphertextElements() != 2)
+        OPENFHE_THROW("Ciphertext should be relinearized before.");
+
     //  if (index == 0) {
     //    Ciphertext<DCRTPoly> result = ciphertext->Clone();
     //    return result;

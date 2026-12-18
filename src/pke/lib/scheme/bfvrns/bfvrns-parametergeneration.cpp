@@ -81,7 +81,7 @@ bool ParameterGenerationBFVRNS::ParamsGenBFVRNSInternal(std::shared_ptr<CryptoPa
     double p = static_cast<double>(cryptoParamsBFVRNS->GetPlaintextModulus());
     uint32_t digitSize = cryptoParamsBFVRNS->GetDigitSize();
     SecurityLevel stdLevel = cryptoParamsBFVRNS->GetStdLevel();
-    uint32_t auxBits = DCRT_MODULUS::MAX_SIZE;
+    uint32_t auxBits = DCRT_MODULUS::AUX_SIZE;
 
     // Bound of the Gaussian error polynomial
     double Berr = sigma * std::sqrt(alpha);
@@ -89,18 +89,16 @@ bool ParameterGenerationBFVRNS::ParamsGenBFVRNSInternal(std::shared_ptr<CryptoPa
     // Bound of the key polynomial
     double Bkey = 0;
 
-    DistributionType distType;
+    DistributionType distType = StdLatticeParm::GetDistributionType(cryptoParamsBFVRNS->GetSecretKeyDist(), stdLevel);
 
     uint32_t thresholdParties = cryptoParamsBFVRNS->GetThresholdNumOfParties();
     // supports both discrete Gaussian (GAUSSIAN) and ternary uniform distribution
     // (UNIFORM_TERNARY) cases
     if (cryptoParamsBFVRNS->GetSecretKeyDist() == GAUSSIAN) {
         Bkey = std::sqrt(thresholdParties) * Berr;
-        distType = HEStd_error;
     } else {
         // Bkey set to thresholdParties * 1 for ternary distribution
         Bkey = thresholdParties;
-        distType = HEStd_ternary;
     }
 
     // expansion factor delta for a multiplication of a Gaussian polynomial by a random polynomial
@@ -121,6 +119,9 @@ bool ParameterGenerationBFVRNS::ParamsGenBFVRNSInternal(std::shared_ptr<CryptoPa
             return Berr * (1. + 2. * delta(n) * Bkey);
     };
 
+    // number of towers in P from the latest estimate for HYBRID key switching; validated in PrecomputeCRTTables()
+    uint32_t sizePEstimate = 0;
+
     // GAUSSIAN security constraint
     auto nRLWE = [&](double logq) -> double {
         if (stdLevel == HEStd_NotSet) {
@@ -138,6 +139,7 @@ bool ParameterGenerationBFVRNS::ParamsGenBFVRNSInternal(std::shared_ptr<CryptoPa
                 auto hybridKSInfo =
                         CryptoParametersRNS::EstimateLogP(numPartQ, dcrtBits, dcrtBits, 0, k, auxBits, scalTech);
                 logq += std::get<0>(hybridKSInfo);
+                sizePEstimate = std::get<1>(hybridKSInfo);
             }
             return static_cast<double>(
                     StdLatticeParm::FindRingDim(distType, stdLevel, static_cast<uint32_t>(std::ceil(logq))));
@@ -150,11 +152,7 @@ bool ParameterGenerationBFVRNS::ParamsGenBFVRNSInternal(std::shared_ptr<CryptoPa
             // iterative approximations; we do not know the number
             // of digits and moduli at this point and use upper bounds
             double numTowers = std::ceil(logqPrev / dcrtBits);
-#if defined(WITH_REDUCED_NOISE)
             return numTowers * (delta(n) * Berr + deltaMS(n) * Bkey + 1.0) / 2.0;
-#else
-            return numTowers * (delta(n) * Berr + deltaMS(n) * Bkey + 1.0);
-#endif
         } else {
             double numDigitsPerTower = (digitSize == 0) ? 1 : ((dcrtBits / digitSize) + 1);
             return delta(n) * numDigitsPerTower * (std::floor(logqPrev / (dcrtBits)) + 1) * w * Berr / 2.0;
@@ -382,6 +380,7 @@ bool ParameterGenerationBFVRNS::ParamsGenBFVRNSInternal(std::shared_ptr<CryptoPa
 
     uint32_t numPartQ = ComputeNumLargeDigits(numDigits, sizeQ - 1);
 
+    cryptoParamsBFVRNS->SetSizePEstimate(sizePEstimate);
     cryptoParamsBFVRNS->PrecomputeCRTTables(ksTech, scalTech, encTech, multTech, numPartQ, auxBits, 0);
 
     // Validate the ring dimension found using estimated logQ(P) against actual logQ(P)

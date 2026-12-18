@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <iostream>
 #include <iterator>
+#include <random>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -47,6 +48,8 @@ using namespace lbcrypto;
 enum TEST_CASE_TYPE : int {
     EVAL_FAST_ROTATION = 0,
     COMPRESSED_BFV = 1,
+    PACKED_SMALL_Q0 = 2,
+    NORELIN_ADD_SUB = 3,
 };
 
 static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
@@ -57,6 +60,12 @@ static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
             break;
         case COMPRESSED_BFV:
             typeName = "COMPRESSED_BFV";
+            break;
+        case PACKED_SMALL_Q0:
+            typeName = "PACKED_SMALL_Q0";
+            break;
+        case NORELIN_ADD_SUB:
+            typeName = "NORELIN_ADD_SUB";
             break;
         default:
             typeName = "UNKNOWN";
@@ -115,8 +124,37 @@ static std::vector<TEST_CASE_UTBFVRNS> testCases = {
     { COMPRESSED_BFV,     "03", {BFVRNS_SCHEME, DFLT, MULDEPTH,  DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   BV,     DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, HPSPOVERQ, DFLT,    DFLT}},
     { COMPRESSED_BFV,     "04", {BFVRNS_SCHEME, DFLT, MULDEPTH,  DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   HYBRID, DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, HPSPOVERQ, DFLT,    DFLT}},
     // ==========================================
+    // packed encoding when t - 1 > floor(q0/2): q0 = 2056193 for 21 bits and q0 = 4079617 for 22 bits (ring dimension chosen by OpenFHE)
+    // TestType,         Descr,  Scheme,        RDim, MultDepth, SModSize, DSize, BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize, SecLvl, KSTech, ScalTech, LDigits, PtMod,   StdDev, EvalAddCt, KSCt, MultTech,         EncTech, PREMode
+    { PACKED_SMALL_Q0,    "01", {BFVRNS_SCHEME, DFLT, 2,         21,       DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   DFLT,   DFLT,     DFLT,    1179649, DFLT,   DFLT,      DFLT, DFLT,             DFLT,    DFLT}},
+    { PACKED_SMALL_Q0,    "02", {BFVRNS_SCHEME, DFLT, 2,         22,       DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   DFLT,   DFLT,     DFLT,    2752513, DFLT,   DFLT,      DFLT, DFLT,             DFLT,    DFLT}},
+    // ==========================================
+    // TestType,         Descr,  Scheme,        RDim, MultDepth, SModSize, DSize, BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize, SecLvl, KSTech, ScalTech, LDigits, PtMod, StdDev, EvalAddCt, KSCt, MultTech,         EncTech, PREMode
+    { NORELIN_ADD_SUB,    "01", {BFVRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   BV,     DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, HPSPOVERQLEVELED, DFLT,    DFLT}},
+    { NORELIN_ADD_SUB,    "02", {BFVRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   HYBRID, DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, HPSPOVERQLEVELED, DFLT,    DFLT}},
+    { NORELIN_ADD_SUB,    "03", {BFVRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   BV,     DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, HPSPOVERQ,        DFLT,    DFLT}},
+    { NORELIN_ADD_SUB,    "04", {BFVRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   HYBRID, DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, HPSPOVERQ,        DFLT,    DFLT}},
+    { NORELIN_ADD_SUB,    "05", {BFVRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   BV,     DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, HPS,              DFLT,    DFLT}},
+    { NORELIN_ADD_SUB,    "06", {BFVRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   HYBRID, DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, HPS,              DFLT,    DFLT}},
+    { NORELIN_ADD_SUB,    "07", {BFVRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   BV,     DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, BEHZ,             DFLT,    DFLT}},
+    { NORELIN_ADD_SUB,    "08", {BFVRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   HYBRID, DFLT,     DFLT,    PTM,   DFLT,   DFLT,      DFLT, BEHZ,             DFLT,    DFLT}},
 };
 // clang-format on
+//===========================================================================================================
+static void CheckDecrypt(const CryptoContext<DCRTPoly>& cc, const PrivateKey<DCRTPoly>& sk,
+                         const Ciphertext<DCRTPoly>& ct, const std::vector<int64_t>& expected, int64_t t,
+                         const std::string& what) {
+    Plaintext pt;
+    cc->Decrypt(sk, ct, &pt);
+    pt->SetLength(expected.size());
+    const auto& got = pt->GetPackedValue();
+    size_t wrong = 0;
+    for (size_t i = 0; i < expected.size(); ++i) {
+        if ((((got[i] - expected[i]) % t) + t) % t != 0)
+            ++wrong;
+    }
+    EXPECT_EQ(wrong, 0u) << what << ": " << wrong << " of " << expected.size() << " slots wrong";
+}
 //===========================================================================================================
 class UTBFVRNS : public ::testing::TestWithParam<TEST_CASE_UTBFVRNS> {
     using Element = DCRTPoly;
@@ -328,6 +366,96 @@ class UTBFVRNS : public ::testing::TestWithParam<TEST_CASE_UTBFVRNS> {
             UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
         }
     }
+
+    // BFV packed encoding when the plaintext modulus t is larger than half of the first RNS modulus q0
+    // (t - 1 > floor(q0/2)): every RNS limb of the encoded plaintext must hold the same integer.
+    void UnitTest_PackedSmallQ0(const TEST_CASE_UTBFVRNS& testData, const std::string& failmsg = std::string()) {
+        try {
+            CryptoContext<Element> cc(UnitTestGenerateContext(testData.params));
+
+            const uint64_t t = cc->GetCryptoParameters()->GetPlaintextModulus();
+            const uint64_t q0 = cc->GetElementParams()->GetParams()[0]->GetModulus().ConvertToInt<uint64_t>();
+            ASSERT_GT(t - 1, q0 / 2) << failmsg;  // the case under test
+
+            auto kp = cc->KeyGen();
+            const size_t n = cc->GetRingDimension();
+            const int64_t ti = static_cast<int64_t>(t);
+            std::mt19937_64 rng(1);
+            std::vector<int64_t> a(n), b(n), sum(n), prod(n);
+            for (size_t i = 0; i < n; ++i) {
+                a[i] = static_cast<int64_t>(rng() % t) - ti / 2;
+                b[i] = static_cast<int64_t>(rng() % t) - ti / 2;
+                sum[i] = (a[i] + b[i]) % ti;
+                prod[i] = static_cast<int64_t>((static_cast<int128_t>(a[i]) * b[i]) % ti);
+            }
+            auto pa = cc->MakePackedPlaintext(a);
+            auto pb = cc->MakePackedPlaintext(b);
+            auto ca = cc->Encrypt(kp.publicKey, pa);
+            auto cb = cc->Encrypt(kp.publicKey, pb);
+
+            CheckDecrypt(cc, kp.secretKey, ca, a, ti, failmsg + " Decrypt(Encrypt(a))");
+            CheckDecrypt(cc, kp.secretKey, cc->Encrypt(kp.secretKey, pa), a, ti, failmsg + " Decrypt(Encrypt(sk, a))");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalAdd(ca, cb), sum, ti, failmsg + " EvalAdd(ct, ct)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalAdd(ca, pb), sum, ti, failmsg + " EvalAdd(ct, pt)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalMult(ca, pb), prod, ti, failmsg + " EvalMult(ct, pt)");
+        } catch (std::exception& e) {
+            std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
+            // make it fail
+            EXPECT_TRUE(0 == 1) << failmsg;
+        } catch (...) {
+            UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
+        }
+    }
+
+    // The output of EvalMultNoRelin and of the scheme-level EvalSquare without a key can be added to and subtracted
+    // from regular ciphertexts and plaintexts, in either order, and multiplied by a plaintext.
+    void UnitTest_NoRelinAddSub(const TEST_CASE_UTBFVRNS& testData, const std::string& failmsg = std::string()) {
+        try {
+            CryptoContext<Element> cc(UnitTestGenerateContext(testData.params));
+
+            auto kp = cc->KeyGen();
+            cc->EvalMultKeyGen(kp.secretKey);
+
+            const int64_t t = static_cast<int64_t>(cc->GetCryptoParameters()->GetPlaintextModulus());
+            const std::vector<int64_t> a = {1, 2, 3, 4, 5, 6, 7, 8};
+            const std::vector<int64_t> sqPlusA = {2, 6, 12, 20, 30, 42, 56, 72};
+            const std::vector<int64_t> sqMinusA = {0, 2, 6, 12, 20, 30, 42, 56};
+            const std::vector<int64_t> aMinusSq = {0, -2, -6, -12, -20, -30, -42, -56};
+            const std::vector<int64_t> cube = {1, 8, 27, 64, 125, 216, 343, 512};
+            const std::vector<int64_t> cubePlusSq = {2, 12, 36, 80, 150, 252, 392, 576};
+            const std::vector<int64_t> twoSqPlusA = {3, 10, 21, 36, 55, 78, 105, 136};
+
+            auto pt = cc->MakePackedPlaintext(a);
+            auto ct = cc->Encrypt(kp.publicKey, pt);
+            auto ct3 = cc->EvalMultNoRelin(ct, ct);
+
+            CheckDecrypt(cc, kp.secretKey, cc->EvalAdd(ct3, ct), sqPlusA, t, failmsg + " EvalAdd(ct3, ct)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalAdd(ct, ct3), sqPlusA, t, failmsg + " EvalAdd(ct, ct3)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalSub(ct3, ct), sqMinusA, t, failmsg + " EvalSub(ct3, ct)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalSub(ct, ct3), aMinusSq, t, failmsg + " EvalSub(ct, ct3)");
+            CheckDecrypt(cc, kp.secretKey, cc->Relinearize(cc->EvalAdd(ct3, ct)), sqPlusA, t,
+                         failmsg + " Relinearize(EvalAdd(ct3, ct))");
+            CheckDecrypt(cc, kp.secretKey, cc->Relinearize(cc->EvalAdd(cc->EvalAdd(ct3, ct3), ct)), twoSqPlusA, t,
+                         failmsg + " Relinearize(EvalAdd(EvalAdd(ct3, ct3), ct))");
+
+            CheckDecrypt(cc, kp.secretKey, cc->EvalAdd(ct3, pt), sqPlusA, t, failmsg + " EvalAdd(ct3, pt)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalSub(ct3, pt), sqMinusA, t, failmsg + " EvalSub(ct3, pt)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalSub(pt, ct3), aMinusSq, t, failmsg + " EvalSub(pt, ct3)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalMult(ct3, pt), cube, t, failmsg + " EvalMult(ct3, pt)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalMult(cc->EvalAdd(ct3, ct), pt), cubePlusSq, t,
+                         failmsg + " EvalMult(EvalAdd(ct3, ct), pt)");
+
+            auto sq = cc->GetScheme()->EvalSquare(ct);
+            CheckDecrypt(cc, kp.secretKey, cc->EvalAdd(sq, ct), sqPlusA, t, failmsg + " EvalAdd(EvalSquare(ct), ct)");
+            CheckDecrypt(cc, kp.secretKey, cc->EvalSub(ct, sq), aMinusSq, t, failmsg + " EvalSub(ct, EvalSquare(ct))");
+        } catch (std::exception& e) {
+            std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
+            // make it fail
+            EXPECT_TRUE(0 == 1) << failmsg;
+        } catch (...) {
+            UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
+        }
+    }
 };
 //===========================================================================================================
 TEST_P(UTBFVRNS, BFVRNS) {
@@ -340,6 +468,12 @@ TEST_P(UTBFVRNS, BFVRNS) {
             break;
         case COMPRESSED_BFV:
             UnitTest_CompressedBFV(test, test.buildTestName());
+            break;
+        case PACKED_SMALL_Q0:
+            UnitTest_PackedSmallQ0(test, test.buildTestName());
+            break;
+        case NORELIN_ADD_SUB:
+            UnitTest_NoRelinAddSub(test, test.buildTestName());
             break;
         default:
             break;

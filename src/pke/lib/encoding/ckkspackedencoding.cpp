@@ -31,6 +31,7 @@
 
 #include "encoding/ckkspackedencoding.h"
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -320,6 +321,8 @@ bool CKKSPackedEncoding::Decode(size_t noiseScaleDeg, double scalingFactor, Scal
     uint32_t gap = Nh / slots;
     value.clear();
     std::vector<std::complex<double>> curValues(slots);
+    // value in curValues of one unit of a decrypted coefficient
+    double coefficientUnit = 1.0;
 
     if (typeFlag == IsNativePoly) {
         if (scalTech == FLEXIBLEAUTO || scalTech == FLEXIBLEAUTOEXT || scalTech == COMPOSITESCALINGAUTO ||
@@ -359,6 +362,7 @@ bool CKKSPackedEncoding::Decode(size_t noiseScaleDeg, double scalingFactor, Scal
             scalingFactorPre = std::pow(scalingFactor, -1) * std::pow(2, p);
         else
             scalingFactorPre = std::pow(2, -p * (noiseScaleDeg - 1));
+        coefficientUnit = scalingFactorPre;
 
         const BigInteger& q = GetElementModulus();
         BigInteger qHalf = q >> 1;
@@ -406,7 +410,8 @@ bool CKKSPackedEncoding::Decode(size_t noiseScaleDeg, double scalingFactor, Scal
     double logstd = std::log2(stddev);
 
     if (executionMode == EXEC_NOISE_ESTIMATION) {
-        m_logError = logstd;
+        // never below the rounding of the integer coefficients
+        m_logError = std::max(logstd, std::log2(coefficientUnit / std::sqrt(12.0)));
     } else {
         // if stddev < sqrt{N}/8 (minimum approximation error that can be achieved)
         if (stddev < 0.125 * std::sqrt(GetElementRingDimension())) {
@@ -506,12 +511,12 @@ void CKKSPackedEncoding::FitToNativeVector(const std::vector<int64_t>& vec, int6
     if (e >= 1) {
         const uint64_t half{static_cast<uint64_t>(bigBound) >> 1};
         const uint64_t diffR{(static_cast<uint64_t>(bigBound) - q) % q};
-        const uint64_t mu{static_cast<uint64_t>((static_cast<unsigned __int128>(1) << (64 + e)) / q)};
+        const uint64_t mu{static_cast<uint64_t>((static_cast<uint128_t>(1) << (64 + e)) / q)};
         for (uint32_t i = 0; i < dslots; ++i) {
             const uint64_t v{static_cast<uint64_t>(vec[i])};
             uint64_t av{v};
             if (av >= q) {
-                av -= static_cast<uint64_t>((static_cast<unsigned __int128>(v) * mu) >> 64 >> e) * q;
+                av -= static_cast<uint64_t>((static_cast<uint128_t>(v) * mu) >> 64 >> e) * q;
                 if (av >= q)
                     av -= q;
             }

@@ -143,9 +143,11 @@ TEST(UnitTestFHEWSerialLMKCDEY, BINARY) {
 
 // The secret key distribution is the one context field key generation dispatches on, and every
 // predefined Gaussian set is too large to serialize in a unit test, so this builds a small one.
+// It is TOY with q = 1024 rather than 512: the round-to-odd error of LMKCDEY is too large for a
+// Gaussian secret at q = 512, where about one gate in 4000 comes out wrong.
 TEST(UnitTestFHEWSerialGaussian, BINARY) {
     std::string msg = "UnitTestFHEWSerialGaussian.BINARY serialization test failed: ";
-    BinFHEContextParams p{27, 1024, 64, 512, 0, 25, 512, 23, 9, GAUSSIAN, 3.19, {}};
+    BinFHEContextParams p{27, 1024, 64, 1024, 0, 25, 512, 23, 9, GAUSSIAN, 3.19, {}};
     UnitTestFHEWSerial(SerType::BINARY, p, LMKCDEY, SMALL_DIM, msg);
 }
 

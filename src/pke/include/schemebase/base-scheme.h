@@ -336,22 +336,33 @@ class SchemeBase {
     /////////////////////////////////////////
 
     virtual EvalKey<Element> KeySwitchGen(const PrivateKey<Element> oldPrivateKey,
-                                          const PrivateKey<Element> newPrivateKey) const {
+                                          const PrivateKey<Element> newPrivateKey, uint32_t levels = 0) const {
         VerifyKeySwitchEnabled(__func__);
-        return m_KeySwitch->KeySwitchGenInternal(oldPrivateKey, newPrivateKey);
+        return m_KeySwitch->KeySwitchGenInternal(oldPrivateKey, newPrivateKey, levels);
     }
 
     virtual EvalKey<Element> KeySwitchGen(const PrivateKey<Element> oldPrivateKey,
-                                          const PrivateKey<Element> newPrivateKey,
-                                          const EvalKey<Element> evalKey) const {
+                                          const PrivateKey<Element> newPrivateKey, const EvalKey<Element> evalKey,
+                                          uint32_t levels = 0) const {
         VerifyKeySwitchEnabled(__func__);
-        return m_KeySwitch->KeySwitchGenInternal(oldPrivateKey, newPrivateKey, evalKey);
+        return m_KeySwitch->KeySwitchGenInternal(oldPrivateKey, newPrivateKey, evalKey, levels);
     }
 
     virtual EvalKey<Element> KeySwitchGen(const PrivateKey<Element> oldPrivateKey,
                                           const PublicKey<Element> newPublicKey) const {
         VerifyKeySwitchEnabled(__func__);
         return m_KeySwitch->KeySwitchGenInternal(oldPrivateKey, newPublicKey);
+    }
+
+    virtual EvalKey<Element> CompressEvalKey(const EvalKey<Element> evalKey, uint32_t levels) const {
+        VerifyKeySwitchEnabled(__func__);
+        return m_KeySwitch->CompressEvalKey(evalKey, levels);
+    }
+
+    virtual uint32_t GetNumEvalKeyTowers(const std::shared_ptr<CryptoParametersBase<Element>> cryptoParams,
+                                         uint32_t levels) const {
+        VerifyKeySwitchEnabled(__func__);
+        return m_KeySwitch->GetNumEvalKeyTowers(cryptoParams, levels);
     }
 
     virtual Ciphertext<Element> KeySwitch(ConstCiphertext<Element>& ciphertext, const EvalKey<Element> evalKey) const {
@@ -367,6 +378,23 @@ class SchemeBase {
     virtual Ciphertext<Element> KeySwitchDown(ConstCiphertext<Element>& ciphertext) const {
         VerifyKeySwitchEnabled(__func__);
         return m_KeySwitch->KeySwitchDown(ciphertext);
+    }
+
+    virtual Ciphertext<Element> KeySwitchDownAndModReduce(ConstCiphertext<Element>& ciphertext, uint32_t levels) const {
+        VerifyKeySwitchEnabled(__func__);
+        return m_KeySwitch->KeySwitchDownAndModReduce(ciphertext, levels);
+    }
+
+    virtual Ciphertext<Element> KeySwitchAndModReduce(ConstCiphertext<Element>& ciphertext,
+                                                      const EvalKey<Element> evalKey, uint32_t levels) const {
+        VerifyKeySwitchEnabled(__func__);
+        return m_KeySwitch->KeySwitchAndModReduce(ciphertext, evalKey, levels);
+    }
+
+    virtual void KeySwitchAndModReduceInPlace(Ciphertext<Element>& ciphertext, const EvalKey<Element> evalKey,
+                                              uint32_t levels) const {
+        VerifyKeySwitchEnabled(__func__);
+        m_KeySwitch->KeySwitchAndModReduceInPlace(ciphertext, evalKey, levels);
     }
 
     virtual std::shared_ptr<std::vector<Element>> EvalKeySwitchPrecomputeCore(
@@ -589,18 +617,21 @@ class SchemeBase {
      * Generates the relinearization key (from s^2 to s) via m_LeveledSHE and tags it with the key tag of privateKey.
      *
      * @param privateKey the secret key
+     * @param levels number of RNS limbs to drop from the generated key relative to a full key
      * @return the relinearization key
      */
-    virtual EvalKey<Element> EvalMultKeyGen(const PrivateKey<Element> privateKey) const;
+    virtual EvalKey<Element> EvalMultKeyGen(const PrivateKey<Element> privateKey, uint32_t levels = 0) const;
 
     /**
      * Generates the relinearization keys for s^2, s^3, ... (used for ciphertexts of more than two elements) via
      * m_LeveledSHE and tags each of them with the key tag of privateKey.
      *
      * @param privateKey the secret key
+     * @param levels number of RNS limbs to drop from the generated keys relative to full keys
      * @return the vector of relinearization keys
      */
-    virtual std::vector<EvalKey<Element>> EvalMultKeysGen(const PrivateKey<Element> privateKey) const;
+    virtual std::vector<EvalKey<Element>> EvalMultKeysGen(const PrivateKey<Element> privateKey,
+                                                          uint32_t levels = 0) const;
 
     virtual Ciphertext<Element> EvalMult(ConstCiphertext<Element>& ciphertext1,
                                          ConstCiphertext<Element>& ciphertext2) const {
@@ -760,10 +791,23 @@ class SchemeBase {
      *
      * @param privateKey the secret key
      * @param indexList automorphism indices (elements of the Galois group) to generate keys for
+     * @param levels number of RNS limbs to drop from the generated keys relative to full keys
      * @return map from automorphism index to key
      */
     virtual std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> EvalAutomorphismKeyGen(
-            const PrivateKey<Element> privateKey, const std::vector<uint32_t>& indexList) const;
+            const PrivateKey<Element> privateKey, const std::vector<uint32_t>& indexList, uint32_t levels = 0) const;
+
+    /**
+     * Generates automorphism keys of several sizes via m_LeveledSHE, in a single parallel region, and tags each of
+     * them with the key tag of privateKey.
+     *
+     * @param privateKey the secret key
+     * @param levelsByIndex map from each automorphism index to generate a key for to the number of RNS limbs to
+     * drop from its key relative to full keys
+     * @return map from automorphism index to key
+     */
+    virtual std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> EvalAutomorphismKeyGenAtLevels(
+            const PrivateKey<Element> privateKey, const std::map<uint32_t, uint32_t>& levelsByIndex) const;
 
     virtual Ciphertext<Element> EvalAutomorphism(ConstCiphertext<Element>& ciphertext, uint32_t i,
                                                  const std::map<uint32_t, EvalKey<Element>>& evalKeyMap,
@@ -850,10 +894,11 @@ class SchemeBase {
      *
      * @param privateKey the secret key
      * @param indexList rotation indices (positive for left, negative for right rotations)
+     * @param levels number of RNS limbs to drop from the generated keys relative to full keys
      * @return map from automorphism index to key
      */
     virtual std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> EvalAtIndexKeyGen(
-            const PrivateKey<Element> privateKey, const std::vector<int32_t>& indexList) const;
+            const PrivateKey<Element> privateKey, const std::vector<int32_t>& indexList, uint32_t levels = 0) const;
 
     virtual Ciphertext<Element> EvalAtIndex(ConstCiphertext<Element>& ciphertext, uint32_t i,
                                             const std::map<uint32_t, EvalKey<Element>>& evalKeyMap) const {
@@ -1109,10 +1154,11 @@ class SchemeBase {
      * privateKey.
      *
      * @param privateKey the secret key
+     * @param levels number of RNS limbs to drop from the generated keys relative to full keys
      * @return map from automorphism index to key
      */
-    virtual std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> EvalSumKeyGen(
-            const PrivateKey<Element> privateKey) const;
+    virtual std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> EvalSumKeyGen(const PrivateKey<Element> privateKey,
+                                                                                uint32_t levels = 0) const;
 
     /**
      * Generates the rotation keys needed by EvalSumRows via m_AdvancedSHE and tags each of them with the key tag
@@ -1122,11 +1168,12 @@ class SchemeBase {
      * @param rowSize number of slots per row of the packed matrix
      * @param subringDim subring dimension (0 selects the cyclotomic order)
      * @param indices receives the automorphism indices the keys were generated for
+     * @param levels number of RNS limbs to drop from the generated keys relative to full keys
      * @return map from automorphism index to key
      */
     virtual std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> EvalSumRowsKeyGen(
-            const PrivateKey<Element> privateKey, uint32_t rowSize, uint32_t subringDim,
-            std::vector<uint32_t>& indices) const;
+            const PrivateKey<Element> privateKey, uint32_t rowSize, uint32_t subringDim, std::vector<uint32_t>& indices,
+            uint32_t levels = 0) const;
 
     /**
      * Generates the rotation keys needed by EvalSumCols via m_AdvancedSHE and tags each of them with the key tag
@@ -1134,10 +1181,11 @@ class SchemeBase {
      *
      * @param privateKey the secret key
      * @param indices receives the automorphism indices the keys were generated for
+     * @param levels number of RNS limbs to drop from the generated keys relative to full keys
      * @return map from automorphism index to key
      */
     virtual std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> EvalSumColsKeyGen(
-            const PrivateKey<Element> privateKey, std::vector<uint32_t>& indices) const;
+            const PrivateKey<Element> privateKey, std::vector<uint32_t>& indices, uint32_t levels = 0) const;
 
     virtual Ciphertext<Element> EvalSum(ConstCiphertext<Element> ciphertext, uint32_t batchSize,
                                         const std::map<uint32_t, EvalKey<Element>>& evalKeyMap) const {
@@ -1506,9 +1554,9 @@ class SchemeBase {
     }
 
     Ciphertext<Element> EvalBootstrap(ConstCiphertext<Element>& ciphertext, uint32_t numIterations = 1,
-                                      uint32_t precision = 0) const {
+                                      uint32_t precision = 0, bool correctionApplied = false) const {
         VerifyFHEEnabled(__func__);
-        return m_FHE->EvalBootstrap(ciphertext, numIterations, precision);
+        return m_FHE->EvalBootstrap(ciphertext, numIterations, precision, correctionApplied);
     }
 
     Ciphertext<Element> EvalBootstrapStCFirst(ConstCiphertext<Element>& ciphertext, uint32_t numIterations = 1,
@@ -1547,10 +1595,10 @@ class SchemeBase {
                       uint32_t numSlots, const BigInteger& PIn, const BigInteger& POut, const BigInteger& Bigq,
                       const PublicKey<DCRTPoly>& pubKey, const std::vector<uint32_t>& dim1,
                       const std::vector<uint32_t>& levelBudget, uint32_t lvlsAfterBoot = 0,
-                      uint32_t depthLeveledComputation = 0, size_t order = 1) {
+                      uint32_t depthLeveledComputation = 0, size_t order = 1, uint32_t numValues = 0) {
         VerifyFHEEnabled(__func__);
         m_FHE->EvalFBTSetup(cc, coeffs, numSlots, PIn, POut, Bigq, pubKey, dim1, levelBudget, lvlsAfterBoot,
-                            depthLeveledComputation, order);
+                            depthLeveledComputation, order, numValues);
     }
 
     template <typename VectorDataType>
@@ -1612,6 +1660,11 @@ class SchemeBase {
     uint32_t GetCKKSBootCorrectionFactor() {
         VerifyFHEEnabled(__func__);
         return m_FHE->GetCKKSBootCorrectionFactor();
+    }
+
+    uint32_t GetCKKSBootCorrection(const std::shared_ptr<CryptoParametersBase<Element>>& cryptoParams) const {
+        VerifyFHEEnabled(__func__);
+        return m_FHE->GetCKKSBootCorrection(cryptoParams);
     }
 
     void SetCKKSBootCorrectionFactor(uint32_t cf) {

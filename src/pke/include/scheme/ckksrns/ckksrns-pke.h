@@ -32,6 +32,8 @@
 #ifndef SRC_PKE_INCLUDE_SCHEME_CKKSRNS_CKKSRNS_PKE_H_
 #define SRC_PKE_INCLUDE_SCHEME_CKKSRNS_CKKSRNS_PKE_H_
 
+#include <cstdint>
+#include <memory>
 #include <string>
 
 #include "schemerns/rns-pke.h"
@@ -41,6 +43,8 @@
  * The namespace of lbcrypto
  */
 namespace lbcrypto {
+
+class CryptoParametersCKKSRNS;
 
 /**
  * @brief CKKS implementation of the public key encryption capability; adds the noise flooding used by the
@@ -57,7 +61,8 @@ class PKECKKSRNS : public PKERNS {
     virtual ~PKECKKSRNS() = default;
 
     /**
-     * Method for decrypting plaintext with noise flooding
+     * Method for decrypting plaintext with noise flooding. In NOISE_FLOODING_DECRYPT mode, the decryption of a
+     * ciphertext with pending rescales is rescaled by PendingRescaleTowers() towers before the noise is added.
      *
      * @param ciphertext ciphertext to be decrypted.
      * @param privateKey private key used for decryption.
@@ -68,7 +73,8 @@ class PKECKKSRNS : public PKERNS {
                           NativePoly* plaintext) const override;
 
     /**
-     * Method for decrypting plaintext with noise flooding
+     * Method for decrypting plaintext with noise flooding. In NOISE_FLOODING_DECRYPT mode, the decryption of a
+     * ciphertext with pending rescales is rescaled by PendingRescaleTowers() towers before the noise is added.
      *
      * @param ciphertext ciphertext to be decrypted.
      * @param privateKey private key used for decryption.
@@ -77,6 +83,38 @@ class PKECKKSRNS : public PKERNS {
      */
     DecryptResult Decrypt(ConstCiphertext<DCRTPoly> ciphertext, const PrivateKey<DCRTPoly> privateKey,
                           Poly* plaintext) const override;
+
+    /**
+     * Number of towers that decryption drops to bring a ciphertext to noise scaling degree 1 before adding its
+     * noise: (degree - 1) * compositeDegree for a CKKS ciphertext with noise scaling degree > 1, and 0 otherwise.
+     *
+     * @param ciphertext the ciphertext to be decrypted.
+     * @return the number of towers to drop.
+     * @throws OpenFHEException if the ciphertext does not have more towers than it has to drop.
+     */
+    static uint32_t PendingRescaleTowers(ConstCiphertext<DCRTPoly>& ciphertext);
+
+    /**
+     * Rescales a decryption result or a decryption share in place by dropping its last towers one at a time, each
+     * step computing round(b / q_l). The format of b is kept.
+     *
+     * @param b the decryption result, with the towers of the decrypted ciphertext.
+     * @param cryptoParams the CKKS crypto parameters.
+     * @param levels the number of towers to drop.
+     */
+    static void RescaleDecryptionInPlace(DCRTPoly& b, const CryptoParametersCKKSRNS& cryptoParams, uint32_t levels);
+
+    /**
+     * A ciphertext with the towers and the decoding metadata (level, scaling factor, noise scaling degree) of the
+     * result of Decrypt(). In NOISE_FLOODING_DECRYPT mode, a ciphertext with pending rescales gives a ciphertext
+     * with the rescaled metadata whose element has no coefficients; any other ciphertext gives itself.
+     *
+     * @param ciphertext the ciphertext to be decrypted.
+     * @return the ciphertext describing the decryption result.
+     * @throws OpenFHEException if the ciphertext does not have more towers than it has to drop.
+     */
+    static std::shared_ptr<const CiphertextImpl<DCRTPoly>> DecryptionResultMetadata(
+            ConstCiphertext<DCRTPoly>& ciphertext);
 
     /////////////////////////////////////
     // SERIALIZATION

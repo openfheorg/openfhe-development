@@ -45,8 +45,24 @@
 
 namespace lbcrypto {
 namespace {
-// global used to validate the estimated sizeP value
-uint32_t sizeP_estimate_global{};
+// The HYBRID digit partition is uniform: ceil(sizeQ / numPartQ) towers go into every digit, so the last digit
+// comes out empty unless sizeQ > ceil(sizeQ / numPartQ) * (numPartQ - 1). Which counts satisfy that depends on
+// sizeQ, and the valid ones thin out as numPartQ approaches it, so a chain that loses a tower can invalidate a
+// digit count that used to work. Names the nearest usable count rather than leaving the caller to search.
+std::string HybridDigitDistributionError(uint32_t sizeQ, uint32_t numPartQ) {
+    uint32_t usable = 1;
+    for (uint32_t d = numPartQ; d > 1; --d) {
+        if (sizeQ > ((sizeQ + d - 1) / d) * (d - 1)) {
+            usable = d;
+            break;
+        }
+    }
+    return "HYBRID key switching parameters: can't distribute " + std::to_string(sizeQ) + " towers into " +
+           std::to_string(numPartQ) + " digits, as " + std::to_string((sizeQ + numPartQ - 1) / numPartQ) +
+           " towers per digit would leave the last one empty. The largest usable count at or below " +
+           std::to_string(numPartQ) + " is " + std::to_string(usable) +
+           "; set it with SetNumLargeDigits, or leave it at 0 for the automatic choice.";
+}
 }  // namespace
 
 void CryptoParametersRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, ScalingTechnique scalTech,
@@ -88,12 +104,8 @@ void CryptoParametersRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scaling
 
         // Compute ceil(sizeQ/numPartQ), the # of towers per digit
         uint32_t a = static_cast<uint32_t>(std::ceil(static_cast<double>(sizeQ) / numPartQ));
-        if (sizeQ <= (a * (numPartQ - 1))) {
-            auto str = "HYBRID key switching parameters: Can't appropriately distribute " + std::to_string(sizeQ) +
-                       " towers into " + std::to_string(numPartQ) +
-                       " digits. Please select different number of digits.";
-            OPENFHE_THROW(str);
-        }
+        if (sizeQ <= (a * (numPartQ - 1)))
+            OPENFHE_THROW(HybridDigitDistributionError(sizeQ, numPartQ));
 
         m_numPerPartQ = a;
 
@@ -120,16 +132,8 @@ void CryptoParametersRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scaling
         for (uint32_t j = 0; j < m_numPartQ; j++) {
             auto startTower = j * a;
             auto endTower = ((j + 1) * a - 1 < sizeQ) ? (j + 1) * a - 1 : sizeQ - 1;
-            std::vector<std::shared_ptr<ILNativeParams>> params =
-                    GetElementParams()->GetParamPartition(startTower, endTower);
-            std::vector<NativeInteger> moduli(params.size());
-            std::vector<NativeInteger> roots(params.size());
-            for (uint32_t i = 0; i < params.size(); i++) {
-                moduli[i] = params[i]->GetModulus();
-                roots[i] = params[i]->GetRootOfUnity();
-            }
-            m_paramsPartQ[j] =
-                    std::make_shared<ILDCRTParams<BigInteger>>(params[0]->GetCyclotomicOrder(), moduli, roots);
+            auto params = GetElementParams()->GetParamPartition(startTower, endTower);
+            m_paramsPartQ[j] = std::make_shared<ILDCRTParams<BigInteger>>(params[0]->GetCyclotomicOrder(), params);
         }
 
         // Find number and size of individual special primes.
@@ -153,34 +157,48 @@ void CryptoParametersRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scaling
                                   4;
         if (static_cast<uint64_t>(sizeP) * auxBits - maxBits < margin)
             ++sizeP;
-        // validate the estimated sizeP value
-        if (sizeP_estimate_global > 0) {
-            if (sizeP > sizeP_estimate_global) {
-                auto str = "EstimateLogP() failure: expected sizeP [" + std::to_string(sizeP_estimate_global) +
-                           "], but got sizeP [" + std::to_string(sizeP) + "]";
-                OPENFHE_THROW(str);
-            }
-            // reset sizeP_estimate_global before the next use
-            sizeP_estimate_global = 0;
+        // validate the sizeP value estimated during parameter generation; the estimate is used only once
+        const uint32_t sizePEstimate = std::exchange(m_sizePEstimate, 0);
+        if (sizePEstimate > 0 && sizeP > sizePEstimate) {
+            OPENFHE_THROW("EstimateLogP() failure: expected sizeP [" + std::to_string(sizePEstimate) +
+                          "], but got sizeP [" + std::to_string(sizeP) + "]");
         }
 
         uint64_t primeStep = FindAuxPrimeStep();
+        // the special primes are 1 modulo primeStep, so only about 2^auxBits/primeStep candidates exist
+        auto auxPrimesMessage = [&](uint32_t found) {
+            return "HYBRID key switching needs " + std::to_string(sizeP) + " auxiliary primes of " +
+                   std::to_string(auxBits) + " bits congruent to 1 modulo " + std::to_string(primeStep) +
+                   " (a multiple of the ring dimension, and of the odd part of the plaintext modulus for BGV), but only " +
+                   std::to_string(found) +
+                   " exist; increase KS_AUX_MOD_SIZE, or decrease the ring dimension or the plaintext modulus.";
+        };
+        if (GetMSB64(primeStep) >= auxBits)
+            OPENFHE_THROW(auxPrimesMessage(0));
 
         // Choose special primes in auxiliary basis and compute their roots
         // moduliP holds special primes p1, p2, ..., pk
         // m_modulusP holds the product of special primes P = p1*p2*...pk
         std::vector<NativeInteger> moduliP(sizeP);
         std::vector<NativeInteger> rootsP(sizeP);
-        // firstP contains a prime whose size is PModSize.
-        NativeInteger firstP = FirstPrime<NativeInteger>(auxBits, primeStep);
-        NativeInteger pPrev = firstP;
+        // The special primes are searched downwards from the smallest value that is 1 modulo primeStep and
+        // not below 2^auxBits. FirstPrime cannot provide the starting point, as it throws for
+        // auxBits = MAX_MODULUS_SIZE.
+        NativeInteger pPrev = NativeInteger(1) << auxBits;
+        if (NativeInteger r = pPrev.Mod(primeStep); r > NativeInteger(0))
+            pPrev += NativeInteger(primeStep) - r;
+        pPrev += NativeInteger(1);
         BigInteger modulusP(1);
         for (uint32_t i = 0; i < sizeP; i++) {
             // The following loop makes sure that moduli in
             // P and Q are different
             bool foundInQ = false;
             do {
-                moduliP[i] = PreviousPrime<NativeInteger>(pPrev, primeStep);
+                try {
+                    moduliP[i] = PreviousPrime<NativeInteger>(pPrev, primeStep);
+                } catch (const OpenFHEException&) {
+                    OPENFHE_THROW(auxPrimesMessage(i));
+                }
                 foundInQ = false;
                 for (uint32_t j = 0; j < sizeQ; j++)
                     if (moduliP[i] == moduliQ[j])
@@ -195,30 +213,15 @@ void CryptoParametersRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scaling
         // Store the created moduli and roots in m_paramsP
         m_paramsP = std::make_shared<ILDCRTParams<BigInteger>>(2 * n, moduliP, rootsP);
 
-        // Create the moduli and roots for the extended CRT basis QP
-        std::vector<NativeInteger> moduliQP(sizeQ + sizeP);
-        std::vector<NativeInteger> rootsQP(sizeQ + sizeP);
-        for (size_t i = 0; i < sizeQ; i++) {
-            moduliQP[i] = moduliQ[i];
-            rootsQP[i] = rootsQ[i];
-        }
-        for (size_t i = 0; i < sizeP; i++) {
-            moduliQP[sizeQ + i] = moduliP[i];
-            rootsQP[sizeQ + i] = rootsP[i];
-        }
-
-        m_paramsQP = std::make_shared<ILDCRTParams<BigInteger>>(2 * n, moduliQP, rootsQP);
+        // Create the extended CRT basis QP
+        m_paramsQP = std::make_shared<ILDCRTParams<BigInteger>>(*GetElementParams(), static_cast<uint32_t>(sizeQ),
+                                                                *m_paramsP, static_cast<uint32_t>(sizeP));
 
         // Precompute params for first 1..sizeQ towers of Q for KeySwitchDown (avoids per-call allocation).
         m_paramsQlHybrid.resize(sizeQ);
-        std::vector<NativeInteger> moduliQl, rootsQl;
-        moduliQl.reserve(sizeQ);
-        rootsQl.reserve(sizeQ);
-        for (size_t i = 0; i < sizeQ; ++i) {
-            moduliQl.push_back(moduliQ[i]);
-            rootsQl.push_back(rootsQ[i]);
-            m_paramsQlHybrid[i] = std::make_shared<ILDCRTParams<BigInteger>>(2 * n, moduliQl, rootsQl);
-        }
+        for (size_t i = 0; i < sizeQ; ++i)
+            m_paramsQlHybrid[i] =
+                    std::make_shared<ILDCRTParams<BigInteger>>(*GetElementParams(), static_cast<uint32_t>(i + 1));
 
         // Pre-compute CRT::FFT values for P
         ChineseRemainderTransformFTT<NativeVector>().PreCompute(rootsP, 2 * n, moduliP);
@@ -450,11 +453,8 @@ std::pair<double, uint32_t> CryptoParametersRNS::EstimateLogP(uint32_t numPartQ,
 
     // Compute ceil(sizeQ/numPartQ), the # of towers per digit
     size_t numPerPartQ = static_cast<size_t>(std::ceil(static_cast<double>(sizeQ) / numPartQ));
-    if (sizeQ <= (numPerPartQ * (numPartQ - 1))) {
-        auto str = "HYBRID key switching parameters: Can't appropriately distribute " + std::to_string(sizeQ) +
-                   " towers into " + std::to_string(numPartQ) + " digits. Please select different number of digits.";
-        OPENFHE_THROW(str);
-    }
+    if (sizeQ <= (numPerPartQ * (numPartQ - 1)))
+        OPENFHE_THROW(HybridDigitDistributionError(static_cast<uint32_t>(sizeQ), numPartQ));
 
     // create a vector with the same value of bit sizes
     std::vector<double> qi(sizeQ, dcrtBits);
@@ -499,8 +499,6 @@ std::pair<double, uint32_t> CryptoParametersRNS::EstimateLogP(uint32_t numPartQ,
                               4;
     if (static_cast<uint64_t>(sizeP) * auxBits - maxBits < margin)
         ++sizeP;
-
-    sizeP_estimate_global = sizeP;
 
     return std::make_pair(sizeP * auxBits, sizeP);
 }

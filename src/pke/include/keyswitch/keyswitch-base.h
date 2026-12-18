@@ -100,10 +100,12 @@ class KeySwitchBase {
      *
      * @param oldPrivateKey private key the ciphertexts to be switched are encrypted under
      * @param newPrivateKey private key the switched ciphertexts should decrypt under
+     * @param levels number of RNS limbs to drop from the generated key relative to a full key; the key can only be
+     * applied to ciphertexts with at most (full - levels) limbs
      * @return the key switching key
      */
     virtual EvalKey<Element> KeySwitchGenInternal(const PrivateKey<Element> oldPrivateKey,
-                                                  const PrivateKey<Element> newPrivateKey) const {
+                                                  const PrivateKey<Element> newPrivateKey, uint32_t levels = 0) const {
         OPENFHE_THROW(NOT_SUPPORTED_ERROR);
     }
 
@@ -115,11 +117,12 @@ class KeySwitchBase {
      * @param oldPrivateKey private key the ciphertexts to be switched are encrypted under
      * @param newPrivateKey private key the switched ciphertexts should decrypt under
      * @param evalKey key switching key whose "a" components are reused; if null, fresh components are sampled
+     * @param levels number of RNS limbs to drop from the generated key relative to a full key
      * @return the key switching key
      */
     virtual EvalKey<Element> KeySwitchGenInternal(const PrivateKey<Element> oldPrivateKey,
                                                   const PrivateKey<Element> newPrivateKey,
-                                                  const EvalKey<Element> evalKey) const {
+                                                  const EvalKey<Element> evalKey, uint32_t levels = 0) const {
         OPENFHE_THROW(NOT_SUPPORTED_ERROR);
     }
 
@@ -134,6 +137,33 @@ class KeySwitchBase {
      */
     virtual EvalKey<Element> KeySwitchGenInternal(const PrivateKey<Element> oldPrivateKey,
                                                   const PublicKey<Element> newPublicKey) const {
+        OPENFHE_THROW(NOT_SUPPORTED_ERROR);
+    }
+
+    /**
+     * Creates a copy of an existing evaluation key with `levels` RNS limbs removed from its
+     * Q basis. The compressed key can only be applied to ciphertexts with at most as many
+     * limbs as the compressed key.
+     *
+     * @param evalKey the evaluation key to compress.
+     * @param levels number of RNS limbs to drop.
+     * @return the compressed evaluation key.
+     */
+    virtual EvalKey<Element> CompressEvalKey(const EvalKey<Element> evalKey, uint32_t levels) const {
+        OPENFHE_THROW(NOT_SUPPORTED_ERROR);
+    }
+
+    /**
+     * Number of towers in each ring element of a key-switching key generated with `levels`
+     * RNS limbs dropped. Used to decide whether an existing evaluation key can serve in
+     * place of a newly requested one.
+     *
+     * @param cryptoParams the crypto parameters of the context.
+     * @param levels number of RNS limbs to drop.
+     * @return the number of towers of each element of such a key.
+     */
+    virtual uint32_t GetNumEvalKeyTowers(const std::shared_ptr<CryptoParametersBase<Element>> cryptoParams,
+                                         uint32_t levels) const {
         OPENFHE_THROW(NOT_SUPPORTED_ERROR);
     }
 
@@ -156,6 +186,34 @@ class KeySwitchBase {
      * @param evalKey key switching key
      */
     virtual void KeySwitchInPlace(Ciphertext<Element>& ciphertext, const EvalKey<Element> evalKey) const {
+        OPENFHE_THROW(NOT_SUPPORTED_ERROR);
+    }
+
+    /**
+     * Key switches a ciphertext and reduces the modulus of the result by its last `levels` towers (ModReduce) in
+     * one fused operation; the input is copied and KeySwitchAndModReduceInPlace is applied to the copy.
+     *
+     * @param ciphertext ciphertext to be key switched
+     * @param evalKey key switching key
+     * @param levels number of towers to drop (the composite degree for composite scaling)
+     * @return the key switched and modulus-reduced ciphertext (two elements, `levels` towers fewer)
+     */
+    virtual Ciphertext<Element> KeySwitchAndModReduce(ConstCiphertext<Element> ciphertext,
+                                                      const EvalKey<Element> evalKey, uint32_t levels) const;
+
+    /**
+     * Same as KeySwitchInPlace followed by a modulus reduction by `levels` towers (ModReduceInternalInPlace), but
+     * fused: the elements not being switched are raised to the extended basis QlP and added to the key switched
+     * terms, and the division by P and the modulus reduction are done together, avoiding the NTTs of the modulus
+     * reduction. The result (elements and ciphertext metadata) is bit-identical to the unfused sequence.
+     * Supported by hybrid key switching only, for the modulus reduction by scaling (DropLastElementAndScale).
+     *
+     * @param ciphertext ciphertext to be key switched; holds the result
+     * @param evalKey key switching key
+     * @param levels number of towers to drop (the composite degree for composite scaling)
+     */
+    virtual void KeySwitchAndModReduceInPlace(Ciphertext<Element>& ciphertext, const EvalKey<Element> evalKey,
+                                              uint32_t levels) const {
         OPENFHE_THROW(NOT_SUPPORTED_ERROR);
     }
 
@@ -187,6 +245,20 @@ class KeySwitchBase {
     }
 
     /**
+     * Same as KeySwitchDown followed by a modulus reduction by `levels` towers (ModReduceInternalInPlace), but
+     * fused so that the NTTs of the modulus reduction are avoided; the result (elements and ciphertext metadata:
+     * level, noise scale degree, scaling factor) is bit-identical to the unfused sequence. Supported by hybrid
+     * key switching only, for the modulus reduction by scaling (DropLastElementAndScale).
+     *
+     * @param ciphertext ciphertext in basis QlP
+     * @param levels number of towers to drop (the composite degree for composite scaling)
+     * @return the ciphertext in basis Q_{l-levels}
+     */
+    virtual Ciphertext<Element> KeySwitchDownAndModReduce(ConstCiphertext<Element> ciphertext, uint32_t levels) const {
+        OPENFHE_THROW(NOT_SUPPORTED_ERROR);
+    }
+
+    /**
      * Same as KeySwitchDown, but only for the first element c0 of the ciphertext. Supported by hybrid key switching
      * only.
      *
@@ -204,7 +276,7 @@ class KeySwitchBase {
      * Key switches a single ring element a (typically c1 or c2 of a ciphertext): computes the digit decomposition of a
      * with EvalKeySwitchPrecomputeCore and its inner product with the key switching key with EvalFastKeySwitchCore.
      *
-     * @param a ring element to be key switched, in basis Ql
+     * @param a ring element to be key switched, in basis Ql, in either format
      * @param evalKey key switching key
      * @return the pair (b', a') in basis Ql such that b' + a' * sB = a * sA + noise
      */
@@ -218,7 +290,7 @@ class KeySwitchBase {
      * can be reused for key switching the same element with several keys, e.g., for computing several rotations of
      * one ciphertext (hoisting).
      *
-     * @param c ring element to be decomposed, in basis Ql
+     * @param c ring element to be decomposed, in basis Ql, in either format
      * @param cryptoParamsBase crypto parameters holding the key switching precomputations
      * @return the digits of c
      */

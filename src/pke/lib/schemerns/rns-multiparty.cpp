@@ -46,75 +46,31 @@ namespace lbcrypto {
 
 Ciphertext<DCRTPoly> MultipartyRNS::MultipartyDecryptLead(ConstCiphertext<DCRTPoly> ciphertext,
                                                           const PrivateKey<DCRTPoly> privateKey) const {
-    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersRNS>(privateKey->GetCryptoParameters());
-
-    const std::vector<DCRTPoly>& cv = ciphertext->GetElements();
-    const auto ns = cryptoParams->GetNoiseScale();
-
-    const DCRTPoly& sk = privateKey->GetPrivateElement();
-    size_t sizeQl = cv[0].GetParams()->GetParams().size();
-    auto s = sk.CloneTowers(0, sizeQl - 1);
-
-    DCRTPoly noise;
-    if (cryptoParams->GetMultipartyMode() == NOISE_FLOODING_MULTIPARTY) {
-        if (sizeQl < 3) {
-            OPENFHE_THROW("sizeQl " + std::to_string(sizeQl) +
-                          " must be at least 3 in NOISE_FLOODING_MULTIPARTY mode.");
-        }
-        DugType dug;
-        auto params = cv[0].GetParams();
-        auto cyclOrder = params->GetCyclotomicOrder();
-        std::vector<NativeInteger> moduliFirst = {params->GetParams()[0]->GetModulus()};
-        std::vector<NativeInteger> rootsFirst = {params->GetParams()[0]->GetRootOfUnity()};
-        auto paramsFirst = std::make_shared<ILDCRTParams<BigInteger>>(cyclOrder, moduliFirst, rootsFirst);
-        std::vector<NativeInteger> moduliAllButFirst(sizeQl - 1);
-        std::vector<NativeInteger> rootsAllButFirst(sizeQl - 1);
-        for (size_t i = 1; i < sizeQl; i++) {
-            moduliAllButFirst[i - 1] = params->GetParams()[i]->GetModulus();
-            rootsAllButFirst[i - 1] = params->GetParams()[i]->GetRootOfUnity();
-        }
-        auto paramsAllButFirst =
-                std::make_shared<ILDCRTParams<BigInteger>>(cyclOrder, moduliAllButFirst, rootsAllButFirst);
-        DCRTPoly e(dug, paramsAllButFirst, Format::EVALUATION);
-
-        e.ExpandCRTBasisReverseOrder(params, paramsFirst, cryptoParams->GetMultipartyQHatInvModqAtIndex(sizeQl - 2),
-                                     cryptoParams->GetMultipartyQHatInvModqPreconAtIndex(sizeQl - 2),
-                                     cryptoParams->GetMultipartyQHatModq0AtIndex(sizeQl - 2),
-                                     cryptoParams->GetMultipartyAlphaQModq0AtIndex(sizeQl - 2),
-                                     cryptoParams->GetMultipartyModq0BarrettMu(), cryptoParams->GetMultipartyQInv(),
-                                     Format::EVALUATION);
-
-        noise = std::move(e);
-    } else if (cryptoParams->GetDecryptionNoiseMode() == NOISE_FLOODING_DECRYPT &&
-               cryptoParams->GetExecutionMode() == EXEC_EVALUATION) {
-        auto dgg = cryptoParams->GetFloodingDiscreteGaussianGenerator();
-        DCRTPoly e(dgg, cv[0].GetParams(), Format::EVALUATION);
-        noise = std::move(e);
-    } else {
-        DggType dgg(NoiseFlooding::MP_SD);
-        DCRTPoly e(dgg, cv[0].GetParams(), Format::EVALUATION);
-        noise = std::move(e);
-    }
-
-    // noise is added to do noise flooding
-    if (ns != 1)
-        noise *= DCRTPoly::Integer(ns);
-
-    auto result = ciphertext->CloneEmpty();
-    result->SetElement(cv[0] + s * cv[1] + noise);
-    return result;
+    return MultipartyDecryptShare(ciphertext, privateKey, true);
 }
 
 Ciphertext<DCRTPoly> MultipartyRNS::MultipartyDecryptMain(ConstCiphertext<DCRTPoly> ciphertext,
                                                           const PrivateKey<DCRTPoly> privateKey) const {
+    return MultipartyDecryptShare(ciphertext, privateKey, false);
+}
+
+Ciphertext<DCRTPoly> MultipartyRNS::MultipartyDecryptShare(ConstCiphertext<DCRTPoly>& ciphertext,
+                                                           const PrivateKey<DCRTPoly>& privateKey, bool lead) const {
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersRNS>(privateKey->GetCryptoParameters());
     const auto ns = cryptoParams->GetNoiseScale();
 
     const std::vector<DCRTPoly>& cv = ciphertext->GetElements();
+    DCRTPoly b = privateKey->GetPrivateElement().CloneTowers(0, cv[0].GetNumOfElements() - 1) * cv[1];
+    if (lead)
+        b += cv[0];
 
-    const DCRTPoly& sk = privateKey->GetPrivateElement();
-    size_t sizeQl = cv[0].GetParams()->GetParams().size();
-    auto s = sk.CloneTowers(0, sizeQl - 1);
+    auto result = ciphertext->CloneEmpty();
+    result->SetElement(std::move(b));
+    AdjustDecryptionShareInPlace(result);
+
+    DCRTPoly& share = result->GetElements()[0];
+    const auto params = share.GetParams();
+    const size_t sizeQl = params->GetParams().size();
 
     DCRTPoly noise;
     if (cryptoParams->GetMultipartyMode() == NOISE_FLOODING_MULTIPARTY) {
@@ -123,41 +79,30 @@ Ciphertext<DCRTPoly> MultipartyRNS::MultipartyDecryptMain(ConstCiphertext<DCRTPo
                           " must be at least 3 in NOISE_FLOODING_MULTIPARTY mode.");
         }
         DugType dug;
-        auto params = cv[0].GetParams();
-        ILDCRTParams<BigInteger> paramsCopy = *params;
-        paramsCopy.PopFirstParam();
-        auto paramsAllButFirst = std::make_shared<ILDCRTParams<BigInteger>>(paramsCopy);
-        DCRTPoly e(dug, paramsAllButFirst, Format::EVALUATION);
-
         auto cyclOrder = params->GetCyclotomicOrder();
-        std::vector<NativeInteger> moduliFirst = {params->GetParams()[0]->GetModulus()};
-        std::vector<NativeInteger> rootsFirst = {params->GetParams()[0]->GetRootOfUnity()};
-        auto paramsFirst = std::make_shared<ILDCRTParams<BigInteger>>(cyclOrder, moduliFirst, rootsFirst);
-        e.ExpandCRTBasisReverseOrder(params, paramsFirst, cryptoParams->GetMultipartyQHatInvModqAtIndex(sizeQl - 2),
-                                     cryptoParams->GetMultipartyQHatInvModqPreconAtIndex(sizeQl - 2),
-                                     cryptoParams->GetMultipartyQHatModq0AtIndex(sizeQl - 2),
-                                     cryptoParams->GetMultipartyAlphaQModq0AtIndex(sizeQl - 2),
-                                     cryptoParams->GetMultipartyModq0BarrettMu(), cryptoParams->GetMultipartyQInv(),
-                                     Format::EVALUATION);
+        auto paramsFirst = std::make_shared<ILDCRTParams<BigInteger>>(*params, 1);
+        auto paramsAllButFirst = std::make_shared<ILDCRTParams<BigInteger>>(
+                cyclOrder, params->GetParamPartition(1, static_cast<uint32_t>(sizeQl) - 1));
+        noise = DCRTPoly(dug, paramsAllButFirst, Format::EVALUATION);
 
-        noise = std::move(e);
+        noise.ExpandCRTBasisReverseOrder(params, paramsFirst, cryptoParams->GetMultipartyQHatInvModqAtIndex(sizeQl - 2),
+                                         cryptoParams->GetMultipartyQHatInvModqPreconAtIndex(sizeQl - 2),
+                                         cryptoParams->GetMultipartyQHatModq0AtIndex(sizeQl - 2),
+                                         cryptoParams->GetMultipartyAlphaQModq0AtIndex(sizeQl - 2),
+                                         cryptoParams->GetMultipartyModq0BarrettMu(), cryptoParams->GetMultipartyQInv(),
+                                         Format::EVALUATION);
     } else if (cryptoParams->GetDecryptionNoiseMode() == NOISE_FLOODING_DECRYPT &&
                cryptoParams->GetExecutionMode() == EXEC_EVALUATION) {
         auto dgg = cryptoParams->GetFloodingDiscreteGaussianGenerator();
-        DCRTPoly e(dgg, cv[0].GetParams(), Format::EVALUATION);
-        noise = std::move(e);
+        noise = DCRTPoly(dgg, params, Format::EVALUATION);
     } else {
-        DggType dgg(NoiseFlooding::MP_SD);
-        DCRTPoly e(dgg, cv[0].GetParams(), Format::EVALUATION);
-        noise = std::move(e);
+        noise = DCRTPoly(DggType(NoiseFlooding::MP_SD), params, Format::EVALUATION);
     }
 
-    // noise is added to do noise flooding
     if (ns != 1)
         noise *= DCRTPoly::Integer(ns);
 
-    auto result = ciphertext->CloneEmpty();
-    result->SetElement(s * cv[1] + noise);
+    share += noise;
     return result;
 }
 
@@ -180,19 +125,24 @@ EvalKey<DCRTPoly> MultipartyRNS::MultiMultEvalKey(PrivateKey<DCRTPoly> privateKe
     std::vector<DCRTPoly> b;
     b.reserve(size);
 
+    // the key may be generated at a level (fewer RNS limbs than the crypto context, see KeySwitchGen): the
+    // secret share is multiplied in over the basis of the key
     if (cryptoParams->GetKeySwitchTechnique() == BV) {
-        const DCRTPoly& s = privateKey->GetPrivateElement();
+        const DCRTPoly& sFull = privateKey->GetPrivateElement();
+        const uint32_t sizeKeyQ = a0[0].GetNumOfElements();
+        const DCRTPoly sClone =
+                (sizeKeyQ == sFull.GetNumOfElements()) ? DCRTPoly() : sFull.CloneTowers(0, sizeKeyQ - 1);
+        const DCRTPoly& s = (sizeKeyQ == sFull.GetNumOfElements()) ? sFull : sClone;
         const auto& elementParams = s.GetParams();
         for (size_t i = 0; i < size; ++i) {
             a.push_back(a0[i] * s + ns * DCRTPoly(dgg, elementParams, Format::EVALUATION));
             b.push_back(b0[i] * s + ns * DCRTPoly(dgg, elementParams, Format::EVALUATION));
         }
     } else {
-        const auto& paramsQ = cryptoParams->GetElementParams();
-        const auto& paramsQP = cryptoParams->GetParamsQP();
-
-        uint32_t sizeQ = paramsQ->GetParams().size();
-        uint32_t sizeQP = paramsQP->GetParams().size();
+        // the basis Q_l*P of the key: its leading towers are a prefix of Q, the trailing ones are P
+        const auto& paramsQP = a0[0].GetParams();
+        const uint32_t sizeQP = paramsQP->GetParams().size();
+        const uint32_t sizeQ = sizeQP - cryptoParams->GetParamsP()->GetParams().size();
 
         DCRTPoly s = privateKey->GetPrivateElement().Clone();
 
@@ -320,12 +270,12 @@ void ExtendBasis(DCRTPoly& dcrtpoly, const std::shared_ptr<DCRTPoly::Params> par
     }
 
     std::vector<NativeInteger> moduliP(sizeP);
-    std::vector<NativeInteger> rootsP(sizeP);
-    for (size_t i = 0; i < sizeP; i++) {
+    for (size_t i = 0; i < sizeP; i++)
         moduliP[i] = paramsQP->GetParams()[i + sizeQ]->GetModulus();
-        rootsP[i] = paramsQP->GetParams()[i + sizeQ]->GetRootOfUnity();
-    }
-    auto paramsP = std::make_shared<typename DCRTPoly::Params>(2 * paramsQ->GetRingDimension(), moduliP, rootsP);
+    // the P part may be empty when the bases coincide
+    auto towersP = (sizeQP > sizeQ) ? paramsQP->GetParamPartition(sizeQ, sizeQP - 1) :
+                                      std::vector<std::shared_ptr<typename DCRTPoly::Params::ILNativeParams>>{};
+    auto paramsP = std::make_shared<typename DCRTPoly::Params>(paramsQP->GetCyclotomicOrder(), towersP);
 
     // Does all RNS precomputations
     std::vector<NativeInteger> QHatInvModq(sizeQ);

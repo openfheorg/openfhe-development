@@ -64,7 +64,8 @@ void SimpleBootstrapExample() {
     CCParams<CryptoContextCKKSRNS> parameters;
     // A. Specify main parameters
     /*  A1) Secret key distribution
-     * SPARSE_ENCAPSULATED is recommended for CKKS bootstrapping (probability of failure below 2^-128).
+     * HYBRID_TERNARY and SPARSE_ENCAPSULATED are recommended for CKKS bootstrapping, as they achieve a
+     * probability of failure below 2^-128.
      * UNIFORM_TERNARY, used here, is the distribution of the homomorphic encryption security guidelines;
      * its probability of failure is 2^-67 for N = 2^16 and 2^-27 for N = 2^17 with full packing.
      * SPARSE_TERNARY (original CKKS paper) is discouraged: about 2^-23 for N = 2^16.
@@ -77,8 +78,8 @@ void SimpleBootstrapExample() {
      * a smaller ring dimension. Note that this should be used only in
      * non-production environments, or by experts who understand the security
      * implications of their choices. In production-like environments, we recommend using
-     * HEStd_128_classic, HEStd_192_classic, or HEStd_256_classic for 128-bit, 192-bit,
-     * or 256-bit security, respectively. If you choose one of these as your security level,
+     * HEORG24_128, HEORG24_192, or HEORG24_256 for 128-bit, 192-bit,
+     * or 256-bit classical/quantum security, respectively. If you choose one of these as your security level,
      * you do not need to set the ring dimension.
      */
     parameters.SetSecurityLevel(HEStd_NotSet);
@@ -112,9 +113,13 @@ void SimpleBootstrapExample() {
      */
     std::vector<uint32_t> levelBudget = {4, 4};
 
-    // Note that the actual number of levels avalailable after bootstrapping before next bootstrapping
-    // will be levelsAvailableAfterBootstrap - 1 because an additional level
-    // is used for scaling the ciphertext before next bootstrapping (in 64-bit CKKS bootstrapping)
+    // Note that the number of levels available after bootstrapping, before the next bootstrapping, will be
+    // levelsAvailableAfterBootstrap - 1 = 9 below, because an additional level is used for scaling the ciphertext
+    // before the modulus raise in the next bootstrapping (in 64-bit CKKS bootstrapping). That level is not used,
+    // and all 10 are available, when the correction c = cryptoContext->GetCKKSBootCorrection() is zero, which
+    // needs the first modulus to be at least 2^correctionFactor times the scaling modulus (the default factor is
+    // at least 6, so the gap has to be at least that), or when the scaling by 2^-c is folded into the last
+    // computation and EvalBootstrap is called with correctionApplied = true (see CKKS_BOOTSTRAPPING.md).
     uint32_t levelsAvailableAfterBootstrap = 10;
     uint32_t depth = levelsAvailableAfterBootstrap + FHECKKSRNS::GetBootstrapDepth(levelBudget, secretKeyDist);
     parameters.SetMultiplicativeDepth(depth);
@@ -184,7 +189,8 @@ void SimpleBootstrapStCExample() {
     CCParams<CryptoContextCKKSRNS> parameters;
     // A. Specify main parameters
     /*  A1) Secret key distribution
-     * SPARSE_ENCAPSULATED is recommended for CKKS bootstrapping (probability of failure below 2^-128).
+     * HYBRID_TERNARY and SPARSE_ENCAPSULATED are recommended for CKKS bootstrapping, as they achieve a
+     * probability of failure below 2^-128.
      * UNIFORM_TERNARY, used here, is the distribution of the homomorphic encryption security guidelines;
      * its probability of failure is 2^-67 for N = 2^16 and 2^-27 for N = 2^17 with full packing.
      * SPARSE_TERNARY (original CKKS paper) is discouraged: about 2^-23 for N = 2^16.
@@ -197,8 +203,8 @@ void SimpleBootstrapStCExample() {
      * a smaller ring dimension. Note that this should be used only in
      * non-production environments, or by experts who understand the security
      * implications of their choices. In production-like environments, we recommend using
-     * HEStd_128_classic, HEStd_192_classic, or HEStd_256_classic for 128-bit, 192-bit,
-     * or 256-bit security, respectively. If you choose one of these as your security level,
+     * HEORG24_128, HEORG24_192, or HEORG24_256 for 128-bit, 192-bit,
+     * or 256-bit classical/quantum security, respectively. If you choose one of these as your security level,
      * you do not need to set the ring dimension.
      */
     parameters.SetSecurityLevel(HEStd_NotSet);
@@ -232,9 +238,9 @@ void SimpleBootstrapStCExample() {
      */
     std::vector<uint32_t> levelBudget = {4, 4};
 
-    // Note that the actual number of levels avalailable after bootstrapping before next bootstrapping
-    // will be levelsAvailableAfterBootstrap - levelBudget[1] - 1 = 9 below because we perform SlotsToCoefficients
-    // and a scaling the ciphertext before the modulus raise in the next bootstrapping (in 64-bit CKKS bootstrapping)
+    // Note that the number of levels available after bootstrapping, before the next bootstrapping, will be
+    // levelsAvailableAfterBootstrap - levelBudget[1] = 10 below, because the next bootstrapping performs
+    // SlotsToCoefficients first
     uint32_t levelsAvailableAfterBootstrap = 10 + levelBudget[1];
     uint32_t depth = levelsAvailableAfterBootstrap + FHECKKSRNS::GetBootstrapDepth({levelBudget[0], 0}, secretKeyDist);
     parameters.SetMultiplicativeDepth(depth);
@@ -263,7 +269,7 @@ void SimpleBootstrapStCExample() {
 
     // We start with a depleted ciphertext that has used up all of its levels, but which still
     // has sufficient levels to perform the SlotsToCoefficients operation.
-    Plaintext ptxt = cryptoContext->MakeCKKSPackedPlaintext(x, 1, depth - 1 - levelBudget[1], nullptr, numSlots);
+    Plaintext ptxt = cryptoContext->MakeCKKSPackedPlaintext(x, 1, depth - levelBudget[1], nullptr, numSlots);
 
     ptxt->SetLength(encodedLength);
     std::cout << "Input: " << ptxt << "\n";

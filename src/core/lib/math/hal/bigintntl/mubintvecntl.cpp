@@ -582,7 +582,7 @@ myVecP<myT> myVecP<myT>::MultiplyAndRound(const myT& p, const myT& q) const {
     for (size_t i = 0; i < this->GetLength(); i++) {
         if (ans[i] > halfQ) {
             myT temp = this->m_modulus - ans[i];
-            ans[i] = this->m_modulus - temp.MultiplyAndRound(p, q);
+            ans[i] = (this->m_modulus - temp.MultiplyAndRound(p, q).Mod(this->m_modulus)).Mod(this->m_modulus);
         } else {
             ans[i] = ans[i].MultiplyAndRound(p, q).Mod(this->m_modulus);
         }
@@ -597,7 +597,7 @@ myVecP<myT>& myVecP<myT>::MultiplyAndRoundEq(const myT& p, const myT& q) {
     for (size_t i = 0; i < this->GetLength(); i++) {
         if ((*this)[i] > halfQ) {
             myT temp = this->m_modulus - (*this)[i];
-            (*this)[i] = this->m_modulus - temp.MultiplyAndRound(p, q);
+            (*this)[i] = (this->m_modulus - temp.MultiplyAndRound(p, q).Mod(this->m_modulus)).Mod(this->m_modulus);
         } else {
             (*this)[i] = (*this)[i].MultiplyAndRound(p, q).Mod(this->m_modulus);
         }

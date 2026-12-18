@@ -45,6 +45,7 @@
 #include <map>
 #include <memory>
 #include <numeric>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -178,6 +179,47 @@ static NativeInteger RoundqQAlter(NativeInteger v, NativeInteger q, NativeIntege
                                  std::floor(0.5 + v.ConvertToDouble() * q.ConvertToDouble() / Q.ConvertToDouble())))
             .Mod(q);
 }
+
+namespace {
+
+// Number of towers the input of the SlotsToCoeffs transform of CKKS to FHEW must have once its pending rescaling is
+// done. The transform runs on s2cTowers towers; in the FLEXIBLE* modes the scaling factor is adjusted first, which
+// consumes one more (EvalSlotsToCoeffsSwitch).
+uint32_t MinTowersCKKStoFHEW(ScalingTechnique scalTech, uint32_t s2cTowers) {
+    return (scalTech == FLEXIBLEAUTO || scalTech == FLEXIBLEAUTOEXT) ? s2cTowers + 1 : s2cTowers;
+}
+
+// Checks that the CKKS modulus chain is long enough to switch a fresh ciphertext to FHEW. A fresh FLEXIBLEAUTOEXT
+// ciphertext has a pending rescaling, which takes one more tower.
+void ValidateTowersCKKStoFHEW(const CryptoParametersCKKSRNS& cryptoParams, uint32_t s2cTowers) {
+    const auto scalTech = cryptoParams.GetScalingTechnique();
+    const uint32_t minDepth = MinTowersCKKStoFHEW(scalTech, s2cTowers) - 1;
+    const uint32_t minTowers = (scalTech == FLEXIBLEAUTOEXT) ? minDepth + 2 : minDepth + 1;
+
+    if (cryptoParams.GetElementParams()->GetParams().size() < minTowers) {
+        OPENFHE_THROW("CKKS to FHEW scheme switching requires a multiplicative depth of at least " +
+                      std::to_string(minDepth) +
+                      " for this scaling technique, plus the depth of the computations done before switching.");
+    }
+}
+
+// Checks that the ciphertext to be switched to FHEW still has the towers the SlotsToCoeffs transform needs
+void ValidateCiphertextCKKStoFHEW(const CiphertextImpl<DCRTPoly>& ctxt, const CryptoParametersCKKSRNS& cryptoParams,
+                                  uint32_t s2cTowers) {
+    const uint32_t minTowers = MinTowersCKKStoFHEW(cryptoParams.GetScalingTechnique(), s2cTowers);
+    // every pending rescaling drops a tower before the transform (Compress)
+    const uint32_t pending = ctxt.GetNoiseScaleDeg() - 1;
+    const uint32_t towers = ctxt.GetElements()[0].GetNumOfElements();
+
+    if (towers < minTowers + pending) {
+        const uint32_t levelsLeft = (towers > pending + 1) ? towers - pending - 1 : 0;
+        OPENFHE_THROW("CKKS to FHEW scheme switching needs " + std::to_string(minTowers - 1) +
+                      " unused level(s) in the input ciphertext, which has " + std::to_string(levelsLeft) +
+                      ". Increase the multiplicative depth.");
+    }
+}
+
+}  // namespace
 
 // TODO: used anywhere?
 EvalKey<DCRTPoly> switchingKeyGenRLWE(const PrivateKey<DCRTPoly>& ckksSK, ConstLWEPrivateKey& LWEsk) {
@@ -341,33 +383,14 @@ std::vector<ReadOnlyPlaintext> SWITCHCKKSRNS::EvalLTPrecomputeSwitch(
         const std::vector<std::vector<std::complex<double>>>& B, uint32_t dim1, uint32_t L, double scale = 1.0) const {
     const auto cryptoParamsCKKS = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc.GetCryptoParameters());
 
-    auto elementParams = *(cryptoParamsCKKS->GetElementParams());
+    const auto& elementParams = *(cryptoParamsCKKS->GetElementParams());
+    const uint32_t sizeQ = elementParams.GetParams().size();
+    const uint32_t towersToDrop = (L != 0) ? sizeQ - L - 1 : 0;
 
-    uint32_t towersToDrop = 0;
-    if (L != 0) {
-        towersToDrop = elementParams.GetParams().size() - L - 1;
-        for (uint32_t i = 0; i < towersToDrop; ++i)
-            elementParams.PopLastParam();
-    }
-
-    const auto& paramsQ = elementParams.GetParams();
-    const auto& paramsP = cryptoParamsCKKS->GetParamsP()->GetParams();
-
-    size_t sizeQP = paramsQ.size() + paramsP.size();
-    std::vector<NativeInteger> moduli;
-    moduli.reserve(sizeQP);
-    std::vector<NativeInteger> roots;
-    roots.reserve(sizeQP);
-    for (const auto& elem : paramsQ) {
-        moduli.emplace_back(elem->GetModulus());
-        roots.emplace_back(elem->GetRootOfUnity());
-    }
-    for (const auto& elem : paramsP) {
-        moduli.emplace_back(elem->GetModulus());
-        roots.emplace_back(elem->GetRootOfUnity());
-    }
-
-    auto elementParamsPtr = std::make_shared<ILDCRTParams<DCRTPoly::Integer>>(cc.GetCyclotomicOrder(), moduli, roots);
+    // the basis Q_l * P of the hoisted rotations, sharing the component parameters of Q and P
+    auto elementParamsPtr = std::make_shared<ILDCRTParams<DCRTPoly::Integer>>(
+            elementParams, sizeQ - towersToDrop, *cryptoParamsCKKS->GetParamsP(),
+            static_cast<uint32_t>(cryptoParamsCKKS->GetParamsP()->GetParams().size()));
 
     int32_t slots = A.size();
     int32_t step = (dim1 == 0) ? getRatioBSGSLT(slots) : dim1;
@@ -405,33 +428,14 @@ std::vector<ReadOnlyPlaintext> SWITCHCKKSRNS::EvalLTPrecomputeSwitch(
     // Make sure the plaintext is created only with the necessary amount of moduli
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc.GetCryptoParameters());
 
-    auto elementParams = *(cryptoParams->GetElementParams());
+    const auto& elementParams = *(cryptoParams->GetElementParams());
+    const uint32_t sizeQ = elementParams.GetParams().size();
+    const uint32_t towersToDrop = (L != 0) ? sizeQ - L - 1 : 0;
 
-    uint32_t towersToDrop = 0;
-    if (L != 0) {
-        towersToDrop = elementParams.GetParams().size() - L - 1;
-        for (uint32_t i = 0; i < towersToDrop; i++)
-            elementParams.PopLastParam();
-    }
-
-    const auto& paramsQ = elementParams.GetParams();
-    const auto& paramsP = cryptoParams->GetParamsP()->GetParams();
-
-    size_t sizeQP = paramsQ.size() + paramsP.size();
-    std::vector<NativeInteger> moduli;
-    moduli.reserve(sizeQP);
-    std::vector<NativeInteger> roots;
-    roots.reserve(sizeQP);
-    for (const auto& elem : paramsQ) {
-        moduli.emplace_back(elem->GetModulus());
-        roots.emplace_back(elem->GetRootOfUnity());
-    }
-    for (const auto& elem : paramsP) {
-        moduli.emplace_back(elem->GetModulus());
-        roots.emplace_back(elem->GetRootOfUnity());
-    }
-
-    auto elementParamsPtr = std::make_shared<ILDCRTParams<DCRTPoly::Integer>>(cc.GetCyclotomicOrder(), moduli, roots);
+    // the basis Q_l * P of the hoisted rotations, sharing the component parameters of Q and P
+    auto elementParamsPtr = std::make_shared<ILDCRTParams<DCRTPoly::Integer>>(
+            elementParams, sizeQ - towersToDrop, *cryptoParams->GetParamsP(),
+            static_cast<uint32_t>(cryptoParams->GetParamsP()->GetParams().size()));
 
     int32_t slots = A.size();
     int32_t step = (dim1 == 0) ? getRatioBSGSLT(slots) : dim1;
@@ -552,7 +556,6 @@ Ciphertext<DCRTPoly> SWITCHCKKSRNS::EvalLTRectWithPrecomputeSwitch(
     uint32_t bStep = (dim1 == 0) ? getRatioBSGSLT(n) : dim1;
     int32_t gStep = std::ceil(static_cast<double>(n) / bStep);
 
-    uint32_t M = cc.GetCyclotomicOrder();
     uint32_t N = cc.GetRingDimension();
 
     // Computes the NTTs for each CRT limb (for the hoisted automorphisms used later on)
@@ -563,38 +566,18 @@ Ciphertext<DCRTPoly> SWITCHCKKSRNS::EvalLTRectWithPrecomputeSwitch(
     // Make sure the plaintext is created only with the necessary amount of moduli
     const auto cryptoParamsCKKS = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(ct->GetCryptoParameters());
 
-    ILDCRTParams<DCRTPoly::Integer> elementParams = *(cryptoParamsCKKS->GetElementParams());
-    uint32_t towersToDrop = 0;
+    const auto& elementParams = *(cryptoParamsCKKS->GetElementParams());
+    const uint32_t sizeQ = elementParams.GetParams().size();
+    uint32_t towersToDrop = (L != 0) ? sizeQ - L - 1 : 0;
 
     // For FLEXIBLEAUTOEXT we do not need extra modulus in auxiliary plaintexts
-    if (L != 0) {
-        towersToDrop = elementParams.GetParams().size() - L - 1;
-        for (uint32_t i = 0; i < towersToDrop; i++)
-            elementParams.PopLastParam();
-    }
-    if (cryptoParamsCKKS->GetScalingTechnique() == FLEXIBLEAUTOEXT) {
+    if (cryptoParamsCKKS->GetScalingTechnique() == FLEXIBLEAUTOEXT)
         towersToDrop += 1;
-        elementParams.PopLastParam();
-    }
 
-    const auto& paramsQ = elementParams.GetParams();
-    const auto& paramsP = cryptoParamsCKKS->GetParamsP()->GetParams();
-
-    size_t sizeQP = paramsQ.size() + paramsP.size();
-    std::vector<NativeInteger> moduli;
-    moduli.reserve(sizeQP);
-    std::vector<NativeInteger> roots;
-    roots.reserve(sizeQP);
-    for (const auto& elem : paramsQ) {
-        moduli.emplace_back(elem->GetModulus());
-        roots.emplace_back(elem->GetRootOfUnity());
-    }
-    for (const auto& elem : paramsP) {
-        moduli.emplace_back(elem->GetModulus());
-        roots.emplace_back(elem->GetRootOfUnity());
-    }
-
-    auto elementParamsPtr = std::make_shared<ILDCRTParams<DCRTPoly::Integer>>(M, moduli, roots);
+    // the basis Q_l * P of the hoisted rotations, sharing the component parameters of Q and P
+    auto elementParamsPtr = std::make_shared<ILDCRTParams<DCRTPoly::Integer>>(
+            elementParams, sizeQ - towersToDrop, *cryptoParamsCKKS->GetParamsP(),
+            static_cast<uint32_t>(cryptoParamsCKKS->GetParamsP()->GetParams().size()));
     auto elementParamsPtr2 = std::dynamic_pointer_cast<typename DCRTPoly::Params>(elementParamsPtr);
 
 // Hoisted automorphisms
@@ -664,10 +647,12 @@ Ciphertext<DCRTPoly> SWITCHCKKSRNS::EvalSlotsToCoeffsSwitch(const CryptoContextI
     uint32_t M = cc.GetCyclotomicOrder();
     bool isSparse = (M != m);
 
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc.GetCryptoParameters());
+    ValidateCiphertextCKKStoFHEW(*ctxt, *cryptoParams, S2C_TOWERS);
+
     auto ctxtToDecode = ctxt->Clone();
 
-    uint32_t numTowersToKeep = 2;
-    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc.GetCryptoParameters());
+    uint32_t numTowersToKeep = S2C_TOWERS;
     if (cryptoParams->GetScalingTechnique() == ScalingTechnique::FLEXIBLEAUTO ||
         cryptoParams->GetScalingTechnique() == FLEXIBLEAUTOEXT) {
         ctxtToDecode = cc.Compress(ctxtToDecode, numTowersToKeep + 1);
@@ -731,9 +716,9 @@ LWEPrivateKey SWITCHCKKSRNS::EvalCKKStoFHEWSetup(const SchSwchParams& params) {
 
     m_modulus_CKKS_initial = params.GetInitialCKKSModulus();
     // Modulus to switch to in order to have secure RLWE samples with ring dimension n.
-    // We can select any Qswitch less than 27 bits corresponding to 128 bits of security for lattice parameter n=1024 < 1305
-    // according to https://homomorphicencryption.org/wp-content/uploads/2018/11/HomomorphicEncryptionStandardv1.1.pdf
-    // or any Qswitch for TOY security.
+    // The estimate recorded in binfhe-constants.h gives n = 1347 (STD128) 128 bits of security for an LWE modulus of
+    // at most 35 bits. It applies to ciphertexts modulo Qswitch, not to the hybrid switching key modulo Qswitch * P.
+    // Any Qswitch works for TOY security.
 
     // Ensure that Qswitch is larger than Q_FHEW and smaller than Q_CKKS.
     if (params.GetCtxtModSizeFHEWIntermedSwch() <= params.GetCtxtModSizeFHEWLargePrec() ||
@@ -795,6 +780,7 @@ std::shared_ptr<std::map<uint32_t, EvalKey<DCRTPoly>>> SWITCHCKKSRNS::EvalCKKSto
     if (cryptoParams->GetScalingTechnique() == FLEXIBLEAUTO || cryptoParams->GetScalingTechnique() == FLEXIBLEAUTOEXT)
         OPENFHE_THROW("128-bit CKKS to FHEW scheme switching is supported for FIXEDMANUAL and FIXEDAUTO methods only.");
 #endif
+    ValidateTowersCKKStoFHEW(*cryptoParams, S2C_TOWERS);
 
     auto ccCKKS = privateKey->GetCryptoContext();
 
@@ -824,15 +810,21 @@ std::shared_ptr<std::map<uint32_t, EvalKey<DCRTPoly>>> SWITCHCKKSRNS::EvalCKKSto
     // Compute multiplication key
     algo->EvalMultKeyGen(privateKey);
 
-    auto evalKeys = algo->EvalAtIndexKeyGen(privateKey, indexRotationS2C);
+    // the SlotsToCoeffs transform runs on a ciphertext compressed to S2C_TOWERS towers (EvalSlotsToCoeffsSwitch),
+    // so its rotation keys and the conjugation key are generated over those towers only
+    const uint32_t levelsS2C = cryptoParams->GetElementParams()->GetParams().size() - S2C_TOWERS;
+    auto evalKeys = algo->EvalAtIndexKeyGen(privateKey, indexRotationS2C, levelsS2C);
 
     // Compute conjugation key
-    (*evalKeys)[M - 1] = FHECKKSRNS::ConjugateKeyGen(privateKey);
+    (*evalKeys)[M - 1] = FHECKKSRNS::ConjugateKeyGen(privateKey, levelsS2C);
 
     return evalKeys;
 }
 
 void SWITCHCKKSRNS::EvalCKKStoFHEWPrecompute(const CryptoContextImpl<DCRTPoly>& cc, double scale) {
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc.GetCryptoParameters());
+    ValidateTowersCKKStoFHEW(*cryptoParams, S2C_TOWERS);
+
     uint32_t M = cc.GetCyclotomicOrder();
     uint32_t slots = m_numSlotsCKKS;
     uint32_t m = 4 * m_numSlotsCKKS;
@@ -869,9 +861,15 @@ void SWITCHCKKSRNS::EvalCKKStoFHEWPrecompute(const CryptoContextImpl<DCRTPoly>& 
     }
 
     // Obtain the right scaling for encoded messages in FHEW coming from encoded messages in CKKS
-    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc.GetCryptoParameters());
     double scFactor = cryptoParams->GetScalingFactorReal(cryptoParams->GetElementParams()->GetParams().size() - 1);
     scale *= m_modulus_CKKS_initial.ConvertToDouble() / scFactor;
+
+    // In the FIXED* modes the plaintexts are encoded at the nominal scaling factor, while the rescaling after
+    // the SlotsToCoeffs transform divides by the actual modulus, so the ratio of the two is compensated for here
+    if (cryptoParams->GetScalingTechnique() == FIXEDMANUAL || cryptoParams->GetScalingTechnique() == FIXEDAUTO) {
+        scale *= cryptoParams->GetElementParams()->GetParams()[S2C_TOWERS - 1]->GetModulus().ConvertToDouble() /
+                 scFactor;
+    }
 
     if (!isSparse) {  // fully packed
         m_U0Pre = EvalLTPrecomputeSwitch(cc, U0, m_dim1CF, m_LCF, scale);
@@ -1103,15 +1101,15 @@ Ciphertext<DCRTPoly> SWITCHCKKSRNS::EvalFHEWtoCKKS(std::vector<std::shared_ptr<L
     // Step 4. Do the modulus reduction: homomorphically evaluate modular function. We do it by using sine approximation.
     // auto BminusAdotS2 = BminusAdotS;  // Instead of zeroing out slots which are not of interest as done above
 
-    double a_cheby = -1.0;
-    double b_cheby = 1.0;  // The division by K was performed before
+    constexpr double a_cheby = -1.0;
+    constexpr double b_cheby = 1.0;  // The division by K was performed before
 
     // double a_cheby = -K; double b_cheby = K; // Alternatively, do this separately to not lose precision when scaling with everything at once
     auto BminusAdotS3 = ccCKKS->EvalChebyshevSeries(BminusAdotS, coefficientsFHEW, a_cheby, b_cheby);
     if (cryptoParamsCKKS->GetScalingTechnique() != FIXEDMANUAL)
         ccCKKS->GetScheme()->ModReduceInternalInPlace(BminusAdotS3, BASE_NUM_LEVELS_TO_DROP);
 
-    const int32_t BT_ITER = 3;
+    constexpr int32_t BT_ITER = 3;
     for (int32_t j = 1; j <= BT_ITER; ++j) {
         BminusAdotS3 = ccCKKS->EvalMult(BminusAdotS3, BminusAdotS3);
         ccCKKS->EvalAddInPlace(BminusAdotS3, BminusAdotS3);
@@ -1141,11 +1139,7 @@ Ciphertext<DCRTPoly> SWITCHCKKSRNS::EvalFHEWtoCKKS(std::vector<std::shared_ptr<L
     std::vector<std::complex<double>> postScaleVec(numValues, std::complex<double>(postScale, 0));
     std::vector<std::complex<double>> postBiasVec(numValues, std::complex<double>(postBias, 0));
 
-    ILDCRTParams<DCRTPoly::Integer> elementParams = *(cryptoParamsCKKS->GetElementParams());
-
     uint32_t towersToDrop = BminusAdotS3->GetLevel() + BminusAdotS3->GetNoiseScaleDeg() - 1;
-    for (uint32_t i = 0; i < towersToDrop; i++)
-        elementParams.PopLastParam();
 
     // Use full packing here to clear up the junk in the slots after numValues
     auto postScalePlain = ccCKKS->MakeCKKSPackedPlaintext(postScaleVec, 1, towersToDrop, nullptr, N / 2);
@@ -1205,6 +1199,7 @@ std::shared_ptr<std::map<uint32_t, EvalKey<DCRTPoly>>> SWITCHCKKSRNS::EvalScheme
     if (cryptoParams->GetScalingTechnique() == FLEXIBLEAUTO || cryptoParams->GetScalingTechnique() == FLEXIBLEAUTOEXT)
         OPENFHE_THROW("128-bit CKKS to FHEW scheme switching is supported for FIXEDMANUAL and FIXEDAUTO methods only.");
 #endif
+    ValidateTowersCKKStoFHEW(*cryptoParams, S2C_TOWERS);
 
     auto ccCKKS = privateKey->GetCryptoContext();
 
@@ -1248,15 +1243,21 @@ std::shared_ptr<std::map<uint32_t, EvalKey<DCRTPoly>>> SWITCHCKKSRNS::EvalScheme
     // Compute indices for rotations for slotToCoeff transform
     std::vector<int32_t> indexRotationS2C = FindLTRotationIndicesSwitch(m_dim1CF, M, slots);
     indexRotationS2C.emplace_back(static_cast<int32_t>(slots));
+    // these rotations are applied to a ciphertext compressed to S2C_TOWERS towers (EvalSlotsToCoeffsSwitch); the
+    // rotations below are applied to ciphertexts at the level of the computation, so an index they share with the
+    // transform keeps a full-size key
+    const std::set<int32_t> indexRotationS2COnly(indexRotationS2C.begin(), indexRotationS2C.end());
 
     // Compute indices for rotations for sparse packing
+    std::vector<int32_t> indexRotationSparse;
     if (ringDim > 2 * slots) {  // if the encoding is full, this does not execute
-        indexRotationS2C.reserve(indexRotationS2C.size() + GetMSB(ringDim) - 2 + GetMSB(slots));
+        indexRotationSparse.reserve(GetMSB(ringDim) - 2 + GetMSB(slots));
         for (uint32_t i = 1; i < ringDim / 2; i <<= 1) {
-            indexRotationS2C.emplace_back(static_cast<int32_t>(i));
+            indexRotationSparse.emplace_back(static_cast<int32_t>(i));
             if (i <= slots)
-                indexRotationS2C.emplace_back(-static_cast<int32_t>(i));
+                indexRotationSparse.emplace_back(-static_cast<int32_t>(i));
         }
+        indexRotationS2C.insert(indexRotationS2C.end(), indexRotationSparse.begin(), indexRotationSparse.end());
     }
 
     /* FHEW to CKKS */
@@ -1319,10 +1320,27 @@ std::shared_ptr<std::map<uint32_t, EvalKey<DCRTPoly>>> SWITCHCKKSRNS::EvalScheme
     indexRotationS2C.erase(std::remove(indexRotationS2C.begin(), indexRotationS2C.end(), 0), indexRotationS2C.end());
 
     auto algo = ccCKKS->GetScheme();
-    auto evalKeys = algo->EvalAtIndexKeyGen(privateKey, indexRotationS2C);
 
-    // Compute conjugation key
-    auto conjKey = FHECKKSRNS::ConjugateKeyGen(privateKey);
+    // the rotations used only by the SlotsToCoeffs transform are generated over S2C_TOWERS towers, the others
+    // full-size
+    const uint32_t levelsS2C = cryptoParams->GetElementParams()->GetParams().size() - S2C_TOWERS;
+    std::set<int32_t> indexRotationFullLevel(indexRotationHomDec.begin(), indexRotationHomDec.end());
+    indexRotationFullLevel.insert(indexRotationArgmin.begin(), indexRotationArgmin.end());
+    indexRotationFullLevel.insert(indexRotationSparse.begin(), indexRotationSparse.end());
+    std::vector<int32_t> indicesS2C;
+    std::vector<int32_t> indicesFull;
+    for (const auto index : indexRotationS2C) {
+        const bool s2cOnly = (indexRotationS2COnly.count(index) != 0) && (indexRotationFullLevel.count(index) == 0);
+        (s2cOnly ? indicesS2C : indicesFull).emplace_back(index);
+    }
+    auto evalKeys = algo->EvalAtIndexKeyGen(privateKey, indicesFull);
+    if (!indicesS2C.empty()) {
+        auto evalKeysS2C = algo->EvalAtIndexKeyGen(privateKey, indicesS2C, levelsS2C);
+        evalKeys->insert(evalKeysS2C->begin(), evalKeysS2C->end());
+    }
+
+    // Compute conjugation key (used by the SlotsToCoeffs transform only)
+    auto conjKey = FHECKKSRNS::ConjugateKeyGen(privateKey, levelsS2C);
     (*evalKeys)[M - 1] = conjKey;
 
     // Compute multiplication key

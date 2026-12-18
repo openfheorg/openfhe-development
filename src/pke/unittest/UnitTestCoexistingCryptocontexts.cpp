@@ -34,6 +34,11 @@
  * as possible
  */
 
+#include <chrono>
+#include <future>
+#include <memory>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include "UnitTestUtils.h"
@@ -113,4 +118,92 @@ TEST_F(UTGENERAL_CRYPTOCONTEXTS, coexisting_ckks_cryptocontexts) {
     constexpr double epsilon = 0.0000001;
     EXPECT_TRUE(checkEquality(values, results->GetRealPackedValue(), epsilon))
             << "static data for the first cryptocontext may be overriden";
+}
+
+// A context generation that throws after estimating the size of P must not affect the contexts generated later
+TEST_F(UTGENERAL_CRYPTOCONTEXTS, failed_cryptocontext_generation) {
+    // HEStd_NotSet with an explicit ring dimension: the size of P is not estimated for this context
+    CCParams<CryptoContextCKKSRNS> parametersCKKS;
+    parametersCKKS.SetMultiplicativeDepth(25);
+    parametersCKKS.SetScalingModSize(50);
+    parametersCKKS.SetSecurityLevel(HEStd_NotSet);
+    parametersCKKS.SetRingDim(1 << 12);
+
+    // estimates the size of P and then fails on the batch size, which is larger than the ring dimension
+    CCParams<CryptoContextBGVRNS> parametersBGV;
+    parametersBGV.SetMultiplicativeDepth(1);
+    parametersBGV.SetPlaintextModulus(65537);
+    parametersBGV.SetBatchSize(1 << 20);
+    EXPECT_THROW(GenCryptoContext(parametersBGV), OpenFHEException);
+
+    CryptoContext<DCRTPoly> cc;
+    EXPECT_NO_THROW(cc = GenCryptoContext(parametersCKKS));
+    ASSERT_NE(cc, nullptr);
+
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersRNS>(cc->GetCryptoParameters());
+    EXPECT_GT(cryptoParams->GetParamsP()->GetParams().size(), 1U);
+}
+
+namespace {
+
+CryptoContext<DCRTPoly> GenerateBFVContext(uint32_t ringDim, PlaintextModulus ptm) {
+    CCParams<CryptoContextBFVRNS> parameters;
+    parameters.SetPlaintextModulus(ptm);
+    parameters.SetMultiplicativeDepth(1);
+    parameters.SetSecurityLevel(HEStd_NotSet);
+    parameters.SetRingDim(ringDim);
+    auto cc = GenCryptoContext(parameters);
+    cc->Enable(PKE);
+    return cc;
+}
+
+}  // namespace
+
+// the thread is detached so that a deadlock (issue #1439) fails the test instead of hanging it
+TEST_F(UTGENERAL_CRYPTOCONTEXTS, first_packed_encoding_on_new_thread) {
+    auto cc = GenerateBFVContext(1 << 10, 61441);
+
+    std::packaged_task<std::vector<int64_t>()> task([cc] {
+        auto plaintext = cc->MakePackedPlaintext({1, -2, 3});
+        return plaintext->GetPackedValue();
+    });
+    auto result = task.get_future();
+    std::thread(std::move(task)).detach();
+
+    ASSERT_EQ(result.wait_for(std::chrono::seconds(60)), std::future_status::ready) << "the encoding did not return";
+    EXPECT_NO_THROW(result.get());
+}
+
+// 65537 has no root of unity of order 2^17
+TEST_F(UTGENERAL_CRYPTOCONTEXTS, packed_encoding_without_root_of_unity) {
+    auto cc = GenerateBFVContext(1 << 16, 65537);
+    EXPECT_THROW(cc->MakePackedPlaintext({1, 2, 3}), OpenFHEException);
+}
+
+TEST_F(UTGENERAL_CRYPTOCONTEXTS, concurrent_first_packed_encodings) {
+    const uint32_t numThreads = 8;
+    for (uint32_t rep = 0; rep < 10; ++rep) {
+        CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
+        auto cc = GenerateBFVContext(1 << 10, 786433);
+        auto keyPair = cc->KeyGen();
+
+        std::vector<std::vector<int64_t>> values(numThreads);
+        std::vector<Ciphertext<DCRTPoly>> ciphertexts(numThreads);
+        std::vector<std::thread> threads;
+        for (uint32_t i = 0; i < numThreads; ++i) {
+            const int64_t v = i;
+            values[i] = {v, -v - 1, 1000 + v, -7};
+            threads.emplace_back(
+                    [&, i] { ciphertexts[i] = cc->Encrypt(keyPair.publicKey, cc->MakePackedPlaintext(values[i])); });
+        }
+        for (auto& thread : threads)
+            thread.join();
+
+        for (uint32_t i = 0; i < numThreads; ++i) {
+            Plaintext decrypted;
+            cc->Decrypt(keyPair.secretKey, ciphertexts[i], &decrypted);
+            decrypted->SetLength(values[i].size());
+            EXPECT_EQ(decrypted->GetPackedValue(), values[i]) << "repetition " << rep << ", thread " << i;
+        }
+    }
 }

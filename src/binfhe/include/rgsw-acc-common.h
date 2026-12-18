@@ -66,10 +66,10 @@ struct GadgetMonomial {
     GadgetTerm term{GadgetTerm::NONE};  ///< sign of the monomial; NONE encrypts zero
 };
 
-// X^m for an exponent m given modulo q: scaled to the cyclotomic order 2N and folded past N into
+// X^m for an exponent m given modulo GetAccq(): scaled to the cyclotomic order 2N and folded past N into
 // a sign, since X^N = -1
 inline GadgetMonomial MonomialOf(const std::shared_ptr<RingGSWCryptoParams>& params, LWEPlaintext m) {
-    const int64_t q = params->Getq().ConvertToInt<int64_t>();
+    const int64_t q = params->GetAccq().ConvertToInt<int64_t>();
     const int64_t N = params->GetN();
     const int64_t mm = (((m % q) + q) % q) * (2 * N / q);
     if (mm >= N)
@@ -254,7 +254,7 @@ void AddToAccNoMonomial(const PP& polyParams, typename P::Integer::Integer Q,
             d.OverrideFormat(Format::COEFFICIENT);
     }
 
-    int nthreads = OpenFHEParallelControls.GetThreadLimit(bp.teamWidth > 4 ? bp.teamWidth : 4);
+    int nthreads = OpenFHEParallelControls.ClampToThreadLimit(bp.teamWidth > 4 ? bp.teamWidth : 4);
     if (nthreads < 2) {
         ct[0].SetFormat(Format::COEFFICIENT);
         ct[1].SetFormat(Format::COEFFICIENT);
@@ -368,7 +368,7 @@ void AutomorphismKeySwitch(uint32_t a, const std::vector<uint32_t>& autoMap, con
 
     ExcessHDigitDecompose(Q, bp, cta, dcta);
 
-    int nthreads = OpenFHEParallelControls.GetThreadLimit(bp.teamWidth > 4 ? bp.teamWidth : 4);
+    int nthreads = OpenFHEParallelControls.ClampToThreadLimit(bp.teamWidth > 4 ? bp.teamWidth : 4);
     if (nthreads < 2) {
         for (uint32_t d = 0; d < digitsG; ++d)
             dcta[d].SetFormat(Format::EVALUATION);
@@ -475,7 +475,7 @@ inline void AddToAccNoMonomial(const std::shared_ptr<ILNativeParams32>& polyPara
     }
     uint64_t mu{static_cast<uint64_t>(-1) / Q};
 
-    int nthreads = OpenFHEParallelControls.GetThreadLimit(bp.teamWidth > 4 ? bp.teamWidth : 4);
+    int nthreads = OpenFHEParallelControls.ClampToThreadLimit(bp.teamWidth > 4 ? bp.teamWidth : 4);
     if (nthreads < 2) {
         ct[0].SetFormat(Format::COEFFICIENT);
         ct[1].SetFormat(Format::COEFFICIENT);
@@ -521,7 +521,7 @@ inline void AddToAccNoMonomial(const std::shared_ptr<ILNativeParams32>& polyPara
 template <typename AddFn>
 void DMAccSchedule(NativeInteger q, uint32_t baseR, size_t digitsRCount, const NativeVector& a, AddFn&& addToAcc) {
     if (a.GetModulus() != q)
-        OPENFHE_THROW("Ciphertext modulus must equal the LWE modulus q");
+        OPENFHE_THROW("Ciphertext modulus must equal the accumulator modulus");
     NativeInteger baseRN{baseR};
     uint32_t n{static_cast<uint32_t>(a.GetLength())};
     for (uint32_t i = 0; i < n; ++i) {
@@ -544,7 +544,7 @@ template <typename AddFn, typename AutoFn>
 void LMKCDEYAccSchedule(NativeInteger q, uint32_t N, uint32_t numAutoKeys, const std::vector<int32_t>& logGen,
                         const NativeVector& a, AddFn&& addToAcc, AutoFn&& automorphism) {
     if (a.GetModulus() != q)
-        OPENFHE_THROW("Ciphertext modulus must equal the LWE modulus q");
+        OPENFHE_THROW("Ciphertext modulus must equal the accumulator modulus");
     // assume a is all-odd ciphertext (using round-to-odd technique)
     size_t n{a.GetLength()};
     uint32_t Nh{N / 2};

@@ -418,6 +418,44 @@ inline void expect_close(double a, double b) {
     EXPECT_LE(std::fabs(a - b), 10e-8);
 }
 
+TEST(UTMatrix, strassen_mult_unsupported_dimensions) {
+    auto zeroAlloc = []() {
+        return 0;
+    };
+    MatrixStrassen<int32_t> square(zeroAlloc, 4, 4);
+    MatrixStrassen<int32_t> smaller(zeroAlloc, 2, 2);
+    MatrixStrassen<int32_t> tall(zeroAlloc, 4, 2);
+    MatrixStrassen<int32_t> wide(zeroAlloc, 2, 4);
+    MatrixStrassen<int32_t> empty(zeroAlloc, 0, 0);
+
+    EXPECT_THROW(tall.Mult(wide), OpenFHEException);
+    EXPECT_THROW(wide.Mult(tall), OpenFHEException);
+    EXPECT_THROW(tall * wide, OpenFHEException);
+    EXPECT_THROW(square.Mult(tall), OpenFHEException);
+    EXPECT_THROW(wide.Mult(square), OpenFHEException);
+    EXPECT_THROW(square.Mult(smaller), OpenFHEException);
+    EXPECT_THROW(square.Mult(smaller, 1), OpenFHEException);
+    EXPECT_THROW(empty.Mult(empty), OpenFHEException);
+
+    MatrixStrassen<int32_t> a(zeroAlloc, 2, 2);
+    MatrixStrassen<int32_t> b(zeroAlloc, 2, 2);
+    a(0, 0) = 1;
+    a(0, 1) = 2;
+    a(1, 0) = 3;
+    a(1, 1) = 4;
+    b(0, 0) = 5;
+    b(0, 1) = 6;
+    b(1, 0) = 7;
+    b(1, 1) = 8;
+    MatrixStrassen<int32_t> expected(zeroAlloc, 2, 2);
+    expected(0, 0) = 19;
+    expected(0, 1) = 22;
+    expected(1, 0) = 43;
+    expected(1, 1) = 50;
+    EXPECT_EQ(expected, a.Mult(b));
+    EXPECT_EQ(expected, a.Mult(b, 1));
+}
+
 TEST(UTMatrix, cholesky) {
     OPENFHE_DEBUG_FLAG(false);
     Matrix<int32_t> m([]() { return 0; }, 2, 2);

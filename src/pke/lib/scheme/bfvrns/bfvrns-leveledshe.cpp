@@ -56,8 +56,7 @@ namespace lbcrypto {
 void LeveledSHEBFVRNS::EvalAddInPlace(Ciphertext<DCRTPoly>& ciphertext, ConstPlaintext& plaintext) const {
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersBFVRNS>(ciphertext->GetCryptoParameters());
 
-    auto pt = plaintext->GetElement<DCRTPoly>();
-    pt.SetFormat(COEFFICIENT);
+    auto pt = plaintext->GetCoefficientElement<DCRTPoly>();
 
     // enables encoding of plaintexts using a smaller number of RNS limbs
     auto sizeQ = cryptoParams->GetElementParams()->GetParams().size();
@@ -69,16 +68,16 @@ void LeveledSHEBFVRNS::EvalAddInPlace(Ciphertext<DCRTPoly>& ciphertext, ConstPla
     auto&& tInvModq = cryptoParams->GettInvModq();
     auto&& t = cryptoParams->GetPlaintextModulus();
     pt.TimesQovert(cryptoParams->GetElementParams(), tInvModq, t, NegQModt, NegQModtPrecon);
-    pt.SetFormat(EVALUATION);
 
-    ciphertext->GetElements()[0] += pt;
+    auto& c0 = ciphertext->GetElements()[0];
+    pt.SetFormat(c0.GetFormat());
+    c0 += pt;
 }
 
 void LeveledSHEBFVRNS::EvalSubInPlace(Ciphertext<DCRTPoly>& ciphertext, ConstPlaintext& plaintext) const {
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersBFVRNS>(ciphertext->GetCryptoParameters());
 
-    auto pt = plaintext->GetElement<DCRTPoly>();
-    pt.SetFormat(COEFFICIENT);
+    auto pt = plaintext->GetCoefficientElement<DCRTPoly>();
 
     // enables encoding of plaintexts using a smaller number of RNS limbs
     auto sizeQ = cryptoParams->GetElementParams()->GetParams().size();
@@ -90,9 +89,10 @@ void LeveledSHEBFVRNS::EvalSubInPlace(Ciphertext<DCRTPoly>& ciphertext, ConstPla
     auto&& tInvModq = cryptoParams->GettInvModq();
     auto&& t = cryptoParams->GetPlaintextModulus();
     pt.TimesQovert(cryptoParams->GetElementParams(), tInvModq, t, NegQModt, NegQModtPrecon);
-    pt.SetFormat(EVALUATION);
 
-    ciphertext->GetElements()[0] -= pt;
+    auto& c0 = ciphertext->GetElements()[0];
+    pt.SetFormat(c0.GetFormat());
+    c0 -= pt;
 }
 
 uint32_t FindLevelsToDrop(uint32_t multiplicativeDepth, std::shared_ptr<CryptoParametersBase<DCRTPoly>> cryptoParams,
@@ -138,13 +138,10 @@ uint32_t FindLevelsToDrop(uint32_t multiplicativeDepth, std::shared_ptr<CryptoPa
     };
 
     auto noiseKS = [&](uint32_t n, double logqPrev, double w) -> double {
-        if (scalTechnique == HYBRID)
-#if defined(WITH_REDUCED_NOISE)
-            return k * (numPartQ * delta(n) * Berr + delta(n) * Bkey + 1.0) / 2.0;
-#else
-            return k * (numPartQ * delta(n) * Berr + deltaMS(n) * Bkey + 1.0);
-#endif
-        else {
+        if (scalTechnique == HYBRID) {
+            double sizeP = cryptoParamsBFVrns->GetParamsP()->GetParams().size();
+            return (k * numPartQ * delta(n) * Berr + sizeP * (deltaMS(n) * Bkey + 1.0)) / 2.0;
+        } else {
             double numDigitsPerTower = (relinWindow == 0) ? 1 : ((dcrtBits / relinWindow) + 1);
             return delta(n) * numDigitsPerTower * (std::floor(logqPrev / dcrtBits) + 1) * w * Berr / 2.0;
         }
@@ -196,6 +193,11 @@ uint32_t FindLevelsToDrop(uint32_t multiplicativeDepth, std::shared_ptr<CryptoPa
 
     return levels;
 };
+
+Ciphertext<DCRTPoly> LeveledSHEBFVRNS::EvalMult(ConstCiphertext<DCRTPoly>& ciphertext,
+                                                ConstPlaintext& plaintext) const {
+    return EvalMultCore(ciphertext, plaintext->GetElement<DCRTPoly>());
+}
 
 Ciphertext<DCRTPoly> LeveledSHEBFVRNS::EvalMult(ConstCiphertext<DCRTPoly>& ciphertext1,
                                                 ConstCiphertext<DCRTPoly>& ciphertext2) const {
@@ -272,8 +274,8 @@ Ciphertext<DCRTPoly> LeveledSHEBFVRNS::EvalMult(ConstCiphertext<DCRTPoly>& ciphe
         l = levelsDropped > 0 ? sizeQ - 1 - levelsDropped : sizeQ - 1;
 
         for (uint32_t i = 0; i < cv1Size; ++i) {
-            cv1[i].SetFormat(Format::COEFFICIENT, DCRTPoly::THREADS_CRT_BASIS_SWITCH);
             if (l < sizeQ - 1) {
+                cv1[i].SetFormat(Format::COEFFICIENT, DCRTPoly::THREADS_CRT_BASIS_SWITCH);
                 // Drop from basis Q to Q_l.
                 cv1[i] = cv1[i].ScaleAndRound(cryptoParams->GetParamsQl(l), cryptoParams->GetQlQHatInvModqDivqModq(l),
                                               cryptoParams->GetQlQHatInvModqDivqFrac(l),
@@ -744,6 +746,10 @@ void LeveledSHEBFVRNS::EvalMultCoreInPlace(Ciphertext<DCRTPoly>& ciphertext, Nat
 Ciphertext<DCRTPoly> LeveledSHEBFVRNS::EvalAutomorphism(ConstCiphertext<DCRTPoly>& ciphertext, uint32_t i,
                                                         const std::map<uint32_t, EvalKey<DCRTPoly>>& evalKeyMap,
                                                         CALLER_INFO_ARGS_CPP) const {
+    // this operation can be performed on 2-element ciphertexts only
+    if (ciphertext->NumberCiphertextElements() != 2)
+        OPENFHE_THROW("Ciphertext should be relinearized before.");
+
     uint32_t N = ciphertext->GetElements()[0].GetRingDimension();
     std::vector<uint32_t> vec(N);
     PrecomputeAutoMap(N, i, &vec);
@@ -794,6 +800,10 @@ Ciphertext<DCRTPoly> LeveledSHEBFVRNS::EvalFastRotation(ConstCiphertext<DCRTPoly
     if (index == 0)
         return ciphertext->Clone();
 
+    // this operation can be performed on 2-element ciphertexts only
+    if (ciphertext->NumberCiphertextElements() != 2)
+        OPENFHE_THROW("Ciphertext should be relinearized before.");
+
     const auto cc = ciphertext->GetCryptoContext();
 
     uint32_t autoIndex = FindAutomorphismIndex(index, m);
@@ -809,17 +819,13 @@ Ciphertext<DCRTPoly> LeveledSHEBFVRNS::EvalFastRotation(ConstCiphertext<DCRTPoly
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersBFVRNS>(ciphertext->GetCryptoParameters());
 
     // We remove all auxiliary moduli P_i in the case of hybrid key switching
-    // ATTN: elemParams should not be a shared_ptr because it would modify digits.
-    // TODO (dsuponit): wrap the lines below in a function to return elemParams as an object
-    auto elemParams = *((*digits)[0].GetParams());
-    if (cryptoParams->GetKeySwitchTechnique() == HYBRID) {
-        size_t sizeP = cryptoParams->GetParamsP()->GetParams().size();
-        for (size_t i = 0; i < sizeP; ++i) {
-            elemParams.PopLastParam();
-        }
-    }
+    const auto& digitParams = *((*digits)[0].GetParams());
+    uint32_t sizeQl = digitParams.GetParams().size();
+    if (cryptoParams->GetKeySwitchTechnique() == HYBRID)
+        sizeQl -= cryptoParams->GetParamsP()->GetParams().size();
 
-    auto ba = cc->GetScheme()->EvalFastKeySwitchCore(digits, evalKey, std::make_shared<DCRTPoly::Params>(elemParams));
+    auto ba = cc->GetScheme()->EvalFastKeySwitchCore(digits, evalKey,
+                                                     std::make_shared<DCRTPoly::Params>(digitParams, sizeQl));
 
     const auto elementParams = cryptoParams->GetElementParams();
 
@@ -829,7 +835,7 @@ Ciphertext<DCRTPoly> LeveledSHEBFVRNS::EvalFastRotation(ConstCiphertext<DCRTPoly
     size_t sizeQM = elementParams->GetParams().size();
     if ((cryptoParams->GetMultiplicationTechnique() == HPSPOVERQLEVELED) && (sizeQ == sizeQM)) {
         // l is index corresponding to leveled parameters in cryptoParameters precomputations in HPSPOVERQLEVELED, after the level dropping
-        uint32_t l = elemParams.GetParams().size() - 1;
+        uint32_t l = sizeQl - 1;
         ba[0].ExpandCRTBasisQlHat(cryptoParams->GetElementParams(), cryptoParams->GetQlHatModq(l),
                                   cryptoParams->GetQlHatModqPrecon(l), sizeQ);
         ba[1].ExpandCRTBasisQlHat(cryptoParams->GetElementParams(), cryptoParams->GetQlHatModq(l),
@@ -865,23 +871,26 @@ void LeveledSHEBFVRNS::RelinearizeCore(Ciphertext<DCRTPoly>& ciphertext, const E
 
     size_t sizeQ = cv[0].GetNumOfElements();
     size_t sizeQM = elementParams->GetParams().size();
-    uint32_t l = 0;
+    uint32_t l = sizeQ - 1;
     if ((cryptoParams->GetMultiplicationTechnique() == HPSPOVERQLEVELED) && (sizeQM == sizeQ)) {
         uint32_t levels = ciphertext->GetNoiseScaleDeg() - 1;
         uint32_t dcrtBits = cv[0].GetElementAtIndex(0).GetModulus().GetMSB();
 
-        // how many levels to drop
-        l = sizeQ - 1 - FindLevelsToDrop(levels, cryptoParams, dcrtBits, isKeySwitch);
+        // how many levels to drop: the key switching below runs at Q_l, and expanding its result back to Q multiplies
+        // the key switching noise by Q/Q_l, so the key switching criterion is used
+        l = sizeQ - 1 - FindLevelsToDrop(levels, cryptoParams, dcrtBits, true);
 
-        cv[sel].SetFormat(COEFFICIENT, DCRTPoly::THREADS_CRT_BASIS_SWITCH);
-        cv[sel] = cv[sel].ScaleAndRound(cryptoParams->GetParamsQl(l), cryptoParams->GetQlQHatInvModqDivqModq(l),
-                                        cryptoParams->GetQlQHatInvModqDivqFrac(l), cryptoParams->GetModqBarrettMu());
+        if (l < sizeQ - 1) {
+            cv[sel].SetFormat(COEFFICIENT, DCRTPoly::THREADS_CRT_BASIS_SWITCH);
+            cv[sel] =
+                    cv[sel].ScaleAndRound(cryptoParams->GetParamsQl(l), cryptoParams->GetQlQHatInvModqDivqModq(l),
+                                          cryptoParams->GetQlQHatInvModqDivqFrac(l), cryptoParams->GetModqBarrettMu());
+        }
     }
 
-    cv[sel].SetFormat(Format::EVALUATION, DCRTPoly::THREADS_CRT_BASIS_SWITCH);
     auto ab = algo->KeySwitchCore(cv[sel], evalKey);
 
-    if ((cryptoParams->GetMultiplicationTechnique() == HPSPOVERQLEVELED) && (sizeQM == sizeQ)) {
+    if (l < sizeQ - 1) {
         ab[0].ExpandCRTBasisQlHat(cryptoParams->GetElementParams(), cryptoParams->GetQlHatModq(l),
                                   cryptoParams->GetQlHatModqPrecon(l), sizeQ);
         ab[1].ExpandCRTBasisQlHat(cryptoParams->GetElementParams(), cryptoParams->GetQlHatModq(l),
@@ -922,19 +931,43 @@ Ciphertext<DCRTPoly> LeveledSHEBFVRNS::Compress(ConstCiphertext<DCRTPoly>& ciphe
     size_t diffQl = sizeQ - sizeQl;
     size_t levels = sizeQl - towersLeft;
 
-    for (size_t l = 0; l < levels; ++l) {
-        for (size_t i = 0; i < cv.size(); ++i) {
-            cv[i].DropLastElementAndScale(cryptoParams->GetqlInvModq(diffQl + l));
-        }
+    if (towersLeft < sizeQl) {
+        // Decrypt scales a compressed ciphertext down to its first tower q0 before it rounds t*x/q0, which keeps
+        // the fraction 1 - t/q0 of the decryption bound Ql/(2t). For t <= q0/2 that is at least Ql/(4t), the bound
+        // for a ciphertext with all towers
+        const NativeInteger t = cryptoParams->GetPlaintextModulus();
+        const NativeInteger& q0 = cv[0].GetElementAtIndex(0).GetModulus();
+        if (t + t > q0)
+            OPENFHE_THROW("BFV Compress supports a plaintext modulus of at most half of the CRT modulus " +
+                          q0.ToString());
+
+        // Dropping towers adds a rounding noise of at most (1 + 4*sqrt(n)*Bkey)/2, which has to stay below the
+        // decryption bound. With one tower left Decrypt rounds exactly in that tower, without floating point
+        // error, so the bound is Ql/(2t) (Eq. (8) in https://eprint.iacr.org/2021/204) and not the Q/(4t) used
+        // for ScaleAndRound
+        const double n = cv[0].GetRingDimension();
+        const double Berr = cryptoParams->GetDistributionParameter() * std::sqrt(cryptoParams->GetAssuranceMeasure());
+        const double thresholdParties = cryptoParams->GetThresholdNumOfParties();
+        const double Bkey =
+                (cryptoParams->GetSecretKeyDist() == GAUSSIAN) ? std::sqrt(thresholdParties) * Berr : thresholdParties;
+        double logQl = 0;
+        for (size_t i = 0; i < towersLeft; ++i)
+            logQl += std::log2(cv[0].GetElementAtIndex(i).GetModulus().ConvertToDouble());
+        if (logQl < std::log2(cryptoParams->GetPlaintextModulus()) + std::log2(1 + 4 * std::sqrt(n) * Bkey))
+            OPENFHE_THROW("BFV Compress to " + std::to_string(towersLeft) +
+                          " tower(s) leaves no room for the noise with this plaintext modulus; keep more towers");
     }
+
+    for (auto& c : cv)
+        c.DropLastElementsAndScale(cryptoParams->GetqlInvModq(), diffQl, levels);
 
     return result;
 }
 
 // We do not need to support LeveledSHEBFVRNS::EvalMultMutable(InPlace) as no automated adjustment of ciphertexts is
 // typically done in BFV.
-static const std::string EVAL_MUTABLE_ERROR{
-        "The mutable features are not supported in the BFV scheme. Please use a non-mutable version of this function"};
+static constexpr char EVAL_MUTABLE_ERROR[] =
+        "The mutable features are not supported in the BFV scheme. Please use a non-mutable version of this function";
 Ciphertext<DCRTPoly> LeveledSHEBFVRNS::EvalMultMutable(Ciphertext<DCRTPoly>& ciphertext1,
                                                        Ciphertext<DCRTPoly>& ciphertext2) const {
     OPENFHE_THROW(EVAL_MUTABLE_ERROR);

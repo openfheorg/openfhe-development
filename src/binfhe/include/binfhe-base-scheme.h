@@ -260,6 +260,16 @@ class BinFHEScheme {
 
   private:
     /**
+     * For q above 2N, ct switched to 2N (for LMKCDEY with odd mask coefficients); otherwise ct
+     *
+     * @param params a shared pointer to the BinFHE parameters
+     * @param ct input ciphertext
+     * @return the ciphertext the accumulator rotates by
+     */
+    ConstLWECiphertext AccumulatorInput(const std::shared_ptr<BinFHECryptoParams>& params,
+                                        ConstLWECiphertext& ct) const;
+
+    /**
      * Core bootstrapping operation
      *
      * @param params a shared pointer to RingGSW scheme parameters

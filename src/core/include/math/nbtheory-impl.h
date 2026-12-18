@@ -131,21 +131,18 @@ static IntType FindGenerator(const IntType& q) {
 }
 
 /*
- A helper function for arbitrary cyclotomics. This finds a generator for any
- composite q (cyclic group). Input: BigInteger q (cyclic group). Output: A
- generator of q
+ A helper function for arbitrary cyclotomics. Finds a generator for any composite q (cyclic group).
  */
 template <typename IntType>
 IntType FindGeneratorCyclic(const IntType& q) {
     IntType phi_q(GetTotient(q.ConvertToInt()));
-    IntType phi_q_m1(GetTotient(q.ConvertToInt()));
     std::set<IntType> primeFactors;
     PrimeFactorize<IntType>(phi_q, primeFactors);
     uint32_t cnt;
-    IntType gen;
+    IntType gen(0);
     do {
         cnt = 0;
-        gen = RNG(phi_q_m1) + IntType(1);  // gen is random in [1, phi(q)]
+        gen += IntType(1);
 
         // Generator must lie in the group!
         if (GreatestCommonDivisor<IntType>(gen, q) != IntType(1))
@@ -335,9 +332,9 @@ void PrimeFactorize(IntType n, std::set<IntType>& primeFactors) {
 template <typename IntType>
 IntType FirstPrime(uint32_t nBits, uint64_t m) {
     if constexpr (std::is_same_v<IntType, NativeInteger>) {
-        if (nBits > MAX_MODULUS_SIZE)
-            OPENFHE_THROW("Requested bit length " + std::to_string(nBits) + " exceeds maximum allowed length " +
-                          std::to_string(MAX_MODULUS_SIZE));
+        // the result is not below 2^nBits, so it has at least nBits + 1 bits
+        if (nBits >= MAX_MODULUS_SIZE)
+            OPENFHE_THROW("nBits has to be below " + std::to_string(MAX_MODULUS_SIZE) + "; use LastPrime instead");
     }
 
     IntType M(m);
@@ -346,11 +343,17 @@ IntType FirstPrime(uint32_t nBits, uint64_t m) {
     IntType qNew(q + IntType(1) - r);
     if (r > IntType(0))
         qNew += M;
-    while (!MillerRabinPrimalityTest(qNew)) {
+    while (true) {
+        if constexpr (std::is_same_v<IntType, NativeInteger>) {
+            // stop before testing a candidate above the supported modulus size
+            if (qNew.GetMSB() > MAX_MODULUS_SIZE)
+                OPENFHE_THROW("No prime found below 2^" + std::to_string(MAX_MODULUS_SIZE));
+        }
+        if (MillerRabinPrimalityTest(qNew))
+            return qNew;
         if ((qNew += M) < q)
             OPENFHE_THROW("Overflow growing candidate");
     }
-    return qNew;
 }
 
 template <typename IntType>
@@ -382,11 +385,18 @@ IntType LastPrime(uint32_t nBits, uint64_t m) {
 template <typename IntType>
 IntType NextPrime(const IntType& q, uint64_t m) {
     IntType M(m), qNew(q + M);
-    while (!MillerRabinPrimalityTest(qNew)) {
+    while (true) {
+        if constexpr (std::is_same_v<IntType, NativeInteger>) {
+            // stop before testing a candidate above the supported modulus size
+            if (qNew.GetMSB() > MAX_MODULUS_SIZE)
+                OPENFHE_THROW("No prime found below 2^" + std::to_string(MAX_MODULUS_SIZE) +
+                              " above q = " + q.ToString() + " with step m = " + std::to_string(m));
+        }
+        if (MillerRabinPrimalityTest(qNew))
+            return qNew;
         if ((qNew += M) < q)
             OPENFHE_THROW("Overflow growing candidate");
     }
-    return qNew;
 }
 
 template <typename IntType>

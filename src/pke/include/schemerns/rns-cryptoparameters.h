@@ -265,6 +265,17 @@ class CryptoParametersRNS : public CryptoParametersRLWE<DCRTPoly> {
                                                     uint32_t compositeDegree = 1);
 
     /**
+     * Sets the number of auxiliary RNS limbs estimated by EstimateLogP() during parameter generation.
+     * The next call to PrecomputeCRTTables() throws if it needs more limbs than estimated and then clears
+     * the estimate.
+     *
+     * @param sizePEstimate estimated number of auxiliary RNS limbs; 0 disables the check.
+     */
+    void SetSizePEstimate(uint32_t sizePEstimate) {
+        m_sizePEstimate = sizePEstimate;
+    }
+
+    /**
      * Estimates the extra modulus bitsize needed for threshold FHE noise flooding (only for BGV and BFV)
      *
      * @return number of extra bits needed for noise flooding
@@ -395,6 +406,17 @@ class CryptoParametersRNS : public CryptoParametersRLWE<DCRTPoly> {
     }
 
     /**
+     * Gets the whole precomputed table of [q_i^{-1}]_{q_j}, indexed by the number of towers already dropped
+     * (row i is the table for dropping tower q_{sizeQ-1-i}); used by the fused ModDown + modulus reduction of
+     * hybrid key switching, which drops several towers in one call.
+     *
+     * @return the precomputed table
+     */
+    const std::vector<std::vector<NativeInteger>>& GetqlInvModq() const {
+        return m_qlInvModq;
+    }
+
+    /**
      * Gets the NTL precomputions for [q_i^{-1}]_{q_j}
      *
      * @param i index of the tower q_i being dropped.
@@ -470,6 +492,19 @@ class CryptoParametersRNS : public CryptoParametersRLWE<DCRTPoly> {
      */
     uint32_t GetNumPerPartQ() const {
         return m_numPerPartQ;
+    }
+
+    /**
+     * Gets the number of digits of HYBRID key switching for a ciphertext or an evaluation key over the first
+     * sizeQl towers of Q: ceil(sizeQl / alpha), at most the number of partitions of Q.
+     *
+     * @param sizeQl number of towers of Q
+     * @return the number of digits
+     */
+    uint32_t GetNumPartQl(uint32_t sizeQl) const {
+        const uint32_t numPartQl = (sizeQl + m_numPerPartQ - 1) / m_numPerPartQ;
+        const uint32_t numPartitions = m_paramsPartQ.size();
+        return (numPartQl > numPartitions) ? numPartitions : numPartQl;
     }
 
     /**
@@ -685,10 +720,9 @@ class CryptoParametersRNS : public CryptoParametersRLWE<DCRTPoly> {
     double GetScalingFactorReal(uint32_t l = 0) const {
         if (m_scalTechnique == FLEXIBLEAUTO || m_scalTechnique == FLEXIBLEAUTOEXT ||
             m_scalTechnique == COMPOSITESCALINGAUTO || m_scalTechnique == COMPOSITESCALINGMANUAL) {
-            if (l >= m_scalingFactorsReal.size()) {
-                // TODO: Return an error here.
-                return m_approxSF;
-            }
+            if (l >= m_scalingFactorsReal.size())
+                OPENFHE_THROW("Level index [" + std::to_string(l) + "] is out of range [0, " +
+                              std::to_string(m_scalingFactorsReal.size()) + ").");
 
             return m_scalingFactorsReal[l];
         }
@@ -708,10 +742,9 @@ class CryptoParametersRNS : public CryptoParametersRLWE<DCRTPoly> {
     double GetScalingFactorRealBig(uint32_t l = 0) const {
         if (m_scalTechnique == FLEXIBLEAUTO || m_scalTechnique == FLEXIBLEAUTOEXT ||
             m_scalTechnique == COMPOSITESCALINGAUTO || m_scalTechnique == COMPOSITESCALINGMANUAL) {
-            if (l >= m_scalingFactorsRealBig.size()) {
-                // TODO: Return an error here.
-                return m_approxSF;
-            }
+            if (l >= m_scalingFactorsRealBig.size())
+                OPENFHE_THROW("Level index [" + std::to_string(l) + "] is out of range [0, " +
+                              std::to_string(m_scalingFactorsRealBig.size()) + ").");
 
             return m_scalingFactorsRealBig[l];
         }
@@ -1673,6 +1706,10 @@ class CryptoParametersRNS : public CryptoParametersRLWE<DCRTPoly> {
     // Stores the partition size {PartQ} = {Q_1,...,Q_l}
     // where each Q_i is the product of q_j
     uint32_t m_numPartQ = 0;
+
+    // Number of towers in P estimated by EstimateLogP() during parameter generation; 0 if there is no estimate.
+    // Validated and cleared by PrecomputeCRTTables(); not serialized.
+    uint32_t m_sizePEstimate = 0;
 
     // Stores [P]_{q_i}, used in GHS key switching
     std::vector<NativeInteger> m_PModq;

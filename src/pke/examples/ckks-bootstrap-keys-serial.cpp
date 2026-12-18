@@ -69,9 +69,9 @@ int main() {
     std::cout << "This program requires the `" << DATAFOLDER << "' directory to exist." << std::endl;
 
     CCParams<CryptoContextCKKSRNS> parameters;
-    // SPARSE_ENCAPSULATED is recommended for CKKS bootstrapping (probability of failure below 2^-128). UNIFORM_TERNARY,
-    // used here, is the distribution of the homomorphic encryption security guidelines; its probability of failure is
-    // 2^-67 for N = 2^16 and 2^-27 for N = 2^17 with full packing.
+    // HYBRID_TERNARY and SPARSE_ENCAPSULATED are recommended for CKKS bootstrapping, as they achieve a probability of
+    // failure below 2^-128. UNIFORM_TERNARY, used here, is the distribution of the homomorphic encryption security
+    // guidelines; its probability of failure is 2^-67 for N = 2^16 and 2^-27 for N = 2^17 with full packing.
     SecretKeyDist secretKeyDist = UNIFORM_TERNARY;
     parameters.SetSecretKeyDist(secretKeyDist);
     parameters.SetSecurityLevel(HEStd_NotSet);
@@ -92,6 +92,11 @@ int main() {
     parameters.SetFirstModSize(firstMod);
 
     std::vector<uint32_t> levelBudget = {4, 4};
+    // Note that the number of levels available after bootstrapping, before the next bootstrapping, will be
+    // levelsAvailableAfterBootstrap - 1 = 9 below, because an additional level is used for scaling the ciphertext
+    // before the modulus raise in the next bootstrapping (in 64-bit CKKS bootstrapping)
+    // That level can be avoided in some configurations; see CKKS_BOOTSTRAPPING.md and
+    // simple-ckks-bootstrapping.cpp.
     uint32_t levelsAvailableAfterBootstrap = 10;
     uint32_t depth = levelsAvailableAfterBootstrap + FHECKKSRNS::GetBootstrapDepth(levelBudget, secretKeyDist);
     parameters.SetMultiplicativeDepth(depth);

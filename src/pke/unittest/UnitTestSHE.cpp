@@ -66,6 +66,7 @@ enum TEST_CASE_TYPE : int {
     EVALSQUARE,
     RING_DIM_ERROR_HANDLING,
     EVAL_MUTABLE,
+    NON_RELINEARIZED_INPUT,
 };
 
 static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
@@ -109,6 +110,9 @@ static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
             break;
         case EVAL_MUTABLE:
             typeName = "EVAL_MUTABLE";
+            break;
+        case NON_RELINEARIZED_INPUT:
+            typeName = "NON_RELINEARIZED_INPUT";
             break;
         default:
             typeName = "UNKNOWN";
@@ -498,6 +502,11 @@ static std::vector<TEST_CASE_UTGENERAL_SHE> testCases = {
 #if NATIVEINT != 128
     { EVAL_MUTABLE, "06", {CKKSRNS_SCHEME, DFLT, 2,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     HEStd_128_classic, DFLT,   FLEXIBLEAUTO, DFLT,    DFLT,    DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
 #endif
+    // ==========================================
+    // TestType,              Descr, Scheme,         RDim, MultDepth, SModSize, DSize, BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize, SecLvl, KSTech, ScalTech, LDigits, PtMod,   StdDev, EvalAddCt, KSCt, MultTech, EncTech, PREMode
+    { NON_RELINEARIZED_INPUT, "01", {BGVRNS_SCHEME,  DFLT, 3,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   DFLT,   DFLT,     DFLT,    PTM_LRG, DFLT,   DFLT,      DFLT, DFLT,     DFLT,    INDCPA}, },
+    { NON_RELINEARIZED_INPUT, "02", {BFVRNS_SCHEME,  DFLT, 3,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   DFLT,   DFLT,     DFLT,    PTM_LRG, DFLT,   DFLT,      DFLT, DFLT,     DFLT,    INDCPA}, },
+    { NON_RELINEARIZED_INPUT, "03", {CKKSRNS_SCHEME, DFLT, 3,         DFLT,     DFLT,  DFLT,    DFLT,       DFLT,          DFLT,     DFLT,   DFLT,   DFLT,     DFLT,    DFLT,    DFLT,   DFLT,      DFLT, DFLT,     DFLT,    INDCPA}, },
 };
 // clang-format on
 //===========================================================================================================
@@ -1227,6 +1236,76 @@ class UTGENERAL_SHE : public ::testing::TestWithParam<TEST_CASE_UTGENERAL_SHE> {
         }
     }
 
+    // The relinearizing multiplications, rotations and sums handle 2-element ciphertexts only. Given a ciphertext with
+    // more than 2 elements (the output of EvalMultNoRelin), they must throw instead of returning a ciphertext that
+    // decrypts to wrong values.
+    void UnitTest_NonRelinearizedInput(const TEST_CASE_UTGENERAL_SHE& testData,
+                                       const std::string& failmsg = std::string()) {
+        try {
+            CryptoContext<Element> cc(UnitTestGenerateContext(testData.params));
+            const bool isCKKS = (CKKSRNS_SCHEME == testData.params.schemeId);
+
+            KeyPair<Element> kp = cc->KeyGen();
+            cc->EvalMultKeyGen(kp.secretKey);
+            cc->EvalRotateKeyGen(kp.secretKey, {1});
+            cc->EvalSumKeyGen(kp.secretKey);
+
+            const uint32_t size = 8;
+            Plaintext pt = isCKKS ? cc->MakeCKKSPackedPlaintext(std::vector<double>{1, 2, 3, 4, 5, 6, 7, 8}) :
+                                    cc->MakePackedPlaintext({1, 2, 3, 4, 5, 6, 7, 8});
+            Ciphertext<Element> ct = cc->Encrypt(kp.publicKey, pt);
+            Ciphertext<Element> ct3 = cc->EvalMultNoRelin(ct, ct);
+            ASSERT_EQ(3u, ct3->NumberCiphertextElements()) << failmsg;
+
+            EXPECT_THROW(cc->EvalMult(ct3, ct), OpenFHEException) << failmsg << " EvalMult(ct3, ct)";
+            EXPECT_THROW(cc->EvalMult(ct, ct3), OpenFHEException) << failmsg << " EvalMult(ct, ct3)";
+            EXPECT_THROW(cc->ComposedEvalMult(ct3, ct), OpenFHEException) << failmsg << " ComposedEvalMult";
+            EXPECT_THROW(cc->EvalSquare(ct3), OpenFHEException) << failmsg << " EvalSquare";
+            EXPECT_THROW(cc->EvalSquareInPlace(ct3), OpenFHEException) << failmsg << " EvalSquareInPlace";
+            // the mutable variants are not supported in BFV
+            if (BFVRNS_SCHEME != testData.params.schemeId) {
+                EXPECT_THROW(cc->EvalMultMutable(ct3, ct), OpenFHEException) << failmsg << " EvalMultMutable";
+                EXPECT_THROW(cc->EvalMultMutableInPlace(ct3, ct), OpenFHEException)
+                        << failmsg << " EvalMultMutableInPlace";
+                EXPECT_THROW(cc->EvalSquareMutable(ct3), OpenFHEException) << failmsg << " EvalSquareMutable";
+            }
+
+            EXPECT_THROW(cc->EvalRotate(ct3, 1), OpenFHEException) << failmsg << " EvalRotate";
+            EXPECT_THROW(cc->EvalAtIndex(ct3, 1), OpenFHEException) << failmsg << " EvalAtIndex";
+            auto digits = cc->EvalFastRotationPrecompute(ct3);
+            EXPECT_THROW(cc->EvalFastRotation(ct3, 1, digits), OpenFHEException) << failmsg << " EvalFastRotation";
+            // a rotation by 0 does not key switch
+            EXPECT_NO_THROW(cc->EvalFastRotation(ct3, 0, digits)) << failmsg << " EvalFastRotation by 0";
+            // only CKKS supports the rotation in the extended basis
+            if (isCKKS)
+                EXPECT_THROW(cc->EvalFastRotationExt(ct3, 1, digits, true), OpenFHEException)
+                        << failmsg << " EvalFastRotationExt";
+
+            EXPECT_THROW(cc->EvalSum(ct3, size), OpenFHEException) << failmsg << " EvalSum";
+            EXPECT_THROW(cc->EvalInnerProduct(ct3, ct, size), OpenFHEException)
+                    << failmsg << " EvalInnerProduct(ct3, ct)";
+            EXPECT_THROW(cc->EvalInnerProduct(ct, ct3, size), OpenFHEException)
+                    << failmsg << " EvalInnerProduct(ct, ct3)";
+            EXPECT_THROW(cc->EvalInnerProduct(ct3, pt, size), OpenFHEException)
+                    << failmsg << " EvalInnerProduct(ct3, pt)";
+
+            // the product has 4 elements, and EvalMultKeyGen generates the key for s^2 only
+            EXPECT_THROW(cc->EvalMultMany({ct3, ct}), OpenFHEException) << failmsg << " EvalMultMany({ct3, ct})";
+            EXPECT_THROW(cc->EvalMultMany({ct, ct3}), OpenFHEException) << failmsg << " EvalMultMany({ct, ct3})";
+
+            // the re-encryption key switches only the last element
+            KeyPair<Element> kp2 = cc->KeyGen();
+            EvalKey<Element> reKey = cc->ReKeyGen(kp.secretKey, kp2.publicKey);
+            EXPECT_THROW(cc->ReEncrypt(ct3, reKey), OpenFHEException) << failmsg << " ReEncrypt";
+        } catch (std::exception& e) {
+            std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
+            // make it fail
+            EXPECT_TRUE(0 == 1) << failmsg;
+        } catch (...) {
+            UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
+        }
+    }
+
     // clang-format off
     // helper function for UnitTest_EvalMutable()
     template <typename Func1, typename Func2>
@@ -1497,6 +1576,9 @@ TEST_P(UTGENERAL_SHE, SHE) {
             break;
         case EVAL_MUTABLE:
             UnitTest_EvalMutable(test, test.buildTestName());
+            break;
+        case NON_RELINEARIZED_INPUT:
+            UnitTest_NonRelinearizedInput(test, test.buildTestName());
             break;
         default:
             break;

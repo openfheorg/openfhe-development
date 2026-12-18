@@ -144,18 +144,19 @@ void LeveledSHEBase<Element>::EvalSubInPlace(Ciphertext<Element>& ciphertext, Co
 /////////////////////////////////////////
 
 template <class Element>
-EvalKey<Element> LeveledSHEBase<Element>::EvalMultKeyGen(const PrivateKey<Element> privateKey) const {
+EvalKey<Element> LeveledSHEBase<Element>::EvalMultKeyGen(const PrivateKey<Element> privateKey, uint32_t levels) const {
     const auto cc = privateKey->GetCryptoContext();
     const auto& s = privateKey->GetPrivateElement();
 
     auto privateKeySquared = std::make_shared<PrivateKeyImpl<Element>>(cc);
     privateKeySquared->SetPrivateElement(s * s);
 
-    return cc->GetScheme()->KeySwitchGen(privateKeySquared, privateKey);
+    return cc->GetScheme()->KeySwitchGen(privateKeySquared, privateKey, levels);
 }
 
 template <class Element>
-std::vector<EvalKey<Element>> LeveledSHEBase<Element>::EvalMultKeysGen(const PrivateKey<Element> privateKey) const {
+std::vector<EvalKey<Element>> LeveledSHEBase<Element>::EvalMultKeysGen(const PrivateKey<Element> privateKey,
+                                                                       uint32_t levels) const {
     const auto cc = privateKey->GetCryptoContext();
     const auto& s = privateKey->GetPrivateElement();
 
@@ -167,7 +168,7 @@ std::vector<EvalKey<Element>> LeveledSHEBase<Element>::EvalMultKeysGen(const Pri
     evalKeyVec.reserve(maxRelinSkDeg);
     for (uint32_t i = 0; i < maxRelinSkDeg; ++i) {
         privateKeyPower->SetPrivateElement(s * privateKeyPower->GetPrivateElement());
-        evalKeyVec.emplace_back(cc->GetScheme()->KeySwitchGen(privateKeyPower, privateKey));
+        evalKeyVec.emplace_back(cc->GetScheme()->KeySwitchGen(privateKeyPower, privateKey, levels));
     }
 
     return evalKeyVec;
@@ -315,8 +316,12 @@ template <class Element>
 void LeveledSHEBase<Element>::RelinearizeInPlace(Ciphertext<Element>& ciphertext,
                                                  const std::vector<EvalKey<Element>>& evalKeyVec) const {
     auto& cv = ciphertext->GetElements();
-    for (auto& c : cv)
-        c.SetFormat(Format::EVALUATION);
+    // a ciphertext with k elements needs the keys for s^2, ..., s^(k-1)
+    if (cv.size() > evalKeyVec.size() + 2)
+        OPENFHE_THROW("Insufficient value was used for maxRelinSkDeg to generate keys for Relinearize");
+
+    cv[0].SetFormat(Format::EVALUATION);
+    cv[1].SetFormat(Format::EVALUATION);
 
     auto algo = ciphertext->GetCryptoContext()->GetScheme();
 
@@ -334,19 +339,36 @@ void LeveledSHEBase<Element>::RelinearizeInPlace(Ciphertext<Element>& ciphertext
 
 template <class Element>
 std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> LeveledSHEBase<Element>::EvalAutomorphismKeyGen(
-        const PrivateKey<Element> privateKey, const std::vector<uint32_t>& indexList) const {
-    // Do not generate duplicate keys that have been already generated and added to the static storage (map)
-    std::set<uint32_t> allIndices(indexList.begin(), indexList.end());
-    std::set<uint32_t> indicesToGenerate{
-            CryptoContextImpl<Element>::GetEvalAutomorphismNoKeyIndices(privateKey->GetKeyTag(), allIndices)};
-    std::vector<uint32_t> newIndices(indicesToGenerate.begin(), indicesToGenerate.end());
+        const PrivateKey<Element> privateKey, const std::vector<uint32_t>& indexList, uint32_t levels) const {
+    std::map<uint32_t, uint32_t> levelsByIndex;
+    for (auto index : indexList)
+        levelsByIndex.emplace(index, levels);
+    return EvalAutomorphismKeyGenAtLevels(privateKey, levelsByIndex);
+}
+
+template <class Element>
+std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> LeveledSHEBase<Element>::EvalAutomorphismKeyGenAtLevels(
+        const PrivateKey<Element> privateKey, const std::map<uint32_t, uint32_t>& levelsByIndex) const {
+    const auto cc = privateKey->GetCryptoContext();
+
+    // Do not generate duplicate keys that have been already generated and added to the static storage (map).
+    // An existing key is reused only if it has at least as many towers as the requested key.
+    std::map<uint32_t, std::set<uint32_t>> indicesByLevels;
+    for (const auto& [index, levels] : levelsByIndex)
+        indicesByLevels[levels].insert(index);
+    std::vector<std::pair<uint32_t, uint32_t>> newIndices;
+    for (const auto& [levels, indices] : indicesByLevels) {
+        const uint32_t numTowers = cc->GetScheme()->GetNumEvalKeyTowers(privateKey->GetCryptoParameters(), levels);
+        for (auto index :
+             CryptoContextImpl<Element>::GetEvalAutomorphismNoKeyIndices(privateKey->GetKeyTag(), indices, numTowers))
+            newIndices.emplace_back(index, levels);
+    }
 
     // we already have checks on higher level?
     //  auto it = std::find(newIndices.begin(), newIndices.end(), 2 * n - 1);
     //  if (it != newIndices.end())
     //    OPENFHE_THROW("conjugation is disabled");
 
-    const auto cc = privateKey->GetCryptoContext();
     const auto& s = privateKey->GetPrivateElement();
 
     const uint32_t N = s.GetRingDimension();
@@ -360,19 +382,27 @@ std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> LeveledSHEBase<Element>::E
     // we should be able to assign values to the map without using "omp critical" as all evalKeys' elements would
     // have already been created
     auto evalKeys = std::make_shared<std::map<uint32_t, EvalKey<Element>>>();
-    for (auto indx : newIndices)
-        (*evalKeys)[indx];
+    for (const auto& entry : newIndices)
+        (*evalKeys)[entry.first];
 
-    const uint32_t sz = newIndices.size();
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(sz))
-    for (uint32_t i = 0; i < sz; ++i) {
-        auto index = NativeInteger(newIndices[i]).ModInverse(M).ConvertToInt<uint32_t>();
+    auto keyGen = [&](uint32_t i) {
+        const auto [autoIndex, levels] = newIndices[i];
+        auto index = NativeInteger(autoIndex).ModInverse(M).ConvertToInt<uint32_t>();
         std::vector<uint32_t> vec(N);
         PrecomputeAutoMap(N, index, &vec);
 
         auto privateKeyPermuted = std::make_shared<PrivateKeyImpl<Element>>(cc);
         privateKeyPermuted->SetPrivateElement(s.AutomorphismTransform(index, vec));
-        (*evalKeys)[newIndices[i]] = cc->GetScheme()->KeySwitchGen(privateKey, privateKeyPermuted);
+        (*evalKeys)[autoIndex] = cc->GetScheme()->KeySwitchGen(privateKey, privateKeyPermuted, levels);
+    };
+
+    const uint32_t sz = newIndices.size();
+    if (sz == 1) {
+        keyGen(0);
+    } else {
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(sz))
+        for (uint32_t i = 0; i < sz; ++i)
+            keyGen(i);
     }
 
     return evalKeys;
@@ -466,6 +496,10 @@ Ciphertext<Element> LeveledSHEBase<Element>::EvalFastRotation(
     if (index == 0)
         return ciphertext->Clone();
 
+    // this operation can be performed on 2-element ciphertexts only
+    if (ciphertext->NumberCiphertextElements() != 2)
+        OPENFHE_THROW("Ciphertext should be relinearized before.");
+
     uint32_t autoIndex = FindAutomorphismIndex(index, m);
     const auto cc = ciphertext->GetCryptoContext();
     auto evalKeyMap = cc->GetEvalAutomorphismKeyMap(ciphertext->GetKeyTag());
@@ -477,12 +511,12 @@ Ciphertext<Element> LeveledSHEBase<Element>::EvalFastRotation(
 
 template <class Element>
 std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> LeveledSHEBase<Element>::EvalAtIndexKeyGen(
-        const PrivateKey<Element> privateKey, const std::vector<int32_t>& indexList) const {
+        const PrivateKey<Element> privateKey, const std::vector<int32_t>& indexList, uint32_t levels) const {
     uint32_t M = privateKey->GetCryptoParameters()->GetElementParams()->GetCyclotomicOrder();
     std::vector<uint32_t> autoIndices(indexList.size());
     for (size_t i = 0; i < indexList.size(); i++)
         autoIndices[i] = FindAutomorphismIndex(indexList[i], M);
-    return EvalAutomorphismKeyGen(privateKey, autoIndices);
+    return EvalAutomorphismKeyGen(privateKey, autoIndices, levels);
 }
 
 template <class Element>
@@ -584,8 +618,18 @@ void LeveledSHEBase<Element>::EvalAddCoreInPlace(Ciphertext<Element>& ciphertext
 
     cv1.reserve(c2Size);
     uint32_t i = 0;
-    for (; i < cSmallSize; ++i)
-        cv1[i] += cv2[i];
+    for (; i < cSmallSize; ++i) {
+        if (cv1[i].GetFormat() == cv2[i].GetFormat()) {
+            cv1[i] += cv2[i];
+        } else if (cv2[i].GetFormat() == Format::EVALUATION) {
+            cv1[i].SetFormat(Format::EVALUATION);
+            cv1[i] += cv2[i];
+        } else {
+            auto c = cv2[i];
+            c.SetFormat(Format::EVALUATION);
+            cv1[i] += c;
+        }
+    }
     for (; i < c2Size; ++i)
         cv1.emplace_back(cv2[i]);
 }
@@ -611,8 +655,18 @@ void LeveledSHEBase<Element>::EvalSubCoreInPlace(Ciphertext<Element>& ciphertext
 
     cv1.reserve(c2Size);
     uint32_t i = 0;
-    for (; i < cSmallSize; ++i)
-        cv1[i] -= cv2[i];
+    for (; i < cSmallSize; ++i) {
+        if (cv1[i].GetFormat() == cv2[i].GetFormat()) {
+            cv1[i] -= cv2[i];
+        } else if (cv2[i].GetFormat() == Format::EVALUATION) {
+            cv1[i].SetFormat(Format::EVALUATION);
+            cv1[i] -= cv2[i];
+        } else {
+            auto c = cv2[i];
+            c.SetFormat(Format::EVALUATION);
+            cv1[i] -= c;
+        }
+    }
     for (; i < c2Size; ++i)
         cv1.emplace_back(cv2[i].Negate());
 }
@@ -740,16 +794,31 @@ void LeveledSHEBase<Element>::EvalSubCoreInPlace(Ciphertext<Element>& ciphertext
 template <class Element>
 Ciphertext<Element> LeveledSHEBase<Element>::EvalMultCore(ConstCiphertext<Element>& ciphertext,
                                                           const Element& pt) const {
-    auto result = ciphertext->Clone();
-    EvalMultCoreInPlace(result, pt);
+    VerifyNumOfTowers(ciphertext, pt);
+    const auto& cv = ciphertext->GetElements();
+    std::vector<Element> cvMult;
+    cvMult.reserve(cv.size());
+    for (const auto& c : cv) {
+        if (c.GetFormat() == Format::EVALUATION) {
+            cvMult.push_back(c * pt);
+        } else {
+            cvMult.push_back(c);
+            cvMult.back().SetFormat(Format::EVALUATION);
+            cvMult.back() *= pt;
+        }
+    }
+    auto result = ciphertext->CloneEmpty();
+    result->SetElements(std::move(cvMult));
     return result;
 }
 
 template <class Element>
 void LeveledSHEBase<Element>::EvalMultCoreInPlace(Ciphertext<Element>& ciphertext, const Element& pt) const {
     VerifyNumOfTowers(ciphertext, pt);
-    for (auto& c : ciphertext->GetElements())
+    for (auto& c : ciphertext->GetElements()) {
+        c.SetFormat(Format::EVALUATION);
         c *= pt;
+    }
 }
 
 }  // namespace lbcrypto

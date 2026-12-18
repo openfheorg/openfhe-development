@@ -509,8 +509,8 @@ class BinFHEContext : public Serializable {
      * @return the maximum plaintext modulus supported by the parameters
      */
     NativeInteger GetMaxPlaintextSpace() const {
-        // Under our parameter choices, beta = 128 is enough, and therefore plaintext = q/2beta
-        return m_params->GetLWEParams()->Getq() / (this->GetBeta() << 1);
+        // Under our parameter choices, beta = 128 is enough, and therefore plaintext = min(q, 2N)/2beta
+        return m_params->GetRingGSWParams()->GetAccq() / (this->GetBeta() << 1);
     }
 
     /**

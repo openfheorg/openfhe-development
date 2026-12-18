@@ -1,7 +1,7 @@
 //==================================================================================
 // BSD 2-Clause License
 //
-// Copyright (c) 2014-2022, NJIT, Duality Technologies Inc. and other contributors
+// Copyright (c) 2014-2026, NJIT, Duality Technologies Inc. and other contributors
 //
 // All rights reserved.
 //
@@ -29,14 +29,25 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //==================================================================================
 
-/*
-  OpenFHE native base 64 utlities
- */
+#ifndef BENCHMARK_INCLUDE_CKKS_BENCHMARK_COMMON_H_
+#define BENCHMARK_INCLUDE_CKKS_BENCHMARK_COMMON_H_
 
-#include "utils/openfhebase64.h"
+#include "constants-defs.h"
+#include "lattice/stdlatticeparms.h"
 
-namespace lbcrypto {
+// Shorthands and helpers shared by the CKKS bootstrapping benchmark headers; inline, so that any number of those
+// headers can be included in one translation unit and in several translation units of one binary.
+inline constexpr lbcrypto::ScalingTechnique FA = lbcrypto::FLEXIBLEAUTO;
+inline constexpr lbcrypto::ScalingTechnique FM = lbcrypto::FIXEDMANUAL;
+inline constexpr lbcrypto::ScalingTechnique CS = lbcrypto::COMPOSITESCALINGAUTO;
+inline constexpr lbcrypto::SecretKeyDist HT = lbcrypto::HYBRID_TERNARY;
+inline constexpr lbcrypto::SecretKeyDist UT = lbcrypto::UNIFORM_TERNARY;
+inline constexpr lbcrypto::SecretKeyDist SE = lbcrypto::SPARSE_ENCAPSULATED;
 
-const char to_base64_char[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+// the security table that matches the secret key distribution (see CKKS_BOOTSTRAPPING.md)
+inline lbcrypto::SecurityLevel SecurityLevelFor(lbcrypto::SecretKeyDist skd) {
+    return (skd == lbcrypto::SPARSE_ENCAPSULATED || skd == lbcrypto::SPARSE_TERNARY) ? lbcrypto::HE_SPARSE_H192_128 :
+                                                                                       lbcrypto::HEORG24_128;
+}
 
-} /* namespace lbcrypto */
+#endif  // BENCHMARK_INCLUDE_CKKS_BENCHMARK_COMMON_H_

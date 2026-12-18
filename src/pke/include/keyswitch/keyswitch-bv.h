@@ -90,10 +90,12 @@ class KeySwitchBV : public KeySwitchRNS {
      *
      * @param oldPrivateKey private key the ciphertexts to be switched are encrypted under
      * @param newPrivateKey private key the switched ciphertexts should decrypt under
+     * @param levels number of RNS limbs to drop from the generated key relative to a full key
      * @return the key switching key
      */
     EvalKey<DCRTPoly> KeySwitchGenInternal(const PrivateKey<DCRTPoly> oldPrivateKey,
-                                           const PrivateKey<DCRTPoly> newPrivateKey) const override;
+                                           const PrivateKey<DCRTPoly> newPrivateKey,
+                                           uint32_t levels = 0) const override;
 
     /**
      * Generates a BV key switching key from oldPrivateKey to newPrivateKey reusing the "a" components of evalKey
@@ -102,11 +104,12 @@ class KeySwitchBV : public KeySwitchRNS {
      * @param oldPrivateKey private key the ciphertexts to be switched are encrypted under
      * @param newPrivateKey private key the switched ciphertexts should decrypt under
      * @param evalKey key switching key whose "a" components are reused; if null, fresh components are sampled
+     * @param levels number of RNS limbs to drop from the generated key relative to a full key
      * @return the key switching key
      */
     EvalKey<DCRTPoly> KeySwitchGenInternal(const PrivateKey<DCRTPoly> oldPrivateKey,
-                                           const PrivateKey<DCRTPoly> newPrivateKey,
-                                           const EvalKey<DCRTPoly> evalKey) const override;
+                                           const PrivateKey<DCRTPoly> newPrivateKey, const EvalKey<DCRTPoly> evalKey,
+                                           uint32_t levels = 0) const override;
 
     /**
      * Generates a BV key switching key from oldPrivateKey to the secret key of newPublicKey by encrypting every CRT
@@ -118,6 +121,26 @@ class KeySwitchBV : public KeySwitchRNS {
      */
     EvalKey<DCRTPoly> KeySwitchGenInternal(const PrivateKey<DCRTPoly> oldPrivateKey,
                                            const PublicKey<DCRTPoly> newPublicKey) const override;
+
+    /**
+     * Compresses an evaluation key; see KeySwitchBase::CompressEvalKey.
+     *
+     * @param evalKey the evaluation key to compress
+     * @param levels number of RNS limbs to drop
+     * @return the compressed evaluation key
+     */
+    EvalKey<DCRTPoly> CompressEvalKey(const EvalKey<DCRTPoly> evalKey, uint32_t levels) const override;
+
+    /**
+     * Number of towers of each element of a key generated with levels RNS limbs dropped; see
+     * KeySwitchBase::GetNumEvalKeyTowers.
+     *
+     * @param cryptoParams the crypto parameters of the context
+     * @param levels number of RNS limbs to drop
+     * @return the number of towers of each element of such a key
+     */
+    uint32_t GetNumEvalKeyTowers(const std::shared_ptr<CryptoParametersBase<DCRTPoly>> cryptoParams,
+                                 uint32_t levels) const override;
 
     /**
      * Key switches a ciphertext in place; see KeySwitchBase::KeySwitchInPlace.
@@ -134,7 +157,7 @@ class KeySwitchBV : public KeySwitchRNS {
     /**
      * Key switches a single ring element: digit decomposition followed by EvalFastKeySwitchCore.
      *
-     * @param a ring element to be key switched, in basis Ql
+     * @param a ring element to be key switched, in basis Ql, in either format
      * @param evalKey key switching key
      * @return the pair (b', a') in basis Ql such that b' + a' * sB = a * sA + noise
      */
@@ -144,7 +167,7 @@ class KeySwitchBV : public KeySwitchRNS {
      * Computes the BV digits of a ring element: its CRT decomposition (one digit per RNS limb, each extended to the
      * whole basis Ql), further split in radix base 2^digitSize when the crypto parameters set a digit size.
      *
-     * @param c ring element to be decomposed, in basis Ql
+     * @param c ring element to be decomposed, in basis Ql, in either format
      * @param cryptoParamsBase crypto parameters (used for the digit size)
      * @return the digits of c
      */

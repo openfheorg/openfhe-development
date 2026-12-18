@@ -29,155 +29,67 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //==================================================================================
 
-#include <cstdint>
+/*
+  Benchmarks for CKKS bootstrapping (EvalBootstrap) in its ModRaise-first (CKKSBoot) and SlotsToCoeffs-first
+  (CKKSBootStC) variants, see CKKS_BOOTSTRAPPING.md
+ */
+
+#include "ckks-bootstrapping.h"
+
 #include <vector>
 
-#include "benchmark/benchmark.h"
-#include "config_core.h"
-#include "cryptocontext.h"
-#include "gen-cryptocontext.h"
-#include "gtest/gtest.h"
-#include "scheme/ckksrns/ckksrns-fhe.h"
-#include "scheme/ckksrns/ckksrns-utils.h"
-#include "scheme/ckksrns/gen-cryptocontext-ckksrns.h"
+namespace {
 
-using namespace lbcrypto;
-
-struct boot_config {
-    uint32_t ringDim;
-    uint32_t slots;
-    uint32_t dcrtBits;
-    uint32_t firstMod;
-    uint32_t numDigits;
-    uint32_t lvlsAfter;
-    uint32_t iters;
-    std::vector<uint32_t> lvlb;
-    SecretKeyDist skdst;
-    ScalingTechnique stech;
-    uint32_t precision;
-};
-
+// All rows use HYBRID_TERNARY secrets under HEORG24_128 (the security table of the 2024 guidelines; the library
+// checks the bound at context generation and a non-compliant row is skipped), except the uniform-ternary reference
+// row. `levels` counts the levels an application can spend between two bootstrappings: the chain has
+// levels + GetBootstrapDepth (+ 1 per further iteration) levels, and the output keeps, on top of `levels`, what
+// the next bootstrapping needs at the bottom (lvlb[1] levels for the SlotsToCoeffs of the StC-first variant, one
+// level for the correction of the plain ModRaise-first flow of two iterations, none when the correction is applied
+// by the caller as CKKSBoot does for one iteration). Both variants run every row. The scaling modulus, level
+// budget and digits of each row are the fastest combination measured at 36 threads (StC-first time, which is the
+// faster variant on every row) among the configurations that keep the row's precision.
 // clang-format off
-[[maybe_unused]] std::vector<boot_config> boot_configs = {
-    // ringDm,   slots, dcrtBits, firstMod, numDigits, lvlsAfter, iters,   lvlb,                skdst,                stech, precision
-    // 2^16, full packing, sparse-encapsulated, one iteration: five levels after bootstrapping, then the most levels that fit the 128-bit bound
-    { 1 << 16, 1 << 15,       56,       60,         5,         5,     1, {4, 3},  SPARSE_ENCAPSULATED,         FLEXIBLEAUTO,  0},
-    { 1 << 16, 1 << 15,       54,       60,         7,        10,     1, {3, 3},  SPARSE_ENCAPSULATED,         FLEXIBLEAUTO,  0},
-    // two iterations (the second refines the first round's precision, given in the last column), 9 and 10 levels
-    { 1 << 16, 1 << 15,       50,       56,         6,         9,     2, {4, 3},  SPARSE_ENCAPSULATED,         FLEXIBLEAUTO,  7},
-    { 1 << 16, 1 << 15,       50,       56,         8,        10,     2, {4, 3},  SPARSE_ENCAPSULATED,         FLEXIBLEAUTO,  7},
-    // two iterations with FIXEDMANUAL scaling, 8 and 9 levels
-    { 1 << 16, 1 << 15,       52,       58,         6,         8,     2, {4, 3},  SPARSE_ENCAPSULATED,          FIXEDMANUAL,  8},
-    { 1 << 16, 1 << 15,       52,       58,         7,         9,     2, {4, 3},  SPARSE_ENCAPSULATED,          FIXEDMANUAL,  8},
-    // sparse packing: 2^12 and 2^5 slots, each at the most levels that fit
-    { 1 << 16, 1 << 12,       59,       60,         6,         7,     1, {3, 3},  SPARSE_ENCAPSULATED,         FLEXIBLEAUTO,  0},
-    { 1 << 16,  1 << 5,       59,       60,         6,        11,     1, {1, 1},  SPARSE_ENCAPSULATED,         FLEXIBLEAUTO,  0},
-    // uniform ternary secrets: Set II of the homomorphic encryption security guidelines (cic.iacr.org/p/1/4/26, Table 5.8)
-    // with four levels after bootstrapping instead of five, which is what fits the library's bound
-    { 1 << 16, 1 << 15,       58,       60,         9,         4,     1, {3, 3},      UNIFORM_TERNARY,         FLEXIBLEAUTO,  0},
-    // the configurations used by the GPU comparisons
-    { 1 << 16, 1 << 15,       55,       60,         3,         1,     1, {3, 3},      UNIFORM_TERNARY,         FLEXIBLEAUTO,  0},  // GPU0
-    { 1 << 16, 1 << 14,       50,       53,         7,        10,     1, {3, 3},       SPARSE_TERNARY,         FLEXIBLEAUTO,  0},  // GPU1
-    // 2^17, full packing, one iteration: five levels after bootstrapping, then fifteen
-    { 1 << 17, 1 << 16,       59,       60,         0,         5,     1, {5, 4},  SPARSE_ENCAPSULATED,         FLEXIBLEAUTO,  0},
-    { 1 << 17, 1 << 16,       59,       60,         0,        15,     1, {5, 4},  SPARSE_ENCAPSULATED,         FLEXIBLEAUTO,  0},
-    // two iterations, 10 levels
-    { 1 << 17, 1 << 16,       59,       60,         0,        10,     2, {4, 4},  SPARSE_ENCAPSULATED,         FLEXIBLEAUTO, 14},
+const std::vector<boot_config> boot_configs = {
+    // ringDim,  slots, dcrtBits, firstMod, numDigits, levels, iters,   lvlb, skdst, stech, precision
+    // 2^16, full packing, one iteration: four levels, then the most levels that fit the bound (ten)
+    { 1 << 16, 1 << 15,       59,       60,         4,      4,     1, {5, 3},    HT,    FA,  0},
+    { 1 << 16, 1 << 15,       54,       60,         7,     10,     1, {4, 3},    HT,    FA,  0},
+    // two iterations (the second refines the first round's precision, given in the last column): 8 and 9 levels
+    { 1 << 16, 1 << 15,       50,       56,         6,      8,     2, {4, 3},    HT,    FA,  7},
+    { 1 << 16, 1 << 15,       50,       56,         6,      9,     2, {4, 3},    HT,    FA,  7},
+    // two iterations with FIXEDMANUAL scaling: 7 and 8 levels
+    { 1 << 16, 1 << 15,       52,       58,         5,      7,     2, {4, 3},    HT,    FM, 10},
+    { 1 << 16, 1 << 15,       52,       58,         6,      8,     2, {4, 3},    HT,    FM, 10},
+    // sparse packing: 2^12 and 2^5 slots, four levels and the most levels that fit
+    { 1 << 16, 1 << 12,       59,       60,         3,      4,     1, {3, 3},    HT,    FA,  0},
+    { 1 << 16, 1 << 12,       59,       60,         6,      8,     1, {3, 3},    HT,    FA,  0},
+    { 1 << 16,  1 << 5,       59,       60,         3,      4,     1, {1, 1},    HT,    FA,  0},
+    { 1 << 16,  1 << 5,       59,       60,         6,     12,     1, {1, 1},    HT,    FA,  0},
+    // uniform ternary secrets: Set II of the homomorphic encryption security guidelines (cic.iacr.org/p/1/4/26,
+    // Table 5.8) with four levels, which is what fits the library's bound
+    { 1 << 16, 1 << 15,       58,       60,         8,      4,     1, {3, 3},    UT,    FA,  0},
+    // 2^17, full packing, one iteration: four levels, then fourteen
+    { 1 << 17, 1 << 16,       59,       60,         4,      4,     1, {5, 4},    HT,    FA,  0},
+    { 1 << 17, 1 << 16,       59,       60,         4,     14,     1, {5, 4},    HT,    FA,  0},
+    // two iterations, 9 levels
+    { 1 << 17, 1 << 16,       59,       60,         3,      9,     2, {5, 4},    HT,    FA, 13},
     // sparse packing: 2^5 slots
-    { 1 << 17,  1 << 5,       59,       60,         0,         5,     1, {1, 1},  SPARSE_ENCAPSULATED,         FLEXIBLEAUTO,  0},
-    // composite scaling, two iterations, 10 levels (the most that fit at 78-bit scaling)
-    { 1 << 17, 1 << 16,       78,       96,         0,        10,     2, {4, 4},  SPARSE_ENCAPSULATED, COMPOSITESCALINGAUTO,  0},
+    { 1 << 17,  1 << 5,       59,       60,         3,      4,     1, {1, 1},    HT,    FA,  0},
+    // composite scaling, two iterations, 9 levels
+    { 1 << 17, 1 << 16,       78,       96,         3,      9,     2, {5, 4},    HT,    CS, 16},
 };
 // clang-format on
 
-[[maybe_unused]] static void BootConfigs(benchmark::internal::Benchmark* b) {
-    for (uint32_t i = 0; i < boot_configs.size(); ++i)
-        b->ArgName("Config")->Arg(i);
+}  // namespace
+
+int main(int argc, char** argv) {
+    RegisterBootBenchmarks(boot_configs, "/");
+
+    benchmark::Initialize(&argc, argv);
+    if (benchmark::ReportUnrecognizedArguments(argc, argv))
+        return 1;
+    benchmark::RunSpecifiedBenchmarks();
+    benchmark::Shutdown();
+    return 0;
 }
-
-[[maybe_unused]] static void CKKSBoot(benchmark::State& state) {
-    auto t = boot_configs[state.range(0)];
-
-    CCParams<CryptoContextCKKSRNS> parameters;
-    parameters.SetSecurityLevel(HEStd_128_classic);
-    parameters.SetRingDim(t.ringDim);
-    parameters.SetScalingModSize(t.dcrtBits);
-    parameters.SetFirstModSize(t.firstMod);
-    parameters.SetNumLargeDigits(t.numDigits);
-    parameters.SetSecretKeyDist(t.skdst);
-    parameters.SetScalingTechnique(t.stech);
-    parameters.SetKeySwitchTechnique(HYBRID);
-    uint32_t depth = t.lvlsAfter + FHECKKSRNS::GetBootstrapDepth(t.lvlb, t.skdst) + (t.iters - 1);
-    parameters.SetMultiplicativeDepth(depth);
-
-    auto cc = GenCryptoContext(parameters);
-    cc->Enable(PKE);
-    cc->Enable(KEYSWITCH);
-    cc->Enable(LEVELEDSHE);
-    cc->Enable(ADVANCEDSHE);
-    cc->Enable(FHE);
-
-    cc->EvalBootstrapSetup(t.lvlb, {0, 0}, t.slots);
-
-    auto keyPair = cc->KeyGen();
-    cc->EvalMultKeyGen(keyPair.secretKey);
-    cc->EvalBootstrapKeyGen(keyPair.secretKey, t.slots);
-
-    std::vector<double> x = {0.25, 0.5, 0.75, 1.0, 2.0, 3.0, 4.0, 5.0};
-
-    auto ptxt = cc->MakeCKKSPackedPlaintext(x, 1, depth - 1, nullptr, t.slots);
-    ptxt->SetLength(t.slots);
-
-    auto ctxt = cc->Encrypt(keyPair.publicKey, ptxt);
-
-    while (state.KeepRunning())
-        auto ctxtAfter = cc->EvalBootstrap(ctxt, t.iters, t.precision);
-
-    cc->ClearStaticMapsAndVectors();
-}
-
-[[maybe_unused]] static void CKKSBootStC(benchmark::State& state) {
-    auto t = boot_configs[state.range(0)];
-
-    CCParams<CryptoContextCKKSRNS> parameters;
-    parameters.SetSecurityLevel(HEStd_128_classic);
-    parameters.SetRingDim(t.ringDim);
-    parameters.SetScalingModSize(t.dcrtBits);
-    parameters.SetFirstModSize(t.firstMod);
-    parameters.SetNumLargeDigits(t.numDigits);
-    parameters.SetSecretKeyDist(t.skdst);
-    parameters.SetScalingTechnique(t.stech);
-    parameters.SetKeySwitchTechnique(HYBRID);
-    uint32_t depth = t.lvlsAfter + FHECKKSRNS::GetBootstrapDepth(t.lvlb, t.skdst) + (t.iters - 1);
-    parameters.SetMultiplicativeDepth(depth);
-
-    auto cc = GenCryptoContext(parameters);
-    cc->Enable(PKE);
-    cc->Enable(KEYSWITCH);
-    cc->Enable(LEVELEDSHE);
-    cc->Enable(ADVANCEDSHE);
-    cc->Enable(FHE);
-
-    cc->EvalBootstrapSetup(t.lvlb, {0, 0}, t.slots, 0, true, true);
-
-    auto keyPair = cc->KeyGen();
-    cc->EvalMultKeyGen(keyPair.secretKey);
-    cc->EvalBootstrapKeyGen(keyPair.secretKey, t.slots);
-
-    std::vector<double> x = {0.25, 0.5, 0.75, 1.0, 2.0, 3.0, 4.0, 5.0};
-
-    auto ptxt = cc->MakeCKKSPackedPlaintext(x, 1, depth - 1 - t.lvlb[1], nullptr, t.slots);
-    ptxt->SetLength(t.slots);
-
-    auto ctxt = cc->Encrypt(keyPair.publicKey, ptxt);
-
-    while (state.KeepRunning())
-        auto ctxtAfter = cc->EvalBootstrap(ctxt, t.iters, t.precision);
-
-    cc->ClearStaticMapsAndVectors();
-}
-
-BENCHMARK(CKKSBoot)->Unit(benchmark::kSecond)->Iterations(4)->Apply(BootConfigs);
-BENCHMARK(CKKSBootStC)->Unit(benchmark::kSecond)->Iterations(4)->Apply(BootConfigs);
-
-BENCHMARK_MAIN();

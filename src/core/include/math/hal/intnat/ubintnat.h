@@ -51,6 +51,7 @@
 #include "utils/exception.h"
 #include "utils/inttypes.h"
 #include "utils/serializable.h"
+#include "utils/vector-allocator.h"
 
 // the default behavior of the native integer layer is
 // to assume that the user does not need bounds/range checks
@@ -168,7 +169,7 @@ struct MaxModulusBits<uint128_t> {
 template <typename NativeInt>
 class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT<NativeInt>> {
   private:
-    NativeInt m_value{0};
+    NativeInt m_value;
 
     // bit width of the integral data type
     static constexpr uint32_t m_uintBitLength{std::numeric_limits<NativeInt>::digits};
@@ -233,7 +234,9 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
         return m_value != 0;
     }
 
-    constexpr NativeIntegerT() = default;
+    constexpr NativeIntegerT() noexcept : m_value{0} {}
+
+    explicit NativeIntegerT(lbcrypto::UninitializedTag) noexcept {}
     constexpr NativeIntegerT(const NativeIntegerT& val) noexcept : m_value{val.m_value} {}
     constexpr NativeIntegerT(NativeIntegerT&& val) noexcept : m_value{std::move(val.m_value)} {}
 
@@ -647,17 +650,24 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
     }
 
     /**
-     * Multiply and Rounding operation. Returns [x*p/q] where [] is the rounding
-     * operation.
+     * Multiply and round: returns round(x*p/q), rounding halves up.
      *
      * @param p is the numerator to be multiplied.
      * @param q is the denominator to be divided.
      * @return is the result of multiply and round operation.
+     * @throw OpenFHEException if q is 0 or the result does not fit in one word.
      */
     NativeIntegerT MultiplyAndRound(const NativeIntegerT& p, const NativeIntegerT& q) const {
         if (q.m_value == 0)
             OPENFHE_THROW("NativeIntegerT MultiplyAndRound: Divide by zero");
-        return static_cast<NativeInt>(p.ConvertToDouble() * (this->ConvertToDouble() / q.ConvertToDouble()) + 0.5);
+        const NativeInt h{q.m_value >> 1};
+        typeD prod;
+        MultD(m_value, p.m_value, prod);
+        prod.lo += h;
+        prod.hi += (prod.lo < h);
+        if (prod.hi >= q.m_value)
+            OPENFHE_THROW("NativeIntegerT MultiplyAndRound: the result does not fit in one word");
+        return {DivD(prod.hi, prod.lo, q.m_value)};
     }
 
     /**
@@ -669,10 +679,7 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
      * @return is the result of multiply and round operation.
      */
     NativeIntegerT& MultiplyAndRoundEq(const NativeIntegerT& p, const NativeIntegerT& q) {
-        if (q.m_value == 0)
-            OPENFHE_THROW("NativeIntegerT MultiplyAndRoundEq: Divide by zero");
-        return *this = static_cast<NativeInt>(p.ConvertToDouble() * (this->ConvertToDouble() / q.ConvertToDouble()) +
-                                              0.5);
+        return *this = MultiplyAndRound(p, q);
     }
 
     /**
@@ -1430,6 +1437,14 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
      */
     constexpr double ConvertToDouble() const noexcept {
         return static_cast<double>(m_value);
+    }
+
+    void SetLimbs(const uint64_t* limbs, size_t n) {
+        OPENFHE_THROW("Not supported for NativeIntegerT");
+    }
+
+    std::vector<uint64_t> GetLimbs() const {
+        OPENFHE_THROW("Not supported for NativeIntegerT");
     }
 
     /**

@@ -79,9 +79,10 @@ class MultipartyRNS : public MultipartyBase<DCRTPoly> {
     virtual ~MultipartyRNS() = default;
 
     /**
-     * Threshold FHE: "Partial" decryption computed by all parties except for the lead one. Returns s*c_1 plus
-     * flooding noise: uniform noise expanded from the last towers in NOISE_FLOODING_MULTIPARTY mode, Gaussian
-     * noise from the flooding generator in NOISE_FLOODING_DECRYPT mode, or fixed Gaussian noise otherwise.
+     * Threshold FHE: "Partial" decryption computed by all parties except for the lead one. Returns s*c_1, adjusted by
+     * AdjustDecryptionShareInPlace(), plus flooding noise: uniform noise expanded from the last towers in
+     * NOISE_FLOODING_MULTIPARTY mode, Gaussian noise from the flooding generator in NOISE_FLOODING_DECRYPT mode, or
+     * fixed Gaussian noise otherwise.
      *
      * @param ciphertext ciphertext that is being decrypted.
      * @param privateKey secret key share used for decryption.
@@ -147,6 +148,28 @@ class MultipartyRNS : public MultipartyBase<DCRTPoly> {
     Ciphertext<DCRTPoly> IntBootAdd(ConstCiphertext<DCRTPoly> ciphertext1,
                                     ConstCiphertext<DCRTPoly> ciphertext2) const override;
 
+  protected:
+    /**
+     * Threshold FHE: adjusts a partial decryption before its noise is added. The share holds c_0 + s*c_1 (lead
+     * party) or s*c_1 at the towers of the decrypted ciphertext, with its metadata. Does nothing by default.
+     *
+     * @param share the partial decryption without noise.
+     */
+    virtual void AdjustDecryptionShareInPlace(Ciphertext<DCRTPoly>& share) const {}
+
+  private:
+    /**
+     * Threshold FHE: the partial decryption of MultipartyDecryptLead() (lead = true) or MultipartyDecryptMain().
+     *
+     * @param ciphertext ciphertext that is being decrypted.
+     * @param privateKey secret key share used for decryption.
+     * @param lead whether c_0 is included.
+     * @return the partial decryption.
+     */
+    Ciphertext<DCRTPoly> MultipartyDecryptShare(ConstCiphertext<DCRTPoly>& ciphertext,
+                                                const PrivateKey<DCRTPoly>& privateKey, bool lead) const;
+
+  public:
     /////////////////////////////////////
     // SERIALIZATION
     /////////////////////////////////////

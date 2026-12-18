@@ -29,6 +29,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //==================================================================================
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -249,6 +250,129 @@ TEST(UnitTestFHEWGINX, EvalDigitDecompSpace) {
                 } else {
                     EXPECT_EQ(LWEPlaintext(0), result) << failed;
                 }
+            }
+        }
+    }
+}
+
+// Checks that the functional bootstrap scales its lookup table exactly: the residue of EvalFloor's output modulo q
+// is bootstrapping noise with mean zero, where a truncated scaling factor shifts half of the outputs by about 32
+TEST(UnitTestFHEWGINX, EvalFloorResidueCentered) {
+    auto cc = BinFHEContext();
+    cc.GenerateBinFHEContext(TOY, false, 29, 0, GINX, false);
+    uint32_t Q = 1 << 29;
+    int64_t q = 4096;
+    uint64_t P = cc.GetMaxPlaintextSpace().ConvertToInt() * (Q / q);
+    auto sk = cc.KeyGen();
+    cc.BTKeyGen(sk);
+
+    const int samples = 64;
+    double sum = 0;
+    for (int i = 0; i < samples; ++i) {
+        auto ct1 = cc.Encrypt(sk, (P / samples) * i + i % 16, LARGE_DIM, P, Q);
+        ct1 = cc.EvalFloor(ct1);
+        // a plaintext modulus equal to the ciphertext modulus returns the phase
+        LWEPlaintext phase;
+        cc.Decrypt(sk, ct1, &phase, Q);
+        int64_t e = phase % q;
+        sum += (e < q / 2) ? e : e - q;
+    }
+    EXPECT_LT(std::abs(sum / samples), 8.0) << "Large Precision Floor Evaluation is offset";
+}
+
+// Functional bootstraps with an LWE modulus q = 8N, as in the predefined sets with q above 2N
+namespace {
+constexpr uint32_t kN = 1024;
+constexpr uint32_t kq = 8 * kN;
+
+BinFHEContext ContextAboveTwoN() {
+    auto cc = BinFHEContext();
+    cc.GenerateBinFHEContext(32, kN, kq, LastPrime<NativeInteger>(50, 2 * kN), 3.19, 32, 1 << 18, 23, UNIFORM_TERNARY,
+                             GINX);
+    return cc;
+}
+}  // namespace
+
+TEST(UnitTestFHEWGINX, EvalSignModulusAboveTwoN) {
+    auto cc = ContextAboveTwoN();
+    auto sk = cc.KeyGen();
+    cc.BTKeyGen(sk);
+    // the modulus left after the last floor depends on the input modulus, so cover several
+    for (uint32_t logQ = 14; logQ <= 22; ++logQ) {
+        for (LWEPlaintext m = 0; m < 16; ++m) {
+            auto ct = cc.EvalSign(cc.Encrypt(sk, m % 4, LARGE_DIM, 4, uint64_t{1} << logQ));
+            LWEPlaintext result;
+            cc.Decrypt(sk, ct, &result, 2);
+            EXPECT_EQ(LWEPlaintext(m % 4 >= 2), result) << "logQ " << logQ << " m " << m % 4;
+        }
+    }
+}
+
+TEST(UnitTestFHEWGINX, EvalFloorModulusAboveTwoN) {
+    auto cc = ContextAboveTwoN();
+    auto sk = cc.KeyGen();
+    cc.BTKeyGen(sk);
+    const uint64_t Q = 1 << 20;
+    const uint64_t P = Q / 256;
+    for (uint32_t roundbits = 1; roundbits <= 3; ++roundbits) {
+        for (uint64_t i = 0; i < 16; ++i) {
+            const uint64_t m = (i * 977) % P;
+            auto ct = cc.EvalFloor(cc.Encrypt(sk, m, LARGE_DIM, P, Q), roundbits);
+            LWEPlaintext result;
+            cc.Decrypt(sk, ct, &result, P);
+            EXPECT_EQ(LWEPlaintext(m >> roundbits << roundbits), result) << "roundbits " << roundbits << " m " << m;
+        }
+    }
+    // 2^(roundbits + 1) * beta = 4N does not fit the accumulator
+    EXPECT_THROW(cc.EvalFloor(cc.Encrypt(sk, 0, LARGE_DIM, P, Q), 4), OpenFHEException);
+}
+
+TEST(UnitTestFHEWGINX, EvalDecompModulusAboveTwoN) {
+    auto cc = ContextAboveTwoN();
+    auto sk = cc.KeyGen();
+    cc.BTKeyGen(sk);
+    const uint64_t Q = 1 << 20;
+    const uint64_t P = Q / 256;
+    const uint64_t p = cc.GetMaxPlaintextSpace().ConvertToInt();
+    for (uint64_t i = 0; i < 16; ++i) {
+        const uint64_t m = (i * 977) % P;
+        auto digits = cc.EvalDecomp(cc.Encrypt(sk, m, LARGE_DIM, P, Q));
+        uint64_t rest = m, range = P;
+        for (auto& ct : digits) {
+            const uint64_t pj = std::min(p, range);
+            LWEPlaintext result;
+            cc.Decrypt(sk, ct, &result, pj);
+            EXPECT_EQ(LWEPlaintext(rest % pj), result) << "m " << m;
+            rest /= pj;
+            range /= pj;
+        }
+        EXPECT_EQ(range, 1u);
+    }
+}
+
+TEST(UnitTestFHEWGINX, EvalFuncModulusAboveTwoN) {
+    auto cc = ContextAboveTwoN();
+    auto sk = cc.KeyGen();
+    cc.BTKeyGen(sk);
+    const uint32_t p = 2 * kN / 256;
+    EXPECT_EQ(NativeInteger(p), cc.GetMaxPlaintextSpace());
+
+    auto negacyclic = [](NativeInteger m, NativeInteger p1) -> NativeInteger {
+        return (m < p1 / 2) ? NativeInteger(1) : p1 - 1;
+    };
+    auto periodic = [](NativeInteger m, NativeInteger p1) -> NativeInteger {
+        return (m * m) % (p1 / 2);
+    };
+    // encrypt at 8 times the precision to offset the phase by up to 3/8 of a plaintext step:
+    // the error margin has to be half of a step at the modulus q, not at 2N
+    for (auto f : {+negacyclic, +periodic}) {
+        auto lut = cc.GenerateLUTviaFunction(f, p);
+        for (uint32_t m = 0; m < p; ++m) {
+            for (int32_t offset : {-3, 0, 3}) {
+                auto ct = cc.EvalFunc(cc.Encrypt(sk, (8 * (m + p) + offset) % (8 * p), SMALL_DIM, 8 * p), lut);
+                LWEPlaintext result;
+                cc.Decrypt(sk, ct, &result, p);
+                EXPECT_EQ(LWEPlaintext(f(m, p).ConvertToInt()), result) << "m " << m << " offset " << offset;
             }
         }
     }

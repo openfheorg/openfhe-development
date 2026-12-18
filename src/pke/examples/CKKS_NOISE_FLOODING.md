@@ -69,4 +69,33 @@ in OpenFHE.
 For leveled computations, the code allows for the user to run the
 static estimation using 64-bit CKKS and the actual computation in 128-bit CKKS.
 
+# Ciphertexts with a Pending Rescale
+The flooding noise $z$ is added to the decrypted polynomial before decoding, and
+its standard deviation $\sigma$ is calibrated for a result that is decoded by
+dividing by a single scaling factor $\Delta$. A ciphertext that carries a pending
+rescale (noise scaling degree 2), such as the direct output of a multiplication,
+is decoded by dividing by $\Delta^2$, which would shrink the flooding noise by
+another factor of $\Delta$ and leave the decryption effectively unflooded. For this
+reason, decryption in $\mathsf{NOISE}\textunderscore\mathsf{FLOODING}\textunderscore\mathsf{DECRYPT}$
+mode computes $b = c_0 + c_1 \cdot s$ for such a ciphertext, rescales this polynomial
+to noise scaling degree 1, $b' = \lfloor b / q_\ell \rceil$, and only then adds the
+flooding noise. The rescaled result has one RNS limb less per pending rescale (several
+for composite scaling), so a computation whose result still carries pending rescales
+must leave that many levels available for decryption; otherwise decryption throws.
+The decrypted plaintext reports the level, scaling factor and noise scaling degree
+of the rescaled result. Threshold decryption does the same for every decryption
+share, also in $\mathsf{FIXED}\textunderscore\mathsf{NOISE}\textunderscore\mathsf{DECRYPT}$
+mode, where each share carries a fixed smudging noise that is likewise calibrated
+for noise scaling degree 1. Each party rounds its own share, which changes the sum
+of the shares by at most half the number of parties per coefficient.
+
+Rescaling the decrypted polynomial rounds each coefficient once, so it adds an error
+of at most $1/2$ per coefficient that does not depend on the secret key. (Rescaling
+the ciphertext before decryption would instead add the rounding error of $c_1$
+multiplied by $s$, which dominates the noise of the result when the encrypted values
+are small.) The same rescale is applied in the
+$\mathsf{EXEC}\textunderscore\mathsf{NOISE}\textunderscore\mathsf{ESTIMATION}$
+mode, so the estimate $\mathsf{ct}.t$ is measured for the result that is actually
+flooded.
+
 [^1]:The formula for $\sigma$ in Corollary 2 of [the state of the art in noise flooding security](https://link.springer.com/chapter/10.1007/978-3-031-15802-5_20) has an incorrect $\sqrt{2n}$ factor since the indistinguishablility game is played over the coefficient embedding.

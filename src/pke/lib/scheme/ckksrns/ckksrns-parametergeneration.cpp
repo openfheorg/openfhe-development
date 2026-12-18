@@ -52,14 +52,6 @@ CKKS implementation. See https://eprint.iacr.org/2020/1118 for details.
 
 namespace lbcrypto {
 
-#if NATIVEINT == 128
-constexpr size_t AUXMODSIZE = 119;
-#elif NATIVEINT == 32
-constexpr size_t AUXMODSIZE = 28;
-#else
-constexpr size_t AUXMODSIZE = 60;
-#endif
-
 bool ParameterGenerationCKKSRNS::ParamsGenCKKSRNSInternal(std::shared_ptr<CryptoParametersBase<DCRTPoly>> cryptoParams,
                                                           uint32_t cyclOrder, uint32_t numPrimes,
                                                           uint32_t scalingModSize, uint32_t firstModSize,
@@ -119,13 +111,14 @@ bool ParameterGenerationCKKSRNS::ParamsGenCKKSRNSInternal(std::shared_ptr<Crypto
     SecurityLevel stdLevel = cryptoParamsCKKSRNS->GetStdLevel();
     // TODO Duhyeong: Let's check if auxBits = registerWordSize makes an error in the P prime generation.
     uint32_t auxBits = ((scalTech == COMPOSITESCALINGAUTO || scalTech == COMPOSITESCALINGMANUAL) &&
-                        registerWordSize <= AUXMODSIZE) ?
+                        registerWordSize <= DCRT_MODULUS::AUX_SIZE_CKKS) ?
                                (registerWordSize - 1) :
-                               AUXMODSIZE;
+                               DCRT_MODULUS::AUX_SIZE_CKKS;
     uint32_t n = cyclOrder / 2;
 
-    // GAUSSIAN security constraint
-    DistributionType distType = (cryptoParamsCKKSRNS->GetSecretKeyDist() == GAUSSIAN) ? HEStd_error : HEStd_ternary;
+    DistributionType distType = StdLatticeParm::GetDistributionType(cryptoParamsCKKSRNS->GetSecretKeyDist(), stdLevel);
+    // number of towers in P estimated for HYBRID key switching; validated in PrecomputeCRTTables()
+    uint32_t sizePEstimate = 0;
     if (stdLevel != HEStd_NotSet) {
         uint32_t qBound = firstModSize + (numPrimes - 1) * scalingModSize + extraModSize;
 
@@ -135,10 +128,13 @@ bool ParameterGenerationCKKSRNS::ParamsGenCKKSRNSInternal(std::shared_ptr<Crypto
             ++qBound;
 
         // Estimate ciphertext modulus Q*P bound (in case of HYBRID P*Q)
-        if (ksTech == HYBRID)
-            qBound += std::get<0>(CryptoParametersRNS::EstimateLogP(numPartQ, firstModSize, scalingModSize,
-                                                                    extraModSize, numPrimes, auxBits, scalTech, true,
-                                                                    false, compositeDegree));
+        if (ksTech == HYBRID) {
+            auto hybridKSInfo =
+                    CryptoParametersRNS::EstimateLogP(numPartQ, firstModSize, scalingModSize, extraModSize, numPrimes,
+                                                      auxBits, scalTech, true, false, compositeDegree);
+            qBound += std::get<0>(hybridKSInfo);
+            sizePEstimate = std::get<1>(hybridKSInfo);
+        }
 
         uint32_t he_std_n = StdLatticeParm::FindRingDim(distType, stdLevel, qBound);
 
@@ -191,6 +187,7 @@ bool ParameterGenerationCKKSRNS::ParamsGenCKKSRNSInternal(std::shared_ptr<Crypto
         cryptoParamsCKKSRNS->SetEncodingParams(encodingParamsNew);
     }
 
+    cryptoParamsCKKSRNS->SetSizePEstimate(sizePEstimate);
     cryptoParamsCKKSRNS->PrecomputeCRTTables(ksTech, scalTech, encTech, multTech, numPartQ, auxBits, extraModSize);
 
     // Validate the ring dimension found using estimated logQ(P) against actual logQ(P)
@@ -221,7 +218,16 @@ void ParameterGenerationCKKSRNS::CompositePrimeModuliGen(std::vector<NativeInteg
 
     for (uint32_t d = 1, remBits = dcrtBits; d <= compositeDegree; ++d) {
         uint32_t qBitSize = std::ceil(static_cast<double>(remBits) / (compositeDegree - d + 1));
-        NativeInteger q = FirstPrime<NativeInteger>(std::min(qBitSize, registerWordSize), cyclOrder);
+        // Search downwards from the smallest value that is 1 modulo cyclOrder and not below the target
+        // size. FirstPrime cannot provide the starting point, as it throws for MAX_MODULUS_SIZE bits.
+        const uint32_t startBits = std::min(qBitSize, registerWordSize);
+        if (startBits > MAX_MODULUS_SIZE)
+            OPENFHE_THROW("Requested bit length " + std::to_string(startBits) + " exceeds maximum allowed length " +
+                          std::to_string(MAX_MODULUS_SIZE));
+        NativeInteger q = NativeInteger(1) << startBits;
+        if (NativeInteger r = q.Mod(cyclOrder); r > NativeInteger(0))
+            q += NativeInteger(cyclOrder) - r;
+        q += NativeInteger(1);
         q = PreviousPrime<NativeInteger>(q, cyclOrder);
         while (std::log2(q.ConvertToDouble()) > registerWordSize || std::log2(q.ConvertToDouble()) > qBitSize ||
                moduliQRecord.find(q.ConvertToInt()) != moduliQRecord.end()) {
@@ -393,27 +399,40 @@ void ParameterGenerationCKKSRNS::CompositePrimeModuliGen(std::vector<NativeInteg
         }  // for loop
     }  // if numPrimes > 1
 
-    for (uint32_t d = 1, remBits = firstModSize; d <= compositeDegree; ++d) {
-        uint32_t qBitSize = std::ceil(static_cast<double>(remBits) / (compositeDegree - d + 1));
+    // at multiplicative depth 0 the scaling primes sampled above occupy the slots of the first modulus
+    for (uint32_t d = 0; d < compositeDegree; ++d)
+        moduliQRecord.erase(moduliQ[d].ConvertToInt());
+
+    // each prime gets an equal share of the bits left by the primes sampled before it, so the product
+    // stays below 2^firstModSize while a prime falling short of its share is made up by the next ones
+    const double maxPrimeBits = std::min(registerWordSize, static_cast<uint32_t>(MAX_MODULUS_SIZE));
+    double remBits = firstModSize;
+    BigInteger firstModulus(1);
+    for (uint32_t d = 0; d < compositeDegree; ++d) {
+        const double qBits = std::min(remBits / (compositeDegree - d), maxPrimeBits);
         try {
-            // Find next prime
-            NativeInteger nextInteger = FirstPrime<NativeInteger>(std::min(qBitSize, registerWordSize), cyclOrder);
-            nextInteger = PreviousPrime<NativeInteger>(nextInteger, cyclOrder);
+            const NativeInteger bound(static_cast<uint64_t>(std::exp2(qBits)));
+            NativeInteger q = bound - (bound - NativeInteger(1)).Mod(cyclOrder) + NativeInteger(cyclOrder);
+            do {
+                q = PreviousPrime<NativeInteger>(q, cyclOrder);
+            } while (moduliQRecord.find(q.ConvertToInt()) != moduliQRecord.end());
 
-            while (std::log2(nextInteger.ConvertToDouble()) > qBitSize ||
-                   std::log2(nextInteger.ConvertToDouble()) > registerWordSize ||
-                   moduliQRecord.find(nextInteger.ConvertToInt()) != moduliQRecord.end())
-                nextInteger = PreviousPrime<NativeInteger>(nextInteger, cyclOrder);
-
-            // Store prime
-            moduliQ[d - 1] = nextInteger;
-            rootsQ[d - 1] = RootOfUnity(cyclOrder, moduliQ[d - 1]);
-            // Keep track of existing primes
-            moduliQRecord.emplace(moduliQ[d - 1].ConvertToInt());
-            remBits -= qBitSize;
+            moduliQ[d] = q;
+            rootsQ[d] = RootOfUnity(cyclOrder, q);
+            moduliQRecord.emplace(q.ConvertToInt());
+            remBits -= std::log2(q.ConvertToDouble());
+            firstModulus *= BigInteger(q);
         } catch (const OpenFHEException& ex) {
             OPENFHE_THROW(compositeScalingErrMsg);
         }
+    }
+
+    if (firstModulus.GetMSB() != firstModSize) {
+        OPENFHE_THROW("COMPOSITE SCALING could only generate a first modulus of " +
+                      std::to_string(firstModulus.GetMSB()) +
+                      " bits for firstModSize = " + std::to_string(firstModSize) +
+                      ". Consider increasing the register word size, decreasing the ring dimension or changing "
+                      "firstModSize.");
     }
 
     return;

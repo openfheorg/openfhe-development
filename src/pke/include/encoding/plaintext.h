@@ -40,6 +40,7 @@
 #include <complex>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <ostream>
 #include <string>
@@ -70,6 +71,7 @@ class PlaintextImpl {
     enum PtxtPolyType { IsPoly, IsDCRTPoly, IsNativePoly };
 
     bool isEncoded{false};          ///< whether the values have been encoded into the polynomial
+    bool towersFromFirst{false};    ///< the DCRT towers are the first tower reduced modulo each modulus, as encoded
     PtxtPolyType typeFlag;          ///< which of the three polynomial members is in use
     EncodingParams encodingParams;  ///< encoding parameters (plaintext modulus, batch size, ...)
 
@@ -85,6 +87,28 @@ class PlaintextImpl {
     size_t level{0};                                    ///< level (number of dropped RNS limbs) of the plaintext
     size_t noiseScaleDeg{1};                            ///< noise scale degree (power of the scaling factor)
     uint32_t slots{0};                                  ///< number of slots (CKKS)
+
+    /**
+     * Converts polynomial coefficients reduced modulo the plaintext modulus
+     * to signed values centered around zero.
+     *
+     * @param poly polynomial with coefficients in [0, mod)
+     * @param mod plaintext modulus
+     * @param vec vector to store the centered values in (-mod/2, mod/2]
+     */
+    template <typename P>
+    void FillVec(const P& poly, const PlaintextModulus& mod, std::vector<int64_t>& vec) const {
+        vec.clear();
+        vec.reserve(poly.GetLength());
+
+        // unsigned arithmetic: the plaintext modulus may exceed INT64_MAX
+        const uint64_t half = mod >> 1;
+        for (size_t i = 0; i < poly.GetLength(); ++i) {
+            uint64_t val = poly[i].template ConvertToInt<uint64_t>();
+            // mod - val < mod/2, so the centered value always fits in int64_t
+            vec.push_back(val > half ? -static_cast<int64_t>(mod - val) : static_cast<int64_t>(val));
+        }
+    }
 
     /**
      * @brief PrintValue() is called by operator<<
@@ -270,8 +294,12 @@ class PlaintextImpl {
      * @return floor(-p/2)
      */
     int64_t LowBound() const {
-        uint64_t ptm = GetEncodingParams()->GetPlaintextModulus();
-        return -static_cast<int64_t>((ptm >> 1) + (ptm & 0x1));
+        const uint64_t ptm = GetEncodingParams()->GetPlaintextModulus();
+        // ceil(p/2) is 2^63 for p = 2^64 - 1, which cannot be negated as int64_t
+        const uint64_t bound = (ptm >> 1) + (ptm & 0x1);
+        if (bound > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()))
+            return std::numeric_limits<int64_t>::min();
+        return -static_cast<int64_t>(bound);
     }
 
     /**
@@ -313,6 +341,17 @@ class PlaintextImpl {
     template <typename Element>
     const Element& GetElement() const {
         OPENFHE_THROW("Not implemented");
+    }
+
+    /**
+     * GetCoefficientElement
+     * @return a copy of the encoded polynomial in COEFFICIENT format
+     */
+    template <typename Element>
+    Element GetCoefficientElement() const {
+        Element element{GetElement<Element>()};
+        element.SetFormat(Format::COEFFICIENT);
+        return element;
     }
 
     /**
@@ -602,7 +641,41 @@ inline const DCRTPoly& PlaintextImpl::GetElement<DCRTPoly>() const {
  */
 template <>
 inline DCRTPoly& PlaintextImpl::GetElement<DCRTPoly>() {
+    towersFromFirst = false;
     return encodedVectorDCRT;
+}
+
+/**
+ * GetCoefficientElement
+ * @return a copy of the encoded DCRTPolynomial in COEFFICIENT format; when the encoding built every tower from the
+ * first, only the first is transformed and the others are rebuilt from it
+ */
+template <>
+inline DCRTPoly PlaintextImpl::GetCoefficientElement<DCRTPoly>() const {
+    if (!towersFromFirst || encodedVectorDCRT.GetFormat() != Format::EVALUATION) {
+        DCRTPoly element{encodedVectorDCRT};
+        element.SetFormat(Format::COEFFICIENT);
+        return element;
+    }
+    NativePoly first{encodedVectorDCRT.GetElementAtIndex(0)};
+    first.SetFormat(Format::COEFFICIENT);
+    const auto& towers = encodedVectorDCRT.GetParams()->GetParams();
+    DCRTPoly element(encodedVectorDCRT.GetParams(), Format::COEFFICIENT);
+    const auto t = this->encodingParams->GetPlaintextModulus();
+    for (size_t i = 1; i < towers.size(); ++i) {
+        const NativeInteger& qi = towers[i]->GetModulus();
+        NativeVector values(first.GetValues());
+        values.SetModulus(qi);
+        if (qi < NativeInteger(t)) {
+            for (uint32_t j = 0; j < values.GetLength(); ++j)
+                values[j].ModEq(qi);
+        }
+        NativePoly tower(towers[i], Format::COEFFICIENT);
+        tower.SetValues(std::move(values), Format::COEFFICIENT);
+        element.SetElementAtIndex(i, std::move(tower));
+    }
+    element.SetElementAtIndex(0, std::move(first));
+    return element;
 }
 
 }  // namespace lbcrypto

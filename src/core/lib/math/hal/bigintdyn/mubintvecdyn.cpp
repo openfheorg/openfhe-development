@@ -46,12 +46,32 @@
     #include "math/math-hal.h"
     #include "utils/exception.h"
     #include "utils/inttypes.h"
+    #include "utils/parallel.h"
     #include "utils/serializable.h"
 
 //    #include "time.h"
 //    #include <chrono>
 
 namespace bigintdyn {
+
+namespace {
+
+// element loops of at least this length run in parallel, unless the modulus or divisor is zero
+constexpr size_t PARALLEL_MIN_LENGTH = 1024;
+
+template <typename F>
+void ForEachElement(size_t n, bool parallel, F&& body) {
+    if (parallel && n >= PARALLEL_MIN_LENGTH) {
+    #pragma omp parallel for num_threads(lbcrypto::OpenFHEParallelControls.GetThreadLimit(static_cast<int>(n)))
+        for (size_t i = 0; i < n; ++i)
+            body(i);
+    } else {
+        for (size_t i = 0; i < n; ++i)
+            body(i);
+    }
+}
+
+}  // namespace
 
 template <class ubint_el_t>
 mubintvec<ubint_el_t>::mubintvec(uint32_t length, const ubint_el_t& modulus,
@@ -148,18 +168,18 @@ void mubintvec<ubint_el_t>::SwitchModulus(const ubint_el_t& modulus) {
     auto halfQ{m_modulus >> 1};
     if (modulus > m_modulus) {
         auto diff{modulus - m_modulus};
-        for (size_t i = 0; i < size; ++i) {
+        ForEachElement(size, true, [&](size_t i) {
             if (m_data[i] > halfQ)
                 m_data[i] += diff;
-        }
+        });
     } else {
         auto diff{modulus - (m_modulus % modulus)};
-        for (size_t i = 0; i < size; ++i) {
+        ForEachElement(size, true, [&](size_t i) {
             if (m_data[i] > halfQ)
                 m_data[i] += diff;
             if (m_data[i] >= modulus)
                 m_data[i] %= modulus;
-        }
+        });
     }
     this->SetModulus(modulus);
 }
@@ -180,18 +200,18 @@ mubintvec<ubint_el_t> mubintvec<ubint_el_t>::Mod(const ubint_el_t& modulus) cons
     auto halfQ{m_modulus >> 1};
     if (modulus > m_modulus) {
         auto diff{modulus - m_modulus};
-        for (size_t i = 0; i < size; ++i) {
+        ForEachElement(size, true, [&](size_t i) {
             if (ans.m_data[i] > halfQ)
                 ans.m_data[i] += diff;
-        }
+        });
     } else {
         auto diff{modulus - (m_modulus % modulus)};
-        for (size_t i = 0; i < size; ++i) {
+        ForEachElement(size, true, [&](size_t i) {
             if (ans.m_data[i] > halfQ)
                 ans.m_data[i] += diff;
             if (ans.m_data[i] >= modulus)
                 ans.m_data[i] %= modulus;
-        }
+        });
     }
     return ans;
 }
@@ -204,18 +224,18 @@ mubintvec<ubint_el_t>& mubintvec<ubint_el_t>::ModEq(const ubint_el_t& modulus) {
     auto halfQ{m_modulus >> 1};
     if (modulus > m_modulus) {
         auto diff{modulus - m_modulus};
-        for (size_t i = 0; i < size; ++i) {
+        ForEachElement(size, true, [&](size_t i) {
             if (m_data[i] > halfQ)
                 m_data[i] += diff;
-        }
+        });
     } else {
         auto diff{modulus - (m_modulus % modulus)};
-        for (size_t i = 0; i < size; ++i) {
+        ForEachElement(size, true, [&](size_t i) {
             if (m_data[i] > halfQ)
                 m_data[i] += diff;
             if (m_data[i] >= modulus)
                 m_data[i] %= modulus;
-        }
+        });
     }
     return *this;
 }
@@ -263,8 +283,8 @@ mubintvec<ubint_el_t> mubintvec<ubint_el_t>::ModAdd(const mubintvec& b) const {
     if (m_data.size() != b.m_data.size())
         OPENFHE_THROW("mubintvec adding vectors of different lengths");
     auto ans(*this);
-    for (size_t i = 0; i < ans.m_data.size(); ++i)
-        ans[i].ModAddEq(b.m_data[i], ans.m_modulus);
+    ForEachElement(ans.m_data.size(), m_modulus != ubint_el_t(0),
+                   [&](size_t i) { ans.m_data[i].ModAddEq(b.m_data[i], ans.m_modulus); });
     return ans;
 }
 
@@ -274,8 +294,8 @@ mubintvec<ubint_el_t>& mubintvec<ubint_el_t>::ModAddEq(const mubintvec& b) {
         OPENFHE_THROW("mubintvec adding vectors of different moduli");
     if (m_data.size() != b.m_data.size())
         OPENFHE_THROW("mubintvec adding vectors of different lengths");
-    for (size_t i = 0; i < m_data.size(); ++i)
-        m_data[i].ModAddEq(b.m_data[i], m_modulus);
+    ForEachElement(m_data.size(), m_modulus != ubint_el_t(0),
+                   [&](size_t i) { m_data[i].ModAddEq(b.m_data[i], m_modulus); });
     return *this;
 }
 
@@ -316,8 +336,8 @@ mubintvec<ubint_el_t> mubintvec<ubint_el_t>::ModSub(const mubintvec& b) const {
     if (m_data.size() != b.m_data.size())
         OPENFHE_THROW("mubintvec subtractiong vectors of different lengths");
     auto ans(*this);
-    for (size_t i = 0; i < ans.m_data.size(); ++i)
-        ans[i].ModSubEq(b.m_data[i], ans.m_modulus);
+    ForEachElement(ans.m_data.size(), m_modulus != ubint_el_t(0),
+                   [&](size_t i) { ans.m_data[i].ModSubEq(b.m_data[i], ans.m_modulus); });
     return ans;
 }
 
@@ -327,8 +347,8 @@ mubintvec<ubint_el_t>& mubintvec<ubint_el_t>::ModSubEq(const mubintvec& b) {
         OPENFHE_THROW("mubintvec subtractiong vectors of different moduli");
     if (m_data.size() != b.m_data.size())
         OPENFHE_THROW("mubintvec subtractiong vectors of different lengths");
-    for (size_t i = 0; i < m_data.size(); ++i)
-        m_data[i].ModSubEq(b.m_data[i], m_modulus);
+    ForEachElement(m_data.size(), m_modulus != ubint_el_t(0),
+                   [&](size_t i) { m_data[i].ModSubEq(b.m_data[i], m_modulus); });
     return *this;
 }
 
@@ -467,31 +487,33 @@ mubintvec<ubint_el_t>& mubintvec<ubint_el_t>::ModByTwoEq() {
 template <class ubint_el_t>
 mubintvec<ubint_el_t> mubintvec<ubint_el_t>::MultiplyAndRound(const ubint_el_t& p, const ubint_el_t& q) const {
     auto ans(*this);
-    auto mv(m_modulus);
-    auto halfQ{m_modulus >> 1};
-    for (size_t i = 0; i < ans.m_data.size(); ++i) {
-        if (ans.m_data[i] > halfQ) {
-            auto&& tmp{mv - ans[i]};
-            ans[i] = mv - tmp.MultiplyAndRound(p, q);
-        } else {
-            ans[i] = ans[i].MultiplyAndRound(p, q).Mod(mv);
-        }
-    }
+    ans.MultiplyAndRoundEq(p, q);
     return ans;
 }
 
 template <class ubint_el_t>
 mubintvec<ubint_el_t>& mubintvec<ubint_el_t>::MultiplyAndRoundEq(const ubint_el_t& p, const ubint_el_t& q) {
-    auto mv{m_modulus};
-    auto halfQ{m_modulus >> 1};
-    for (size_t i = 0; i < m_data.size(); ++i) {
-        if (m_data[i] > halfQ) {
-            auto&& tmp{mv - m_data[i]};
-            m_data[i] = mv - tmp.MultiplyAndRound(p, q);
-        } else {
-            m_data[i] = m_data[i].MultiplyAndRound(p, q).Mod(mv);
-        }
-    }
+    const ubint_el_t zero(0);
+    const auto& mv{m_modulus};
+    const auto halfQ{m_modulus >> 1};
+    // power-of-two q and modulus: shift (rounding ties down, as ubint::MultiplyAndRound) and mask
+    const uint32_t k = (q == zero) ? 0 : q.GetMSB() - 1;
+    const bool shiftQ = (k > 0) && (q == (ubint_el_t(1) << k));
+    const uint32_t m = (mv == zero) ? 0 : mv.GetMSB() - 1;
+    const bool maskM = (mv != zero) && (mv == (ubint_el_t(1) << m));
+    const ubint_el_t roundQ = shiftQ ? (q >> 1) - ubint_el_t(1) : zero;
+    auto mulRound = [&](const ubint_el_t& x) {
+        return shiftQ ? (x * p + roundQ) >> k : x.MultiplyAndRound(p, q);
+    };
+    auto reduce = [&](const ubint_el_t& x) {
+        return maskM ? x - ((x >> m) << m) : x.Mod(mv);
+    };
+    ForEachElement(m_data.size(), (q != zero) && (mv != zero), [&](size_t i) {
+        if (m_data[i] > halfQ)
+            m_data[i] = reduce(mv - reduce(mulRound(mv - m_data[i])));
+        else
+            m_data[i] = reduce(mulRound(m_data[i]));
+    });
     return *this;
 }
 

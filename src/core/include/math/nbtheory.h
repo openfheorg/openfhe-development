@@ -93,8 +93,8 @@ std::vector<IntType> RootsOfUnity(uint32_t m, const std::vector<IntType>& moduli
  *
  * @return the byte with its bits reversed.
  */
-inline static unsigned char reverse_byte(unsigned char x) {
-    static const unsigned char table[] = {
+static inline unsigned char reverse_byte(unsigned char x) {
+    static constexpr unsigned char table[] = {
             0x00, 0x80, 0x40, 0xc0, 0x20, 0xa0, 0x60, 0xe0, 0x10, 0x90, 0x50, 0xd0, 0x30, 0xb0, 0x70, 0xf0, 0x08, 0x88,
             0x48, 0xc8, 0x28, 0xa8, 0x68, 0xe8, 0x18, 0x98, 0x58, 0xd8, 0x38, 0xb8, 0x78, 0xf8, 0x04, 0x84, 0x44, 0xc4,
             0x24, 0xa4, 0x64, 0xe4, 0x14, 0x94, 0x54, 0xd4, 0x34, 0xb4, 0x74, 0xf4, 0x0c, 0x8c, 0x4c, 0xcc, 0x2c, 0xac,
@@ -306,6 +306,8 @@ void PrimeFactorize(IntType n, std::set<IntType>& primeFactors);
  * @param m the ring parameter (cyclotomic order).
  *
  * @return the first prime modulus.
+ * @throws OpenFHEException for NativeInteger if the prime has more than MAX_MODULUS_SIZE bits,
+ * which is always the case for nBits >= MAX_MODULUS_SIZE.
  */
 template <typename IntType>
 IntType FirstPrime(uint32_t nBits, uint64_t m);
@@ -329,6 +331,7 @@ IntType LastPrime(uint32_t nBits, uint64_t m);
  * @param m the ring parameter (cyclotomic order).
  *
  * @return the next prime modulus.
+ * @throws OpenFHEException for NativeInteger if the next prime has more than MAX_MODULUS_SIZE bits.
  */
 template <typename IntType>
 IntType NextPrime(const IntType& q, uint64_t m);
@@ -488,11 +491,11 @@ template <typename IntType>
 bool IsGenerator(const IntType& g, const IntType& q);
 
 /**
- * Finds a generator for any cyclic group with modulus q (non-prime moduli are
+ * Finds the smallest generator for any cyclic group with modulus q (non-prime moduli are
  * supported); currently q up to 64 bits only are supported
  * @param q is the modulus ( 2, 4, p^k, or 2*p^k where p^k is a power of an odd
  * prime number )
- * @return a generator of the cyclic group
+ * @return the smallest generator of the cyclic group
  */
 template <typename IntType>
 IntType FindGeneratorCyclic(const IntType& q);

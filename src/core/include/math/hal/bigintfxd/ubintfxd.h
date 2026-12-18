@@ -56,13 +56,13 @@
     #include <string>
     #include <type_traits>
     #include <typeinfo>
+    #include <vector>
 
     #include "math/hal/basicint.h"
     #include "math/hal/integer.h"
     #include "utils/exception.h"
     #include "utils/inttypes.h"
     #include "utils/memory.h"
-    #include "utils/openfhebase64.h"
     #include "utils/serializable.h"
     #include "utils/utilities.h"
 
@@ -117,7 +117,7 @@ using BigInteger = BigIntegerFixedT<integral_dtype, BigIntegerBitLength>;
  */
 template <uint32_t N>
 struct Log2 {
-    static const uint32_t value = 1 + Log2<N / 2>::value;
+    static constexpr uint32_t value = 1 + Log2<N / 2>::value;
 };
 
 /**
@@ -127,7 +127,7 @@ struct Log2 {
  */
 template <>
 struct Log2<2> {
-    static const uint32_t value = 1;
+    static constexpr uint32_t value = 1;
 };
 
 /**
@@ -138,7 +138,7 @@ struct Log2<2> {
  */
 template <typename U>
 struct LogDtype {
-    static const uint32_t value = Log2<8 * sizeof(U)>::value;
+    static constexpr uint32_t value = Log2<8 * sizeof(U)>::value;
 };
 
 /**
@@ -149,7 +149,7 @@ struct LogDtype {
  */
 template <typename Dtype>
 struct DataTypeChecker {
-    static const bool value = false;
+    static constexpr bool value = false;
 };
 
 /**
@@ -158,7 +158,7 @@ struct DataTypeChecker {
  */
 template <>
 struct DataTypeChecker<uint8_t> {
-    static const bool value = true;
+    static constexpr bool value = true;
 };
 
 /**
@@ -167,7 +167,7 @@ struct DataTypeChecker<uint8_t> {
  */
 template <>
 struct DataTypeChecker<uint16_t> {
-    static const bool value = true;
+    static constexpr bool value = true;
 };
 
 /**
@@ -176,7 +176,7 @@ struct DataTypeChecker<uint16_t> {
  */
 template <>
 struct DataTypeChecker<uint32_t> {
-    static const bool value = true;
+    static constexpr bool value = true;
 };
 
 /**
@@ -185,7 +185,7 @@ struct DataTypeChecker<uint32_t> {
  */
 template <>
 struct DataTypeChecker<uint64_t> {
-    static const bool value = true;
+    static constexpr bool value = true;
 };
 
 /**
@@ -196,7 +196,7 @@ struct DataTypeChecker<uint64_t> {
  */
 template <typename uint_type>
 struct UIntBitWidth {
-    static const int value = 8 * sizeof(uint_type);
+    static constexpr int value = 8 * sizeof(uint_type);
 };
 
 /**
@@ -787,12 +787,12 @@ class BigIntegerFixedT : public lbcrypto::BigIntegerInterface<BigIntegerFixedT<u
 
     BigIntegerFixedT ModMulFastConst(const BigIntegerFixedT& b, const BigIntegerFixedT& modulus,
                                      const BigIntegerFixedT& bInv) const {
-        OPENFHE_THROW("ModMulFastConst is not implemented for backend 2");
+        OPENFHE_THROW("Not implemented for backend 2");
     }
 
     BigIntegerFixedT& ModMulFastConstEq(const BigIntegerFixedT& b, const BigIntegerFixedT& modulus,
                                         const BigIntegerFixedT& bInv) {
-        OPENFHE_THROW("ModMulFastConstEq is not implemented for backend 2");
+        OPENFHE_THROW("Not implemented for backend 2");
     }
 
     /**
@@ -908,6 +908,38 @@ class BigIntegerFixedT : public lbcrypto::BigIntegerInterface<BigIntegerFixedT<u
      * @return double representation of the value.
      */
     double ConvertToDouble() const;
+
+    /**
+     * Sets the value from 64-bit limbs.
+     *
+     * @param limbs the limbs, least significant first.
+     * @param n the number of limbs.
+     */
+    void SetLimbs(const uint64_t* limbs, size_t n) {
+        constexpr uint32_t b{8 * sizeof(uint_type)};
+        constexpr uint32_t r{64 / b};
+        for (size_t k = 0; k < m_nSize; ++k)
+            m_value[m_nSize - 1 - k] = (k / r < n) ? static_cast<uint_type>(limbs[k / r] >> (b * (k % r))) : 0;
+        for (size_t k = m_nSize; k < r * n; ++k) {
+            if (static_cast<uint_type>(limbs[k / r] >> (b * (k % r))) != 0)
+                OPENFHE_THROW("Value exceeds the BigIntegerFixedT bit length");
+        }
+        SetMSB();
+    }
+
+    /**
+     * Converts the value to 64-bit limbs.
+     *
+     * @return the limbs, least significant first, without leading zero limbs.
+     */
+    std::vector<uint64_t> GetLimbs() const {
+        constexpr uint32_t b{8 * sizeof(uint_type)};
+        constexpr uint32_t r{64 / b};
+        std::vector<uint64_t> limbs((m_MSB + 63) / 64, 0);
+        for (size_t k = 0; k < m_nSize && k / r < limbs.size(); ++k)
+            limbs[k / r] |= static_cast<uint64_t>(m_value[m_nSize - 1 - k]) << (b * (k % r));
+        return limbs;
+    }
 
     /**
      * Convert a value from an int to a BigIntegerFixedT.
@@ -1135,21 +1167,21 @@ class BigIntegerFixedT : public lbcrypto::BigIntegerInterface<BigIntegerFixedT<u
     uint16_t m_MSB;
 
     // variable to store the bit width of the integral data type.
-    static const uint8_t m_uintBitLength;
+    static constexpr uint8_t m_uintBitLength{UIntBitWidth<uint_type>::value};
 
     // variable to store the maximum value of the integral data type.
-    static const uint_type m_uintMax;
+    static constexpr uint_type m_uintMax{std::numeric_limits<uint_type>::max()};
 
     // variable to store the log(base 2) of the number of bits in the integral
     // data type.
-    static const uint8_t m_logUintBitLength;
+    static constexpr uint8_t m_logUintBitLength{LogDtype<uint_type>::value};
 
     // variable to store the size of the data array.
-    static const uint32_t m_nSize;
+    static constexpr uint32_t m_nSize{BITLENGTH / m_uintBitLength + (BITLENGTH % m_uintBitLength != 0)};
 
     // The maximum number of digits in BigIntegerFixedT. It is used by the cout(ostream)
     // function for printing the bigbinarynumber.
-    static const uint32_t m_numDigitInPrintval;
+    static constexpr uint32_t m_numDigitInPrintval{static_cast<uint32_t>(BITLENGTH / bigintfxd::LOG2_10)};
 
     /**
      * function to return the ceiling of the number divided by the number of bits
@@ -1158,9 +1190,6 @@ class BigIntegerFixedT : public lbcrypto::BigIntegerInterface<BigIntegerFixedT<u
      * @return the ceiling of Number/(bits in the integral data type)
      */
     static uint_type ceilIntByUInt(const uint_type Number);
-
-    // currently unused array
-    static const BigIntegerFixedT* m_modChain;
 
     /**
      * function to return the MSB of number.

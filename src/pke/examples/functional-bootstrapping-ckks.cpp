@@ -68,17 +68,28 @@ int main() {
     std::cerr << "=====Boolean LUT order 2 sparsely packed=====" << std::endl << std::endl;
     ArbitraryLUT(QBFVINIT, BigInteger(2), BigInteger(2), (BigInteger(1) << 33), (BigInteger(1) << 33), 1, 2, 8, 4096,
                  [](int64_t x) { return (x % 2 - 2 / 2) % 2; });
-    std::cerr << "=====Boolean LUT order 1 fully packed=====" << std::endl << std::endl;
-    ArbitraryLUT(QBFVINIT, BigInteger(2), BigInteger(2), (BigInteger(1) << 33), (BigInteger(1) << 33), 1, 1, 1024, 4096,
+    // N values: complex full packing, two ciphertexts go through the modular reduction
+    std::cerr << "=====Boolean LUT order 1 fully packed (N values)=====" << std::endl << std::endl;
+    ArbitraryLUT(QBFVINIT, BigInteger(2), BigInteger(2), (BigInteger(1) << 33), (BigInteger(1) << 33), 1, 1, 4096, 4096,
+                 [](int64_t x) { return (x % 2 - 2 / 2) % 2; });
+    // N/2 values: real full packing, a single ciphertext goes through the modular reduction
+    std::cerr << "=====Boolean LUT order 1 fully packed (N/2 values)=====" << std::endl << std::endl;
+    ArbitraryLUT(QBFVINIT, BigInteger(2), BigInteger(2), (BigInteger(1) << 33), (BigInteger(1) << 33), 1, 1, 2048, 4096,
                  [](int64_t x) { return (x % 2 - 2 / 2) % 2; });
     // LUT with 8-bit input and 4-bit output
     std::cerr << "=====8-to-4 bit LUT order 1 sparsely packed=====" << std::endl << std::endl;
     ArbitraryLUT(QBFVINIT, BigInteger(256), BigInteger(16), (BigInteger(1) << 47), (BigInteger(1) << 47), 32, 1, 8,
                  4096, [](int64_t x) { return (x % 256 - 16 / 2) % 16; });
+    std::cerr << "=====8-to-4 bit LUT order 1 fully packed (N values)=====" << std::endl << std::endl;
+    ArbitraryLUT(QBFVINIT, BigInteger(256), BigInteger(16), (BigInteger(1) << 47), (BigInteger(1) << 47), 32, 1, 4096,
+                 4096, [](int64_t x) { return (x % 256 - 16 / 2) % 16; });
+    std::cerr << "=====8-to-4 bit LUT order 1 fully packed (N/2 values)=====" << std::endl << std::endl;
+    ArbitraryLUT(QBFVINIT, BigInteger(256), BigInteger(16), (BigInteger(1) << 47), (BigInteger(1) << 47), 32, 1, 2048,
+                 4096, [](int64_t x) { return (x % 256 - 16 / 2) % 16; });
 
     std::cerr << "\n\n*2.* Compute multiple functions over the same ciphertext." << std::endl << std::endl;
     // Two LUTs with 8-bit input and 8-bit output and intermediate leveled computations
-    std::cerr << "=====Multivalue bootstrapping for two 8-to-8 bit LUTs order 1 fully packed=====" << std::endl
+    std::cerr << "=====Multivalue bootstrapping for two 8-to-8 bit LUTs order 1 sparsely packed=====" << std::endl
               << std::endl;
     MultiValueBootstrapping(QBFVINIT, BigInteger(256), BigInteger(256), (BigInteger(1) << 47), (BigInteger(1) << 47),
                             32, 1, 256, 2048, 1);
@@ -90,14 +101,18 @@ int main() {
               << std::endl;
     MultiPrecisionSign(QBFVINIT, BigInteger(4096), BigInteger(2), (BigInteger(1) << 46), (BigInteger(1) << 35), 1, 1, 1,
                        32, 2048);
-    std::cerr << "=====Sign evaluation of a 12-bit input using 4-bit digits order 1 fully packed=====" << std::endl
+    std::cerr << "=====Sign evaluation of a 12-bit input using 4-bit digits order 1 sparsely packed=====" << std::endl
               << std::endl;
     MultiPrecisionSign(QBFVINIT, BigInteger(4096), BigInteger(16), (BigInteger(1) << 48), (BigInteger(1) << 40), 32, 8,
                        1, 64, 2048);
-    std::cerr << "=====Sign evaluation of a 32-bit input using 8-bit digits order 1 fully packed=====" << std::endl
+    std::cerr << "=====Sign evaluation of a 32-bit input using 8-bit digits order 1 sparsely packed=====" << std::endl
               << std::endl;
     MultiPrecisionSign(QBFVINITLARGE, BigInteger(1) << 32, BigInteger(256), BigInteger(1) << 71, BigInteger(1) << 47,
                        256, 32, 1, 64, 2048);
+    std::cerr << "=====Sign evaluation of a 64-bit input using 8-bit digits order 1 sparsely packed=====" << std::endl
+              << std::endl;
+    MultiPrecisionSign(BigInteger(1) << 113, BigInteger(1) << 64, BigInteger(256), BigInteger(1) << 103,
+                       BigInteger(1) << 47, 256, 32, 1, 64, 2048);
 
     return 0;
 }
@@ -107,7 +122,9 @@ void ArbitraryLUT(BigInteger QBFVInit, BigInteger PInput, BigInteger POutput, Bi
                   std::function<int64_t(int64_t)> func) {
     /* 1. Figure out whether sparse packing or full packing should be used.
      * numSlots represents the number of values to be encrypted in BFV.
-     * If this number is the same as the ring dimension, then the CKKS slots is half.
+     * If this number is the same as the ring dimension, then the CKKS slots is half (the imaginary parts of
+     * the slots carry the second half of the values). EvalFBTSetup takes the number of values to select the
+     * layout: for N/2 values, a single ciphertext goes through the modular reduction.
      */
     bool flagSP = (numSlots <= ringDim / 2);  // sparse packing
     auto numSlotsCKKS = flagSP ? numSlots : numSlots / 2;
@@ -135,10 +152,8 @@ void ArbitraryLUT(BigInteger QBFVInit, BigInteger PInput, BigInteger POutput, Bi
     bool binaryLUT = (PInput.ConvertToInt() == 2) && (order == 1);
 
     if (binaryLUT) {
-        coeffint = {
-                func(1),
-                func(0) -
-                        func(1)};  // those are coefficients for [1, cos^2(pi x)], not [1, cos(2pi x)] as in the general case.
+        // those are coefficients for [1, cos^2(pi x)], not [1, cos(2pi x)] as in the general case
+        coeffint = {func(1), func(0) - func(1)};
     } else {
         coeffcomp = GetHermiteTrigCoefficients(func, PInput.ConvertToInt(), order, scaleTHI);  // divided by 2
     }
@@ -146,11 +161,11 @@ void ArbitraryLUT(BigInteger QBFVInit, BigInteger PInput, BigInteger POutput, Bi
     /* 4. Set up the cryptoparameters.
      * The scaling factor in CKKS should have the same bit length as the RLWE ciphertext modulus.
      * The number of levels to be reserved before and after the LUT evaluation should be specified.
-     * The secret key distribution for CKKS should be SPARSE_ENCAPSULATED (recommended; probability of
-     * failure below 2^-128), UNIFORM_TERNARY (if uniform ternary secrets are required for compliance with
-     * security guidelines; probability of failure 2^-73 for N = 2^16 and 2^-30 for N = 2^17 with full
-     * packing, at the cost of 5 more levels of multiplicative depth and larger scaling factors), or
-     * SPARSE_TERNARY (discouraged; about 2^-23 for N = 2^16, but less noise).
+     * The secret key distribution for CKKS should be HYBRID_TERNARY or SPARSE_ENCAPSULATED (recommended,
+     * as they achieve a probability of failure below 2^-128), UNIFORM_TERNARY (if uniform ternary secrets
+     * are required for compliance with security guidelines; probability of failure 2^-73 for N = 2^16 and
+     * 2^-30 for N = 2^17 with full packing, at the cost of 5 more levels of multiplicative depth and larger
+     * scaling factors), or SPARSE_TERNARY (discouraged; about 2^-23 for N = 2^16, but less noise).
      * The supported rescaling techniques are FIXEDMANUAL, FIXEDAUTO, FLEXIBLEAUTO, FLEXIBLEAUTOEXT,
      * COMPOSITESCALINGAUTO, and COMPOSITESCALINGMANUAL.
      * The FLEXIBLEAUTO and FLEXIBLEAUTOEXT techniques track the exact level-specific scaling factors,
@@ -161,7 +176,7 @@ void ArbitraryLUT(BigInteger QBFVInit, BigInteger PInput, BigInteger POutput, Bi
     uint32_t levelsAvailableAfterBootstrap = 0;
     uint32_t levelsAvailableBeforeBootstrap = 0;
     uint32_t dnum = 3;
-    SecretKeyDist secretKeyDist = SPARSE_ENCAPSULATED;
+    SecretKeyDist secretKeyDist = HYBRID_TERNARY;
     ScalingTechnique scalTech = FLEXIBLEAUTO;
     std::vector<uint32_t> lvlb = {3, 3};
 
@@ -200,10 +215,10 @@ void ArbitraryLUT(BigInteger QBFVInit, BigInteger PInput, BigInteger POutput, Bi
 
     if (binaryLUT)
         cc->EvalFBTSetup(coeffint, numSlotsCKKS, PInput, POutput, Bigq, keyPair.publicKey, {0, 0}, lvlb,
-                         levelsAvailableAfterBootstrap, 0, order);
+                         levelsAvailableAfterBootstrap, 0, order, numSlots);
     else
         cc->EvalFBTSetup(coeffcomp, numSlotsCKKS, PInput, POutput, Bigq, keyPair.publicKey, {0, 0}, lvlb,
-                         levelsAvailableAfterBootstrap, 0, order);
+                         levelsAvailableAfterBootstrap, 0, order, numSlots);
 
     cc->EvalBootstrapKeyGen(keyPair.secretKey, numSlotsCKKS);
     cc->EvalMultKeyGen(keyPair.secretKey);
@@ -257,7 +272,9 @@ void MultiValueBootstrapping(BigInteger QBFVInit, BigInteger PInput, BigInteger 
                              uint32_t levelsComputation) {
     /* 1. Figure out whether sparse packing or full packing should be used.
      * numSlots represents the number of values to be encrypted in BFV.
-     * If this number is the same as the ring dimension, then the CKKS slots is half.
+     * If this number is the same as the ring dimension, then the CKKS slots is half (the imaginary parts of
+     * the slots carry the second half of the values). EvalFBTSetup takes the number of values to select the
+     * layout: for N/2 values, a single ciphertext goes through the modular reduction.
      */
     bool flagSP = (numSlots <= ringDim / 2);  // sparse packing
     auto numSlotsCKKS = flagSP ? numSlots : numSlots / 2;
@@ -308,11 +325,11 @@ void MultiValueBootstrapping(BigInteger QBFVInit, BigInteger PInput, BigInteger 
     /* 5. Set up the cryptoparameters.
      * The scaling factor in CKKS should have the same bit length as the RLWE ciphertext modulus.
      * The number of levels to be reserved before and after the LUT evaluation should be specified.
-     * The secret key distribution for CKKS should be SPARSE_ENCAPSULATED (recommended; probability of
-     * failure below 2^-128), UNIFORM_TERNARY (if uniform ternary secrets are required for compliance with
-     * security guidelines; probability of failure 2^-73 for N = 2^16 and 2^-30 for N = 2^17 with full
-     * packing, at the cost of 5 more levels of multiplicative depth and larger scaling factors), or
-     * SPARSE_TERNARY (discouraged; about 2^-23 for N = 2^16, but less noise).
+     * The secret key distribution for CKKS should be HYBRID_TERNARY or SPARSE_ENCAPSULATED (recommended,
+     * as they achieve a probability of failure below 2^-128), UNIFORM_TERNARY (if uniform ternary secrets
+     * are required for compliance with security guidelines; probability of failure 2^-73 for N = 2^16 and
+     * 2^-30 for N = 2^17 with full packing, at the cost of 5 more levels of multiplicative depth and larger
+     * scaling factors), or SPARSE_TERNARY (discouraged; about 2^-23 for N = 2^16, but less noise).
      * The supported rescaling techniques are FIXEDMANUAL, FIXEDAUTO, FLEXIBLEAUTO, FLEXIBLEAUTOEXT,
      * COMPOSITESCALINGAUTO, and COMPOSITESCALINGMANUAL.
      * The FLEXIBLEAUTO and FLEXIBLEAUTOEXT techniques track the exact level-specific scaling factors,
@@ -362,10 +379,10 @@ void MultiValueBootstrapping(BigInteger QBFVInit, BigInteger PInput, BigInteger 
 
     if (binaryLUT)
         cc->EvalFBTSetup(coeffint1, numSlotsCKKS, PInput, POutput, Bigq, keyPair.publicKey, {0, 0}, lvlb,
-                         levelsAvailableAfterBootstrap, levelsComputation, order);
+                         levelsAvailableAfterBootstrap, levelsComputation, order, numSlots);
     else
         cc->EvalFBTSetup(coeffcomp1, numSlotsCKKS, PInput, POutput, Bigq, keyPair.publicKey, {0, 0}, lvlb,
-                         levelsAvailableAfterBootstrap, levelsComputation, order);
+                         levelsAvailableAfterBootstrap, levelsComputation, order, numSlots);
 
     cc->EvalBootstrapKeyGen(keyPair.secretKey, numSlotsCKKS);
     cc->EvalMultKeyGen(keyPair.secretKey);
@@ -501,31 +518,29 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
                         uint64_t scaleTHI, uint64_t scaleStepTHI, size_t order, uint32_t numSlots, uint32_t ringDim) {
     /* 1. Figure out whether sparse packing or full packing should be used.
      * numSlots represents the number of values to be encrypted in BFV.
-     * If this number is the same as the ring dimension, then the CKKS slots is half.
+     * If this number is the same as the ring dimension, then the CKKS slots is half (the imaginary parts of
+     * the slots carry the second half of the values). EvalFBTSetup takes the number of values to select the
+     * layout: for N/2 values, a single ciphertext goes through the modular reduction.
      */
     bool flagSP = (numSlots <= ringDim / 2);  // sparse packing
     auto numSlotsCKKS = flagSP ? numSlots : numSlots / 2;
 
     /* 2. Functions necessary for the sign evaluation. */
-    auto a = PInput.ConvertToInt<int64_t>();
     auto b = PDigit.ConvertToInt<int64_t>();
 
     auto funcMod = [b](int64_t x) -> int64_t {
         return (x % b);
     };
-    auto funcStep = [a, b](int64_t x) -> int64_t {
-        return (x % a) >= (b / 2);
+    auto funcStep = [b](int64_t x) -> int64_t {
+        return x >= (b / 2);
     };
 
-    /* 3. Input. */
-    std::vector<int64_t> x = {static_cast<int64_t>(PInput.ConvertToInt() / 2),
-                              static_cast<int64_t>(PInput.ConvertToInt() / 2) + 1,
-                              0,
-                              3,
-                              16,
-                              33,
-                              64,
-                              static_cast<int64_t>(PInput.ConvertToInt() - 1)};
+    /* 3. Input. Inputs of 64 bits are passed as int64_t values of the same residue modulo 2^64. */
+    const uint32_t inputBits = PInput.GetMSB() - 1;
+    const uint64_t half = uint64_t(1) << (inputBits - 1);
+    const uint64_t maxInput = (inputBits == 64) ? static_cast<uint64_t>(-1) : (uint64_t(1) << inputBits) - 1;
+    std::vector<int64_t> x = {static_cast<int64_t>(half),    static_cast<int64_t>(half + 1), 0, 3, 16, 33, 64,
+                              static_cast<int64_t>(maxInput)};
     std::cerr << "First 8 elements of the input (repeated) up to size " << numSlots << ":" << std::endl;
     std::cerr << x << std::endl;
     if (x.size() < numSlots)
@@ -533,7 +548,7 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
 
     auto exact(x);
     std::transform(x.begin(), x.end(), exact.begin(),
-                   [&](int64_t elem) { return (elem >= PInput.ConvertToDouble() / 2.); });
+                   [&](int64_t elem) { return (static_cast<uint64_t>(elem) >> (inputBits - 1)) & 1; });
 
     /* 4. The case of Boolean LUTs using the first order Trigonometric Hermite Interpolation
      * supports an optimized implementation.
@@ -560,11 +575,11 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
     /* 5. Set up the cryptoparameters.
      * The scaling factor in CKKS should have the same bit length as the RLWE ciphertext modulus corresponding to the digit.
      * The number of levels to be reserved before and after the LUT evaluation should be specified.
-     * The secret key distribution for CKKS should be SPARSE_ENCAPSULATED (recommended; probability of
-     * failure below 2^-128), UNIFORM_TERNARY (if uniform ternary secrets are required for compliance with
-     * security guidelines; probability of failure 2^-73 for N = 2^16 and 2^-30 for N = 2^17 with full
-     * packing, at the cost of 5 more levels of multiplicative depth and larger scaling factors), or
-     * SPARSE_TERNARY (discouraged; about 2^-23 for N = 2^16, but less noise).
+     * The secret key distribution for CKKS should be HYBRID_TERNARY or SPARSE_ENCAPSULATED (recommended,
+     * as they achieve a probability of failure below 2^-128), UNIFORM_TERNARY (if uniform ternary secrets
+     * are required for compliance with security guidelines; probability of failure 2^-73 for N = 2^16 and
+     * 2^-30 for N = 2^17 with full packing, at the cost of 5 more levels of multiplicative depth and larger
+     * scaling factors), or SPARSE_TERNARY (discouraged; about 2^-23 for N = 2^16, but less noise).
      * The supported rescaling techniques are FIXEDMANUAL, FIXEDAUTO, FLEXIBLEAUTO, FLEXIBLEAUTOEXT,
      * COMPOSITESCALINGAUTO, and COMPOSITESCALINGMANUAL.
      * The FLEXIBLEAUTO and FLEXIBLEAUTOEXT techniques track the exact level-specific scaling factors,
@@ -572,10 +587,12 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
      */
     uint32_t dcrtBits = Bigq.GetMSB() - 1;
     uint32_t firstMod = Bigq.GetMSB() - 1;
-    uint32_t levelsAvailableAfterBootstrap = 0;
+    // the output of each functional bootstrapping is decoded at the scale QPrime / PInput, where QPrime is the modulus
+    // of the levels it keeps, so it keeps enough levels for QPrime to exceed PInput by 15 bits
+    uint32_t levelsAvailableAfterBootstrap = (PInput.GetMSB() - 1 + 15 - 1) / dcrtBits;
     uint32_t levelsAvailableBeforeBootstrap = 0;
     uint32_t dnum = 3;
-    SecretKeyDist secretKeyDist = SPARSE_ENCAPSULATED;
+    SecretKeyDist secretKeyDist = HYBRID_TERNARY;
     ScalingTechnique scalTech = FIXEDMANUAL;
     std::vector<uint32_t> lvlb = {3, 3};
 
@@ -616,10 +633,10 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
 
     if (binaryLUT)
         cc->EvalFBTSetup(coeffintMod, numSlotsCKKS, PDigit, PInput, Bigq, keyPair.publicKey, {0, 0}, lvlb,
-                         levelsAvailableAfterBootstrap, 0, order);
+                         levelsAvailableAfterBootstrap, 0, order, numSlots);
     else
         cc->EvalFBTSetup(coeffcompMod, numSlotsCKKS, PDigit, PInput, Bigq, keyPair.publicKey, {0, 0}, lvlb,
-                         levelsAvailableAfterBootstrap, 0, order);
+                         levelsAvailableAfterBootstrap, 0, order, numSlots);
 
     cc->EvalBootstrapKeyGen(keyPair.secretKey, numSlotsCKKS);
 
@@ -628,7 +645,11 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
      */
     auto ep = SchemeletRLWEMP::GetElementParams(keyPair.secretKey, depth - (levelsAvailableBeforeBootstrap > 0));
 
-    auto ctxtBFV = SchemeletRLWEMP::EncryptCoeff(x, QBFVInit, PInput, keyPair.secretKey, ep);
+    // the encryption noise is amplified by PInput / Q', where Q' is the modulus the encryption of zero is sampled
+    // over, so the encryption uses the levels kept after bootstrapping as well
+    auto epEnc = SchemeletRLWEMP::GetElementParams(
+            keyPair.secretKey, depth - (levelsAvailableBeforeBootstrap > 0) - levelsAvailableAfterBootstrap);
+    auto ctxtBFV = SchemeletRLWEMP::EncryptCoeff(x, QBFVInit, PInput, keyPair.secretKey, epEnc);
 
     SchemeletRLWEMP::ModSwitch(ctxtBFV, Q, QBFVInit);
     uint32_t QBFVBits = Q.GetMSB() - 1;
@@ -646,12 +667,11 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
     const uint32_t pDigitBits = PDigit.GetMSB() - 1;
 
     BigInteger QNew;
-    BigInteger pOrig = PInput;
+    const BigInteger QOut = Q;
 
     bool step = false;
     bool go = QBFVBits > dcrtBits;
     size_t levelsToDrop = 0;
-    uint32_t postScalingBits = 0;
 
     /* 9. Start the sign loop. For arbitrary digit size, pNew > 2, the last iteration needs
      * to evaluate step pNew not mod pNew.
@@ -670,16 +690,16 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
         /* 9.2 Bootstrap the digit.*/
         Ciphertext<DCRTPoly> ctxtAfterFBT;
         if (binaryLUT)
-            ctxtAfterFBT = cc->EvalFBT(ctxt, coeffint, pDigitBits, ep->GetModulus(), scaleTHI * (1 << postScalingBits),
-                                       levelsToDrop, order);
+            ctxtAfterFBT = cc->EvalFBT(ctxt, coeffint, pDigitBits, ep->GetModulus(), scaleTHI, levelsToDrop, order);
         else
-            ctxtAfterFBT = cc->EvalFBT(ctxt, coeffcomp, pDigitBits, ep->GetModulus(), scaleTHI * (1 << postScalingBits),
-                                       levelsToDrop, order);
+            ctxtAfterFBT = cc->EvalFBT(ctxt, coeffcomp, pDigitBits, ep->GetModulus(), scaleTHI, levelsToDrop, order);
 
-        /* 9.3 Convert the result back to RLWE and update the
-         * plaintext and ciphertext modulus of the ciphertext for the next iteration.
+        /* 9.3 Convert the result back to RLWE. The conversion is done modulo the initial Q, where the result has
+         * the scale of the input for every digit, and the result is then reduced to the current modulus.
          */
-        auto polys = SchemeletRLWEMP::ConvertCKKSToRLWE(ctxtAfterFBT, Q);
+        auto polys = SchemeletRLWEMP::ConvertCKKSToRLWE(ctxtAfterFBT, QOut);
+        polys[0].SwitchModulus(Q, 1, 0, 0);
+        polys[1].SwitchModulus(Q, 1, 0, 0);
 
         if (!step) {
             /* 9.4 If not in the last iteration, subtract the digit from the ciphertext. */
@@ -695,7 +715,6 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
             Q >>= pDigitBits;
             PInput >>= pDigitBits;
             QBFVBits -= pDigitBits;
-            postScalingBits += pDigitBits;
         } else {
             /* 9.6 If in the last iteration, return the digit. */
             ctxtBFV[0] = std::move(polys[0]);
@@ -713,8 +732,7 @@ void MultiPrecisionSign(BigInteger QBFVInit, BigInteger PInput, BigInteger PDigi
             std::cerr << "]" << std::endl;
 
             std::transform(exact.begin(), exact.end(), computed.begin(), exact.begin(), std::minus<int64_t>());
-            std::transform(exact.begin(), exact.end(), exact.begin(),
-                           [&](int64_t elem) { return (std::abs(elem)) % (pOrig.ConvertToInt()); });
+            std::transform(exact.begin(), exact.end(), exact.begin(), [&](int64_t elem) { return std::abs(elem); });
             auto max_error_it = std::max_element(exact.begin(), exact.end());
             std::cerr << "\nMax absolute error obtained: " << *max_error_it << std::endl << std::endl;
         }

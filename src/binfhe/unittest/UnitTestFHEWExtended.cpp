@@ -29,13 +29,18 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //==================================================================================
 
+#include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <memory>
+#include <random>
 #include <sstream>
 #include <utility>
 #include <vector>
 
 #include "binfhecontext.h"
 #include "gtest/gtest.h"
+#include "lwe-pke.h"
 
 using namespace lbcrypto;
 
@@ -258,9 +263,9 @@ TEST(UNITTestFHEWExtended, RefreshKeyTopPositionCompact) {
     }
 }
 
-// TOY, with keyDist left free
-static BinFHEContextParams ToyParams(SecretKeyDist keyDist) {
-    return BinFHEContextParams{27, 1024, 64, 512, 0, 25, 512, 23, 9, keyDist, 3.19, {}};
+// TOY, with keyDist and the LWE modulus q left free
+static BinFHEContextParams ToyParams(SecretKeyDist keyDist, uint32_t q = 512) {
+    return BinFHEContextParams{27, 1024, 64, q, 0, 25, 512, 23, 9, keyDist, 3.19, {}};
 }
 
 TEST(UNITTestFHEWExtended, GinxRejectsGaussianSecretKeyDist) {
@@ -294,15 +299,24 @@ TEST(UNITTestFHEWExtended, ArbitraryFunctionContextUnaffected) {
 #endif
 
 TEST(UNITTestFHEWExtended, MethodKeyDistCrossProduct) {
-    const std::vector<std::pair<BINFHE_METHOD, SecretKeyDist>> supported{{GINX, UNIFORM_TERNARY},
-                                                                         {AP, UNIFORM_TERNARY},
-                                                                         {LMKCDEY, UNIFORM_TERNARY},
-                                                                         {AP, GAUSSIAN},
-                                                                         {LMKCDEY, GAUSSIAN}};
+    // LMKCDEY rounds every coefficient of a to an odd value, which adds about n/2 secret key
+    // coefficients to the phase. For a Gaussian secret that error has a standard deviation of
+    // about 18, against a gate margin of q/8 = 64 at the TOY modulus q = 512: roughly one wrong
+    // gate in 4000. Doubling q to 2N puts the margin at 7 standard deviations.
+    struct Case {
+        BINFHE_METHOD method;
+        SecretKeyDist keyDist;
+        uint32_t q;
+    };
+    const std::vector<Case> supported{{GINX, UNIFORM_TERNARY, 512},
+                                      {AP, UNIFORM_TERNARY, 512},
+                                      {LMKCDEY, UNIFORM_TERNARY, 512},
+                                      {AP, GAUSSIAN, 512},
+                                      {LMKCDEY, GAUSSIAN, 1024}};
 
-    for (const auto& [method, keyDist] : supported) {
+    for (const auto& [method, keyDist, q] : supported) {
         auto cc = BinFHEContext();
-        cc.GenerateBinFHEContext(ToyParams(keyDist), method);
+        cc.GenerateBinFHEContext(ToyParams(keyDist, q), method);
         auto sk = cc.KeyGen();
         cc.BTKeyGen(sk);
         for (uint32_t i = 0; i < 4; ++i) {
@@ -356,7 +370,7 @@ TEST(UNITTestFHEWExtended, LargeModulusCiphertextPhaseIsClean) {
 // binfhe generates a Gaussian secret or a uniform ternary one and nothing else, so any other
 // distribution would be silently substituted rather than honoured.
 TEST(UNITTestFHEWExtended, RejectsUnsupportedKeyDist) {
-    for (auto dist : {SPARSE_TERNARY, SPARSE_ENCAPSULATED}) {
+    for (auto dist : {SPARSE_TERNARY, SPARSE_ENCAPSULATED, HYBRID_TERNARY}) {
         for (auto method : {GINX, AP, LMKCDEY}) {
             auto cc = BinFHEContext();
             EXPECT_THROW(cc.GenerateBinFHEContext(ToyParams(dist), method), OpenFHEException)
@@ -478,4 +492,135 @@ TEST(UNITTestFHEWExtended, RingGSWParamsEqualityCoversSemanticFields) {
               RingGSWCryptoParams(N, Q, q, baseG, baseR, AP, stdDev + 0.01, UNIFORM_TERNARY, false, numAutoKeys));
     EXPECT_NE(reference,
               RingGSWCryptoParams(N, Q, q, baseG, baseR, AP, stdDev, UNIFORM_TERNARY, false, numAutoKeys - 1));
+}
+
+// N = 512, q = 8N
+static const BinFHEContextParams kAbove2N{27, 1024, 64, 4096, 16384, 32, 512, 23, 9, UNIFORM_TERNARY, 3.19, {}};
+
+TEST(UNITTestFHEWExtended, ModulusAboveTwoNMustBeAMultipleOfTwoN) {
+    for (auto method : {GINX, AP, LMKCDEY}) {
+        auto cc = BinFHEContext();
+        EXPECT_NO_THROW(cc.GenerateBinFHEContext(kAbove2N, method)) << "method " << method;
+        auto bad = kAbove2N;
+        bad.mod = 3 * 512;
+        EXPECT_THROW(cc.GenerateBinFHEContext(bad, method), OpenFHEException) << "method " << method;
+        // 6N: LMKCDEY's rounding to odd values needs a multiple of 4N
+        auto six = kAbove2N;
+        six.mod = 6 * 512;
+        if (method == LMKCDEY)
+            EXPECT_THROW(cc.GenerateBinFHEContext(six, method), OpenFHEException);
+        else
+            EXPECT_NO_THROW(cc.GenerateBinFHEContext(six, method)) << "method " << method;
+    }
+}
+
+class UnitTestModulusAboveTwoN : public ::testing::TestWithParam<BINFHE_METHOD> {};
+
+TEST_P(UnitTestModulusAboveTwoN, Gates) {
+    auto cc = BinFHEContext();
+    cc.GenerateBinFHEContext(kAbove2N, GetParam());
+    auto sk = cc.KeyGen();
+    cc.BTKeyGen(sk);
+    ASSERT_EQ(NativeInteger(4096), cc.GetParams()->GetLWEParams()->Getq());
+
+    const std::vector<std::pair<BINGATE, int (*)(int, int)>> two{
+            {OR, [](int a, int b) { return a | b; }},        {AND, [](int a, int b) { return a & b; }},
+            {NOR, [](int a, int b) { return 1 - (a | b); }}, {NAND, [](int a, int b) { return 1 - (a & b); }},
+            {XOR, [](int a, int b) { return a ^ b; }},       {XNOR, [](int a, int b) { return 1 - (a ^ b); }}};
+    for (int m1 = 0; m1 < 2; ++m1) {
+        for (int m2 = 0; m2 < 2; ++m2) {
+            for (const auto& g : two) {
+                auto out = cc.EvalBinGate(g.first, cc.Encrypt(sk, m1), cc.Encrypt(sk, m2));
+                LWEPlaintext r;
+                cc.Decrypt(sk, out, &r);
+                EXPECT_EQ(g.second(m1, m2), r) << "gate " << g.first << " on " << m1 << m2;
+            }
+        }
+        auto bt = cc.Bootstrap(cc.Encrypt(sk, m1));
+        LWEPlaintext r;
+        cc.Decrypt(sk, bt, &r);
+        EXPECT_EQ(m1, r) << "bootstrap of " << m1;
+    }
+    for (uint32_t inputs : {3u, 4u}) {
+        const LWEPlaintextModulus p = 2 * inputs;
+        for (uint32_t bits = 0; bits < (1u << inputs); ++bits) {
+            std::vector<LWECiphertext> ct;
+            uint32_t ones = 0;
+            for (uint32_t i = 0; i < inputs; ++i) {
+                ct.push_back(cc.Encrypt(sk, (bits >> i) & 1, SMALL_DIM, p));
+                ones += (bits >> i) & 1;
+            }
+            LWEPlaintext ra, ro;
+            cc.Decrypt(sk, cc.EvalBinGate(inputs == 3 ? AND3 : AND4, ct), &ra, p);
+            cc.Decrypt(sk, cc.EvalBinGate(inputs == 3 ? OR3 : OR4, ct), &ro, p);
+            EXPECT_EQ(ones == inputs ? 1 : 0, ra) << inputs << "-input AND on " << bits;
+            EXPECT_EQ(ones > 0 ? 1 : 0, ro) << inputs << "-input OR on " << bits;
+        }
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(UNITTestFHEWExtended, UnitTestModulusAboveTwoN, ::testing::Values(GINX, AP, LMKCDEY));
+
+TEST(UNITTestFHEWExtended, ModSwitchToOddRoundsToNearestOddWithZeroMean) {
+    const uint32_t n = 256, M = 1024, Q = 4096, r = Q / M, trials = 4000;
+    std::mt19937_64 rng(7);
+    std::vector<int64_t> s(n);
+    int64_t sum = 0, sum2 = 0;
+    for (auto& v : s) {
+        v = static_cast<int64_t>(rng() % 3) - 1;
+        sum += v;
+        sum2 += v * v;
+    }
+    LWEEncryptionScheme scheme;
+    double mean = 0.0;
+    for (uint32_t t = 0; t < trials; ++t) {
+        NativeVector a(n, Q);
+        for (uint32_t i = 0; i < n; ++i)
+            a[i] = rng() % Q;
+        auto ct = std::make_shared<LWECiphertextImpl>(a, NativeInteger(rng() % Q), 6);
+        auto odd = scheme.ModSwitchToOdd(NativeInteger(M), ct);
+        ASSERT_EQ(NativeInteger(M), odd->GetModulus());
+        ASSERT_EQ(NativeInteger(6), odd->GetptModulus());
+        int64_t e = 0;
+        for (uint32_t i = 0; i < n; ++i) {
+            const int64_t y = odd->GetA()[i].ConvertToInt<int64_t>();
+            ASSERT_EQ(1, y % 2) << "coefficient " << i;
+            const int64_t q64 = Q;
+            int64_t d = (y * r - a[i].ConvertToInt<int64_t>()) % q64;
+            d = d > q64 / 2 ? d - q64 : (d < -q64 / 2 ? d + q64 : d);
+            ASSERT_LE(std::abs(d), static_cast<int64_t>(r)) << "coefficient " << i;
+            e += d * s[i];
+        }
+        mean += static_cast<double>(e) / trials;
+    }
+    // rounding error variance 0.34375 r^2 per coefficient
+    const double se = r * std::sqrt(0.34375 * sum2 / trials);
+    EXPECT_LT(std::abs(mean), 5 * se) << "mean " << mean << ", SUM(s) " << sum;
+}
+
+TEST(UNITTestFHEWExtended, ModSwitchSplitsTiesWithZeroMean) {
+    // every s_i = 1, so rounding ties up would shift the phase by n / 2
+    const uint32_t n = 256, M = 1024, Q = 4096, r = Q / M, trials = 4000;
+    std::mt19937_64 rng(11);
+    LWEEncryptionScheme scheme;
+    double mean = 0.0;
+    for (uint32_t t = 0; t < trials; ++t) {
+        NativeVector a(n, Q);
+        for (uint32_t i = 0; i < n; ++i)
+            a[i] = rng() % Q;
+        auto ct = std::make_shared<LWECiphertextImpl>(a, NativeInteger(0));
+        auto low = scheme.ModSwitch(NativeInteger(M), ct);
+        int64_t e = 0;
+        for (uint32_t i = 0; i < n; ++i) {
+            const int64_t q64 = Q;
+            int64_t d = (low->GetA()[i].ConvertToInt<int64_t>() * r - a[i].ConvertToInt<int64_t>()) % q64;
+            d = d > q64 / 2 ? d - q64 : (d < -q64 / 2 ? d + q64 : d);
+            ASSERT_LE(std::abs(d), static_cast<int64_t>(r / 2)) << "coefficient " << i;
+            e += d;
+        }
+        mean += static_cast<double>(e) / trials;
+    }
+    // rounding error variance 1.5 per coefficient in units of 1/Q
+    const double se = std::sqrt(1.5 * n / trials);
+    EXPECT_LT(std::abs(mean), 5 * se) << "mean " << mean;
 }

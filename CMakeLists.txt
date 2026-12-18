@@ -29,7 +29,7 @@ project (OpenFHE C CXX)
 
 set(OPENFHE_VERSION_MAJOR 1)
 set(OPENFHE_VERSION_MINOR 6)
-set(OPENFHE_VERSION_PATCH 1)
+set(OPENFHE_VERSION_PATCH 2)
 set(OPENFHE_VERSION ${OPENFHE_VERSION_MAJOR}.${OPENFHE_VERSION_MINOR}.${OPENFHE_VERSION_PATCH})
 
 set(CMAKE_CXX_STANDARD 17)
@@ -92,7 +92,6 @@ option(WITH_MALLOC_TUNING "Tune glibc malloc to retain freed memory for reuse"  
 option(WITH_NATIVEOPT "Use machine-specific optimizations"                             OFF )
 option(WITH_COVTEST "Turn on to enable coverage testing (can be used with g++ only)"   OFF )
 option(WITH_NOISE_DEBUG "Use only when running lattice estimator; not for production"  OFF )
-option(WITH_REDUCED_NOISE "Enable reduced noise within HKS and BFV HPSPOVERQ modes"    OFF )
 option(WITH_NUMA_INTERLEAVE "Interleave memory across NUMA nodes at library load"      ON  )
 option(USE_MACPORTS "Use MacPorts installed packages"                                  OFF )
 option(WITH_DEFAULT_DIAGNOSTIC_SINK "Build the built-in diagnostic output sink"        ON  )
@@ -111,6 +110,18 @@ endif()
 # more rotation keys ((radix-1)/log2(radix)*log2(size)).
 if(NOT PARTIAL_SUM_RADIX)
     set(PARTIAL_SUM_RADIX 4)
+endif()
+
+# Size in bits of the auxiliary (special) primes that key switching works over: the modulus P of
+# HYBRID key switching and the basis of the sparse secret encapsulation. 0 keeps the built-in size,
+# the largest modulus of the native word. The use for it is a narrower size in a NATIVE_SIZE=64
+# build, e.g. -DKS_AUX_MOD_SIZE=30, which makes those moduli a product of more and smaller primes
+# that a backend can evaluate in 32-bit arithmetic. The primes are 1 modulo 2N (times the odd part
+# of the plaintext modulus for BGV), so the size has to exceed the bit length of that product.
+if(NOT KS_AUX_MOD_SIZE)
+    set(KS_AUX_MOD_SIZE 0)
+elseif(NOT "${KS_AUX_MOD_SIZE}" MATCHES "^[0-9]+$")
+    message(SEND_ERROR "KS_AUX_MOD_SIZE is ${KS_AUX_MOD_SIZE}; it must be 0 (built-in size) or a positive integer")
 endif()
 
 # Name of the separate sink library built when the built-in sink is kept out of
@@ -137,10 +148,10 @@ message(STATUS "WITH_OPENMP:                  ${WITH_OPENMP}")
 message(STATUS "NATIVE_SIZE:                  ${NATIVE_SIZE}")
 message(STATUS "CKKS_M_FACTOR:                ${CKKS_M_FACTOR}")
 message(STATUS "PARTIAL_SUM_RADIX:            ${PARTIAL_SUM_RADIX}")
+message(STATUS "KS_AUX_MOD_SIZE:              ${KS_AUX_MOD_SIZE}")
 message(STATUS "WITH_NATIVEOPT:               ${WITH_NATIVEOPT}")
 message(STATUS "WITH_COVTEST:                 ${WITH_COVTEST}")
 message(STATUS "WITH_NOISE_DEBUG:             ${WITH_NOISE_DEBUG}")
-message(STATUS "WITH_REDUCED_NOISE:           ${WITH_REDUCED_NOISE}")
 message(STATUS "WITH_DEFAULT_DIAGNOSTIC_SINK: ${WITH_DEFAULT_DIAGNOSTIC_SINK}")
 message(STATUS "USE_MACPORTS:                 ${USE_MACPORTS}")
 

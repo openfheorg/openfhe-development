@@ -124,7 +124,7 @@ inline bool is64BitOverflow(double d) {
  * to a 128-bit signed integer.
  * @return the conversion bound
  */
-inline constexpr __int128 Max128BitValue() {
+inline constexpr int128_t Max128BitValue() {
     return static_cast<int128_t>((static_cast<uint128_t>(1) << 127) - (static_cast<uint128_t>(1) << 73) -
                                  static_cast<uint128_t>(1));
 }

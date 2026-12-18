@@ -183,11 +183,9 @@ class CryptoContextImpl : public Serializable {
         // uses a parameter set with a reduced number of RNS limbs corresponding to the level
         std::shared_ptr<ILDCRTParams<DCRTPoly::Integer>> elemParamsPtr;
         if (level != 0) {
-            ILDCRTParams<DCRTPoly::Integer> elemParams = *(cryptoParams->GetElementParams());
-            for (uint32_t i = 0; i < level; i++) {
-                elemParams.PopLastParam();
-            }
-            elemParamsPtr = std::make_shared<ILDCRTParams<DCRTPoly::Integer>>(elemParams);
+            const auto& elemParams = *(cryptoParams->GetElementParams());
+            elemParamsPtr = std::make_shared<ILDCRTParams<DCRTPoly::Integer>>(
+                    elemParams, static_cast<uint32_t>(elemParams.GetParams().size()) - level);
         } else {
             elemParamsPtr = cryptoParams->GetElementParams();
         }
@@ -243,9 +241,9 @@ class CryptoContextImpl : public Serializable {
             const std::string& keyTag, const std::vector<uint32_t>& indexList);
 
     // cached evalmult keys, by secret key UID
-    static std::map<std::string, std::vector<EvalKey<Element>>> s_evalMultKeyMap;
+    static inline std::map<std::string, std::vector<EvalKey<Element>>> s_evalMultKeyMap;
     // cached evalautomorphism keys, by secret key UID
-    static std::map<std::string, std::shared_ptr<std::map<uint32_t, EvalKey<Element>>>> s_evalAutomorphismKeyMap;
+    static inline std::map<std::string, std::shared_ptr<std::map<uint32_t, EvalKey<Element>>>> s_evalAutomorphismKeyMap;
 
   protected:
     /// crypto parameters
@@ -254,8 +252,6 @@ class CryptoContextImpl : public Serializable {
     std::shared_ptr<SchemeBase<Element>> m_scheme{nullptr};
 
     SCHEME m_schemeId{SCHEME::INVALID_SCHEME};  ///< identifier of the scheme this crypto context implements
-
-    uint32_t m_keyGenLevel{0};  ///< level at which evaluation keys should be generated (for future use)
 
     /**
      * @brief TypeCheck makes sure that an operation between two ciphertexts is permitted
@@ -451,11 +447,9 @@ class CryptoContextImpl : public Serializable {
         if (params == nullptr) {
             std::shared_ptr<ILDCRTParams<DCRTPoly::Integer>> elemParamsPtr;
             if (level != 0) {
-                ILDCRTParams<DCRTPoly::Integer> elemParams = *(cryptoParams->GetElementParams());
-                for (uint32_t i = 0; i < level; i++) {
-                    elemParams.PopLastParam();
-                }
-                elemParamsPtr = std::make_shared<ILDCRTParams<DCRTPoly::Integer>>(elemParams);
+                const auto& elemParams = *(cryptoParams->GetElementParams());
+                elemParamsPtr = std::make_shared<ILDCRTParams<DCRTPoly::Integer>>(
+                        elemParams, static_cast<uint32_t>(elemParams.GetParams().size()) - level);
             } else {
                 elemParamsPtr = cryptoParams->GetElementParams();
             }
@@ -572,7 +566,6 @@ class CryptoContextImpl : public Serializable {
                       SCHEME schemeId = SCHEME::INVALID_SCHEME) {
         m_params.reset(params);
         m_scheme.reset(scheme);
-        m_keyGenLevel = 0;
         m_schemeId = schemeId;
     }
 
@@ -587,7 +580,6 @@ class CryptoContextImpl : public Serializable {
                       std::shared_ptr<SchemeBase<Element>> scheme, SCHEME schemeId = SCHEME::INVALID_SCHEME) {
         m_params = params;
         m_scheme = scheme;
-        m_keyGenLevel = 0;
         m_schemeId = schemeId;
     }
 
@@ -598,7 +590,6 @@ class CryptoContextImpl : public Serializable {
     CryptoContextImpl(const CryptoContextImpl<Element>& other) {
         m_params = other.m_params;
         m_scheme = other.m_scheme;
-        m_keyGenLevel = 0;
         m_schemeId = other.m_schemeId;
     }
 
@@ -610,7 +601,6 @@ class CryptoContextImpl : public Serializable {
     CryptoContextImpl<Element>& operator=(const CryptoContextImpl<Element>& rhs) {
         m_params = rhs.m_params;
         m_scheme = rhs.m_scheme;
-        m_keyGenLevel = rhs.m_keyGenLevel;
         m_schemeId = rhs.m_schemeId;
         return *this;
     }
@@ -1116,22 +1106,24 @@ class CryptoContextImpl : public Serializable {
     }
 
     /**
-     * @brief Getter for the level at which evaluation keys should be generated
-     * @return level
-     * @attention For future use
+     * @brief Deprecated: the level of evaluation keys is the levels argument of the Eval*KeyGen/KeySwitchGen
+     * methods; this getter has no state behind it and returns 0.
+     * @return 0
+     * @deprecated Use the levels argument of the Eval*KeyGen/KeySwitchGen methods instead.
      */
-    size_t GetKeyGenLevel() const {
-        return m_keyGenLevel;
+    size_t GetKeyGenLevel() const
+            __attribute__((deprecated("Use the levels argument of the Eval*KeyGen/KeySwitchGen methods instead"))) {
+        return 0;
     }
 
     /**
-     * @brief Setter for the level at which evaluation keys should be generated
-     * @param level the level at which evaluation keys should be generated
-     * @attention For future use
+     * @brief Deprecated: the level of evaluation keys is the levels argument of the Eval*KeyGen/KeySwitchGen
+     * methods; this setter has no effect.
+     * @param level ignored
+     * @deprecated Use the levels argument of the Eval*KeyGen/KeySwitchGen methods instead.
      */
-    void SetKeyGenLevel(size_t level) {
-        m_keyGenLevel = level;
-    }
+    void SetKeyGenLevel(size_t level)
+            __attribute__((deprecated("Use the levels argument of the Eval*KeyGen/KeySwitchGen methods instead"))) {}
 
     /**
      * @brief Getter for element params
@@ -1265,6 +1257,9 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Encodes a vector of integers into a coefficient-packed plaintext.
      *
+     * The plaintext modulus t has to be below 2^32 and every value has to lie in (-t/2, t/2]; an exception is thrown
+     * otherwise. MakePackedPlaintext has no 32-bit limit.
+     *
      * @param value           Input vector to encode.
      * @param noiseScaleDeg   Degree of the scaling factor to encode the plaintext at.
      * @param level           Encryption level for the input vector.
@@ -1384,7 +1379,9 @@ class CryptoContextImpl : public Serializable {
             OPENFHE_THROW("Input plaintext is nullptr");
         ValidateKey(publicKey);
 
-        Ciphertext<Element> ciphertext = m_scheme->Encrypt(plaintext->GetElement<Element>(), publicKey);
+        Ciphertext<Element> ciphertext = m_scheme->Encrypt(
+                isBFVRNS(m_schemeId) ? plaintext->GetCoefficientElement<Element>() : plaintext->GetElement<Element>(),
+                publicKey);
 
         if (ciphertext) {
             ciphertext->SetSlots(plaintext->GetSlots());
@@ -1421,7 +1418,9 @@ class CryptoContextImpl : public Serializable {
         //      OPENFHE_THROW( "Input plaintext is nullptr");
         ValidateKey(privateKey);
 
-        Ciphertext<Element> ciphertext = m_scheme->Encrypt(plaintext->GetElement<Element>(), privateKey);
+        Ciphertext<Element> ciphertext = m_scheme->Encrypt(
+                isBFVRNS(m_schemeId) ? plaintext->GetCoefficientElement<Element>() : plaintext->GetElement<Element>(),
+                privateKey);
 
         if (ciphertext) {
             ciphertext->SetSlots(plaintext->GetSlots());
@@ -1449,10 +1448,14 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Decrypts a ciphertext using the given private key.
      *
+     * In CKKS with NOISE_FLOODING_DECRYPT, the decryption of a ciphertext with noise scaling degree > 1 is rescaled
+     * to degree 1 before the flooding noise is added, and the plaintext has the metadata of the rescaled result.
+     *
      * @param ciphertext  Ciphertext to decrypt.
      * @param privateKey  Private key for decryption.
      * @param plaintext   Output pointer for the resulting plaintext.
      * @return Decryption result status.
+     * @throws OpenFHEException if too few RNS limbs are left for the pending rescales.
      */
     DecryptResult Decrypt(ConstCiphertext<Element>& ciphertext, const PrivateKey<Element>& privateKey,
                           Plaintext* plaintext);
@@ -1479,38 +1482,96 @@ class CryptoContextImpl : public Serializable {
      *
      * @param oldPrivateKey  Original secret key.
      * @param newPrivateKey  Target secret key.
+     * @param levels         Number of RNS limbs to drop from the generated key relative to a
+     *                       full key (0 by default). The key can only be applied to ciphertexts
+     *                       with at most (full - levels) limbs. Not supported for BFV.
      * @return New evaluation key for key switching.
      */
-    EvalKey<Element> KeySwitchGen(const PrivateKey<Element>& oldPrivateKey,
-                                  const PrivateKey<Element>& newPrivateKey) const {
+    EvalKey<Element> KeySwitchGen(const PrivateKey<Element>& oldPrivateKey, const PrivateKey<Element>& newPrivateKey,
+                                  uint32_t levels = 0) const {
         ValidateKey(oldPrivateKey);
         ValidateKey(newPrivateKey);
-        return m_scheme->KeySwitchGen(oldPrivateKey, newPrivateKey);
+        return m_scheme->KeySwitchGen(oldPrivateKey, newPrivateKey, levels);
+    }
+
+    /**
+     * @brief Creates a copy of an evaluation key with a reduced number of RNS limbs.
+     *
+     * The compressed key can only be applied to ciphertexts with at most as many limbs as the
+     * compressed key and takes less memory; key switching with it costs the same as with the
+     * full key. Not supported for BFV.
+     *
+     * @param evalKey  Evaluation key to compress.
+     * @param levels   Number of RNS limbs to drop from the Q basis of the key.
+     * @return Compressed evaluation key.
+     */
+    EvalKey<Element> CompressEvalKey(const EvalKey<Element>& evalKey, uint32_t levels) const {
+        ValidateKey(evalKey);
+        return m_scheme->CompressEvalKey(evalKey, levels);
     }
 
     /**
      * @brief Applies key switching to a ciphertext using the given evaluation key.
      *
-     * @param ciphertext  Input ciphertext.
+     * @param ciphertext  Input ciphertext; must have 2 elements (use Relinearize first otherwise).
      * @param evalKey     Evaluation key for key switching.
      * @return Ciphertext after key switching.
      */
     Ciphertext<Element> KeySwitch(ConstCiphertext<Element>& ciphertext, const EvalKey<Element>& evalKey) const {
         ValidateCiphertext(ciphertext);
         ValidateKey(evalKey);
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("KeySwitch requires a ciphertext with 2 elements; call Relinearize first");
         return m_scheme->KeySwitch(ciphertext, evalKey);
     }
 
     /**
      * @brief Applies key switching in place on the given ciphertext.
      *
-     * @param ciphertext  Ciphertext to modify.
+     * @param ciphertext  Ciphertext to modify; must have 2 elements (use Relinearize first otherwise).
      * @param evalKey     Evaluation key for key switching.
      */
     void KeySwitchInPlace(Ciphertext<Element>& ciphertext, const EvalKey<Element>& evalKey) const {
         ValidateCiphertext(ciphertext);
         ValidateKey(evalKey);
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("KeySwitchInPlace requires a ciphertext with 2 elements; call Relinearize first");
         m_scheme->KeySwitchInPlace(ciphertext, evalKey);
+    }
+
+    /**
+     * @brief Key switches a ciphertext and reduces its modulus by `levels` towers (ModReduce) in one fused
+     * operation; bit-identical to KeySwitch followed by the internal modulus reduction. Only supported with hybrid
+     * key switching.
+     *
+     * @param ciphertext  Input ciphertext; must have 2 elements (use Relinearize first otherwise).
+     * @param evalKey     Key switching key.
+     * @param levels      Number of towers to drop (the composite degree for composite scaling).
+     * @return Key switched and modulus-reduced ciphertext.
+     */
+    Ciphertext<Element> KeySwitchAndModReduce(ConstCiphertext<Element>& ciphertext, const EvalKey<Element>& evalKey,
+                                              uint32_t levels) const {
+        ValidateCiphertext(ciphertext);
+        ValidateKey(evalKey);
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("KeySwitchAndModReduce requires a ciphertext with 2 elements; call Relinearize first");
+        return m_scheme->KeySwitchAndModReduce(ciphertext, evalKey, levels);
+    }
+
+    /**
+     * @brief In-place version of KeySwitchAndModReduce.
+     *
+     * @param ciphertext  Input/output ciphertext; must have 2 elements (use Relinearize first otherwise).
+     * @param evalKey     Key switching key.
+     * @param levels      Number of towers to drop.
+     */
+    void KeySwitchAndModReduceInPlace(Ciphertext<Element>& ciphertext, const EvalKey<Element>& evalKey,
+                                      uint32_t levels) const {
+        ValidateCiphertext(ciphertext);
+        ValidateKey(evalKey);
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("KeySwitchAndModReduceInPlace requires a ciphertext with 2 elements; call Relinearize first");
+        m_scheme->KeySwitchAndModReduceInPlace(ciphertext, evalKey, levels);
     }
 
     //------------------------------------------------------------------------------
@@ -1986,9 +2047,12 @@ class CryptoContextImpl : public Serializable {
      * @brief Creates a relinearization key (for s^2) that can be used with the OpenFHE EvalMult operator
      *
      * @param key secret key
+     * @param levels number of RNS limbs to drop from the generated key relative to a full key
+     * (0 by default). The key can only be applied to ciphertexts with at most (full - levels)
+     * limbs. Not supported for BFV.
      * @note the new evaluation key is stored in cryptocontext
      */
-    void EvalMultKeyGen(const PrivateKey<Element>& key);
+    void EvalMultKeyGen(const PrivateKey<Element>& key, uint32_t levels = 0);
 
     /**
      * @brief Creates a vector evalmult keys that can be used with the OpenFHE EvalMult operator
@@ -1997,8 +2061,10 @@ class CryptoContextImpl : public Serializable {
      * @note 1st key (for s^2) is used for multiplication of ciphertexts of depth 1,
      * 2nd key (for s^3) is used for multiplication of ciphertexts of depth 2, etc.
      * A vector of new evaluation keys is stored in cryptocontext
+     * @param levels number of RNS limbs to drop from the generated keys relative to full keys
+     * (0 by default). Not supported for BFV.
      */
-    void EvalMultKeysGen(const PrivateKey<Element>& key);
+    void EvalMultKeysGen(const PrivateKey<Element>& key, uint32_t levels = 0);
 
     /**
      * @brief Homomorphic multiplication of two ciphertexts using a relinearization key.
@@ -2013,6 +2079,9 @@ class CryptoContextImpl : public Serializable {
         const auto& evalKeyVec = CryptoContextImpl<Element>::GetEvalMultKeyVector(ciphertext1->GetKeyTag());
         if (evalKeyVec.empty())
             OPENFHE_THROW("Evaluation key has not been generated for EvalMult");
+
+        if (ciphertext1->NumberCiphertextElements() > 2 || ciphertext2->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
 
         return m_scheme->EvalMult(ciphertext1, ciphertext2, evalKeyVec[0]);
     }
@@ -2031,6 +2100,9 @@ class CryptoContextImpl : public Serializable {
         if (evalKeyVec.empty())
             OPENFHE_THROW("Evaluation key has not been generated for EvalMultMutable");
 
+        if (ciphertext1->NumberCiphertextElements() > 2 || ciphertext2->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
+
         return m_scheme->EvalMultMutable(ciphertext1, ciphertext2, evalKeyVec[0]);
     }
 
@@ -2046,6 +2118,9 @@ class CryptoContextImpl : public Serializable {
         const auto& evalKeyVec = CryptoContextImpl<Element>::GetEvalMultKeyVector(ciphertext1->GetKeyTag());
         if (evalKeyVec.empty())
             OPENFHE_THROW("Evaluation key has not been generated for EvalMultMutableInPlace");
+
+        if (ciphertext1->NumberCiphertextElements() > 2 || ciphertext2->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
 
         m_scheme->EvalMultMutableInPlace(ciphertext1, ciphertext2, evalKeyVec[0]);
     }
@@ -2063,6 +2138,9 @@ class CryptoContextImpl : public Serializable {
         if (evalKeyVec.empty())
             OPENFHE_THROW("Evaluation key has not been generated for EvalSquare");
 
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
+
         return m_scheme->EvalSquare(ciphertext, evalKeyVec[0]);
     }
 
@@ -2079,6 +2157,9 @@ class CryptoContextImpl : public Serializable {
         if (evalKeyVec.empty())
             OPENFHE_THROW("Evaluation key has not been generated for EvalSquareMutable");
 
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
+
         return m_scheme->EvalSquareMutable(ciphertext, evalKeyVec[0]);
     }
 
@@ -2094,11 +2175,18 @@ class CryptoContextImpl : public Serializable {
         if (evalKeyVec.empty())
             OPENFHE_THROW("Evaluation key has not been generated for EvalSquareInPlace");
 
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
+
         m_scheme->EvalSquareInPlace(ciphertext, evalKeyVec[0]);
     }
 
     /**
      * @brief Homomorphic multiplication of two ciphertexts without relinearization.
+     *
+     * In BFV the result is in COEFFICIENT format. Results can be added to each other without format conversions,
+     * while adding a result to a ciphertext in EVALUATION format converts it to EVALUATION each time; to add one
+     * result to several ciphertexts, relinearize it first.
      *
      * @param ciphertext1  Multiplier.
      * @param ciphertext2  Multiplicand.
@@ -2381,14 +2469,18 @@ class CryptoContextImpl : public Serializable {
      *
      * @param privateKey   Private key to use for key generation.
      * @param indexList    List of automorphism indices to be computed.
+     * @param levels       Number of RNS limbs to drop from the generated keys relative to full
+     *                     keys (0 by default). The keys can only be applied to ciphertexts with
+     *                     at most (full - levels) limbs. Not supported for BFV.
      * @return Map of generated evaluation keys.
      */
-    std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> EvalAutomorphismKeyGen(
-            const PrivateKey<Element> privateKey, const std::vector<uint32_t>& indexList) const {
+    std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> EvalAutomorphismKeyGen(const PrivateKey<Element> privateKey,
+                                                                                 const std::vector<uint32_t>& indexList,
+                                                                                 uint32_t levels = 0) const {
         ValidateKey(privateKey);
         if (indexList.empty())
             OPENFHE_THROW("Input index vector is empty");
-        auto evalKeys = m_scheme->EvalAutomorphismKeyGen(privateKey, indexList);
+        auto evalKeys = m_scheme->EvalAutomorphismKeyGen(privateKey, indexList, levels);
         CryptoContextImpl<Element>::InsertEvalAutomorphismKey(evalKeys, privateKey->GetKeyTag());
         return evalKeys;
     }
@@ -2579,6 +2671,20 @@ class CryptoContextImpl : public Serializable {
     }
 
     /**
+     * @brief Scales a ciphertext down from the extended CRT basis P*Q to Q and reduces its modulus by `levels`
+     * towers (ModReduce) in one fused operation; bit-identical to KeySwitchDown followed by the internal modulus
+     * reduction. Only supported with hybrid key switching.
+     *
+     * @param ciphertext  Input ciphertext in extended basis.
+     * @param levels      Number of towers to drop (the composite degree for composite scaling).
+     * @return Scaled down and modulus-reduced ciphertext.
+     */
+    Ciphertext<Element> KeySwitchDownAndModReduce(ConstCiphertext<Element>& ciphertext, uint32_t levels) const {
+        ValidateCiphertext(ciphertext);
+        return m_scheme->KeySwitchDownAndModReduce(ciphertext, levels);
+    }
+
+    /**
      * @brief Scales down the first polynomial c0 from extended CRT basis P*Q to Q. Only supported with hybrid key switching.
      *
      * @param ciphertext  Input ciphertext in extended basis.
@@ -2606,17 +2712,24 @@ class CryptoContextImpl : public Serializable {
      *
      * @param privateKey  Private key used for key generation.
      * @param indexList   List of rotation indices.
+     * @param levels      Number of RNS limbs to drop from the generated keys relative to full
+     *                    keys (0 by default). The keys can only be applied to ciphertexts with
+     *                    at most (full - levels) limbs. Not supported for BFV.
      */
-    void EvalAtIndexKeyGen(const PrivateKey<Element> privateKey, const std::vector<int32_t>& indexList);
+    void EvalAtIndexKeyGen(const PrivateKey<Element> privateKey, const std::vector<int32_t>& indexList,
+                           uint32_t levels = 0);
 
     /**
      * @brief Generates rotation evaluation keys for a list of indices. Internally calls EvalAtIndexKeyGen.
      *
      * @param privateKey  Private key used for key generation.
      * @param indexList   List of rotation indices.
+     * @param levels      Number of RNS limbs to drop from the generated keys relative to full
+     *                    keys (0 by default). Not supported for BFV.
      */
-    void EvalRotateKeyGen(const PrivateKey<Element> privateKey, const std::vector<int32_t>& indexList) {
-        EvalAtIndexKeyGen(privateKey, indexList);
+    void EvalRotateKeyGen(const PrivateKey<Element> privateKey, const std::vector<int32_t>& indexList,
+                          uint32_t levels = 0) {
+        EvalAtIndexKeyGen(privateKey, indexList, levels);
     };
 
     /**
@@ -2649,6 +2762,9 @@ class CryptoContextImpl : public Serializable {
         auto evalKeyVec = CryptoContextImpl<Element>::GetEvalMultKeyVector(ciphertext1->GetKeyTag());
         if (evalKeyVec.empty())
             OPENFHE_THROW("Evaluation key has not been generated for EvalMult");
+
+        if (ciphertext1->NumberCiphertextElements() > 2 || ciphertext2->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
 
         return m_scheme->ComposedEvalMult(ciphertext1, ciphertext2, evalKeyVec[0]);
     }
@@ -2729,10 +2845,14 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Compresses a ciphertext by reducing its modulus to lower communication cost.
      *
+     * In BFV, decryption of a compressed ciphertext rounds in the first RNS limb q0, so the plaintext modulus t
+     * has to be at most q0/2. With a larger plaintext modulus, Compress throws.
+     *
      * @param ciphertext     Input ciphertext.
      * @param towersLeft     Number of RNS limbs to retain.
      * @param noiseScaleDeg  Noise scale degree the ciphertext is reduced to before dropping limbs (must not exceed towersLeft).
      * @return Compressed ciphertext.
+     * @throw OpenFHEException in BFV if 2t exceeds q0, or if towersLeft limbs leave no room for the noise.
      */
     Ciphertext<Element> Compress(ConstCiphertext<Element>& ciphertext, uint32_t towersLeft = 1,
                                  size_t noiseScaleDeg = 1) const {
@@ -3101,8 +3221,11 @@ class CryptoContextImpl : public Serializable {
      * @brief Generates evaluation keys required for homomorphic summation (EvalSum).
      *
      * @param privateKey  Private key used for key generation.
+     * @param levels      Number of RNS limbs to drop from the generated keys relative to full
+     *                    keys (0 by default). The keys can only be applied to ciphertexts with
+     *                    at most (full - levels) limbs. Not supported for BFV.
      */
-    void EvalSumKeyGen(const PrivateKey<Element> privateKey);
+    void EvalSumKeyGen(const PrivateKey<Element> privateKey, uint32_t levels = 0);
 
     /**
      * @brief Generates automorphism keys for EvalSumRows (only for packed encoding).
@@ -3110,11 +3233,14 @@ class CryptoContextImpl : public Serializable {
      * @param privateKey    Private key used for key generation.
      * @param rowSize       Number of slots per row in the packed matrix.
      * @param subringDim    Subring dimension (use cyclotomic order if 0).
+     * @param levels        Number of RNS limbs to drop from the generated keys relative to full
+     *                      keys (0 by default).
      * @return Map of generated evaluation keys.
      */
     std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> EvalSumRowsKeyGen(const PrivateKey<Element> privateKey,
                                                                             uint32_t rowSize = 0,
-                                                                            uint32_t subringDim = 0);
+                                                                            uint32_t subringDim = 0,
+                                                                            uint32_t levels = 0);
 
     /**
      * @brief Generates automorphism keys for EvalSumRows (only for packed encoding). Kept for backwards
@@ -3136,9 +3262,12 @@ class CryptoContextImpl : public Serializable {
      * @brief Generates automorphism keys for EvalSumCols (only for packed encoding).
      *
      * @param privateKey  Private key used for key generation.
+     * @param levels      Number of RNS limbs to drop from the generated keys relative to full
+     *                    keys (0 by default).
      * @return Map of generated evaluation keys.
      */
-    std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> EvalSumColsKeyGen(const PrivateKey<Element> privateKey);
+    std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> EvalSumColsKeyGen(const PrivateKey<Element> privateKey,
+                                                                            uint32_t levels = 0);
 
     /**
      * @brief Computes the sum of all components in a packed ciphertext vector.
@@ -3290,9 +3419,13 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Performs partial decryption as the lead decryption party (Threshold FHE).
      *
+     * In CKKS, the share of a ciphertext with noise scaling degree > 1 is rescaled to degree 1 before its noise is
+     * added, in every decryption noise mode, and has the metadata of the rescaled share.
+     *
      * @param ciphertextVec  Vector of ciphertexts to decrypt.
      * @param privateKey     Secret key share of the lead party.
      * @return Vector of partially decrypted ciphertexts.
+     * @throws OpenFHEException if too few RNS limbs are left for the pending rescales.
      */
     std::vector<Ciphertext<Element>> MultipartyDecryptLead(const std::vector<Ciphertext<Element>>& ciphertextVec,
                                                            const PrivateKey<Element> privateKey) const {
@@ -3309,9 +3442,12 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Performs partial decryption by non-lead parties in a Threshold FHE setting.
      *
+     * A CKKS ciphertext with pending rescales is handled as in MultipartyDecryptLead().
+     *
      * @param ciphertextVec  Vector of ciphertexts to decrypt.
      * @param privateKey     Secret key share of a non-lead party.
      * @return Vector of partially decrypted ciphertexts.
+     * @throws OpenFHEException if too few RNS limbs are left for the pending rescales.
      */
     std::vector<Ciphertext<Element>> MultipartyDecryptMain(const std::vector<Ciphertext<Element>>& ciphertextVec,
                                                            const PrivateKey<Element> privateKey) const {
@@ -3340,6 +3476,8 @@ class CryptoContextImpl : public Serializable {
 
     /**
      * @brief Generates a new joined evaluation key from a prior key and secret key shares (Threshold FHE).
+     * The joined key is generated over the basis of the prior key, so a prior key generated at a level
+     * (see the levels argument of KeySwitchGen) yields a joined key at that level.
      *
      * @param originalPrivateKey  Original private key.
      * @param newPrivateKey       New private key.
@@ -3381,6 +3519,8 @@ class CryptoContextImpl : public Serializable {
 
     /**
      * @brief Generates joined rotation keys from the current secret share and prior keys (Threshold FHE).
+     * Each joined key is generated over the basis of its prior key, so prior keys generated at a level
+     * (see the levels argument of EvalRotateKeyGen) yield joined keys at that level.
      *
      * @param privateKey   Secret key share.
      * @param evalKeyMap   Prior joined rotation keys.
@@ -3438,6 +3578,8 @@ class CryptoContextImpl : public Serializable {
 
     /**
      * @brief Generates a joined partial evaluation key for homomorphic multiplication from a partial key and current secret share (Threshold FHE).
+     * The joined key is generated over the basis of the partial key, so a partial key generated at a level
+     * (see the levels argument of KeySwitchGen) yields a joined key at that level.
      *
      * @param privateKey  Current secret share.
      * @param evalKey     Prior partial evaluation key.
@@ -3726,14 +3868,35 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Evaluates bootstrapping on a ciphertext using FFT-like or linear method. Supported only in CKKS.
      *
+     * In the StC-first variant (BTSlotsEncoding in EvalBootstrapSetup) with numIterations = 2 and a defaulted
+     * correction factor, the factor is lowered automatically to the two-iteration optimum
+     * (FHECKKSRNS::AUTO_ITERATION_CORRECTION_FACTOR: 8 for uniform secrets, 9 for the sparse family) for both
+     * passes, and the error scaling given by @p precision is capped at what that factor carries (calibrated
+     * for messages within the unit range). A factor set explicitly (EvalBootstrapSetup or
+     * SetCKKSBootCorrectionFactor) disables both; larger messages calibrate that way, measuring the
+     * single-iteration precision at the explicit factor.
+     *
+     * In the ModRaise-first variant, the message is scaled down by 2^-c before the modulus raise (c is the
+     * correction, see GetCKKSBootCorrection), a multiplication followed by a rescale that needs the input one
+     * level above the bottom one. The caller can apply that scaling as part of its own last computation (for
+     * instance by folding 2^-c into a plaintext or constant multiplication) and pass correctionApplied = true:
+     * the input may then be at the bottom level (or be a product one level above it with its rescale pending),
+     * and the result is scaled back up by 2^c as usual. Not available for two iterations, in the StC-first
+     * variant (which folds the correction into SlotsToCoeffs) or in the 128-bit build (no correction).
+     *
      * @param ciphertext     Input ciphertext.
      * @param numIterations  Number of Meta-BTS iterations to improve precision.
-     * @param precision      Initial bootstrapping precision (set to 0 for default; tune experimentally).
+     * @param precision      Precision of a single bootstrapping round, used by the second iteration to scale the
+     * error (measure it experimentally, minus a buffer of about 5 bits).
+     * @param correctionApplied  Whether the input has already been scaled by 2^-c (see above).
      * @return Refreshed ciphertext.
      */
     Ciphertext<Element> EvalBootstrap(ConstCiphertext<Element>& ciphertext, uint32_t numIterations = 1,
-                                      uint32_t precision = 0) const {
-        return m_scheme->EvalBootstrap(ciphertext, numIterations, precision);
+                                      uint32_t precision = 0, bool correctionApplied = false) const {
+        if (ciphertext->NumberCiphertextElements() > 2)
+            OPENFHE_THROW("Ciphertext should be relinearized before.");
+
+        return m_scheme->EvalBootstrap(ciphertext, numIterations, precision, correctionApplied);
     }
 
     /**
@@ -3774,9 +3937,10 @@ class CryptoContextImpl : public Serializable {
      *
      * The message is embedded into half of the series period (t = m/2), so the input must lie in [-1/2, 1/2)
      * and @p coefficients must be the Fourier extension of the target function over that domain. The result
-     * is 2*Re(c_0 + sum_{j>=1} c_j exp(2*Pi*i*j*t)) and is therefore always real-valued: with CKKSDataType
-     * COMPLEX the imaginary part of each input slot is discarded and the output slots have zero imaginary
-     * part. Use CKKSDataType REAL unless complex intermediates are needed elsewhere in the computation.
+     * is 2*Re(c_0 + sum_{j>=1} c_j exp(2*Pi*i*j*t)), applied slot-wise. With CKKSDataType REAL it is applied
+     * to the (real) slot values. With CKKSDataType COMPLEX it is applied to the real and imaginary parts
+     * separately (a slot a + ib yields f(a) + i f(b)), which processes two ciphertexts instead of one, so use
+     * CKKSDataType REAL unless complex values are needed.
      *
      * @param ciphertext    Input ciphertext, with slot values in [-1/2, 1/2).
      * @param coefficients  Fourier coefficients c_j of the target function, c_0 first.
@@ -3845,14 +4009,25 @@ class CryptoContextImpl : public Serializable {
      * @param depthLeveledComputation  Depth reserved for a leveled computation between EvalFBTNoDecoding and
      *                                 EvalHomDecoding.
      * @param order                    Order of the trigonometric Hermite interpolation (1, 2 or 3).
+     * @param numValues                Number of values encrypted in the RLWE input (0 = as many as the slots
+     *                                 hold: N for full packing, numSlots for sparse packing). With full packing,
+     *                                 more than N/2 values occupy both coefficient halves and two ciphertexts
+     *                                 are processed; N/2 values occupy the lower half and one ciphertext is
+     *                                 processed, at half the cost of the modular reduction and the look-up table.
+     *                                 The layout does not depend on the CKKS data type. With more than N/2 values,
+     *                                 the imaginary parts of the slots carry data, so set CKKSDataType COMPLEX if
+     *                                 complex plaintexts are encoded or the CKKS ciphertext is decrypted before
+     *                                 EvalHomDecoding (REAL encoding zeroes the imaginary parts and REAL
+     *                                 decryption treats them as noise).
      */
     template <typename VectorDataType>
     void EvalFBTSetup(const std::vector<VectorDataType>& coeffs, uint32_t numSlots, const BigInteger& PIn,
                       const BigInteger& POut, const BigInteger& Bigq, const PublicKey<DCRTPoly>& pubKey,
                       const std::vector<uint32_t>& dim1, const std::vector<uint32_t>& levelBudget,
-                      uint32_t lvlsAfterBoot = 0, uint32_t depthLeveledComputation = 0, size_t order = 1) {
+                      uint32_t lvlsAfterBoot = 0, uint32_t depthLeveledComputation = 0, size_t order = 1,
+                      uint32_t numValues = 0) {
         m_scheme->EvalFBTSetup(*this, coeffs, numSlots, PIn, POut, Bigq, pubKey, dim1, levelBudget, lvlsAfterBoot,
-                               depthLeveledComputation, order);
+                               depthLeveledComputation, order, numValues);
     }
 
     /**
@@ -4010,7 +4185,23 @@ class CryptoContextImpl : public Serializable {
     }
 
     /**
+     * @brief Gets the correction c of ModRaise-first CKKS bootstrapping: the exponent of the scaling 2^-c applied
+     *        to the message before the modulus raise, i.e., the correction factor minus log2(q0 / scaling factor),
+     *        or 0 when the latter is larger (as with composite scaling). This is the scaling a caller applies
+     *        itself when passing correctionApplied = true to EvalBootstrap. Supported only in CKKS.
+     *
+     * @return The correction.
+     */
+    uint32_t GetCKKSBootCorrection() const {
+        return m_scheme->GetCKKSBootCorrection(GetCryptoParameters());
+    }
+
+    /**
      * @brief Sets the correction factor of CKKS bootstrapping. Supported only in CKKS.
+     *
+     * Marks the factor as a user override: StC-first bootstrapping applies it at runtime (lowered relative to the
+     * factor folded at setup; raising it requires a new EvalBootstrapSetup), and the automatic two-iteration
+     * lowering is disabled in its favor (see EvalBootstrap).
      *
      * @param cf  The correction factor.
      */
@@ -4058,6 +4249,9 @@ class CryptoContextImpl : public Serializable {
      *
      * @param keyPair  CKKS key pair.
      * @param lwesk    FHEW secret key.
+     *
+     * @throws OpenFHEException if the multiplicative depth of the cryptocontext is below 1 for FIXEDMANUAL and
+     *         FIXEDAUTO, or below 2 for FLEXIBLEAUTO and FLEXIBLEAUTOEXT.
      */
     void EvalCKKStoFHEWKeyGen(const KeyPair<Element>& keyPair, ConstLWEPrivateKey& lwesk) {
         VerifyCKKSScheme(__func__);
@@ -4076,6 +4270,9 @@ class CryptoContextImpl : public Serializable {
      *        the CKKS and FHEW cryptocontexts
      *
      * @param scale  Scaling factor for the linear transform matrix.
+     *
+     * @throws OpenFHEException if the multiplicative depth of the cryptocontext is below 1 for FIXEDMANUAL and
+     *         FIXEDAUTO, or below 2 for FLEXIBLEAUTO and FLEXIBLEAUTOEXT.
      */
     void EvalCKKStoFHEWPrecompute(double scale = 1.0) {
         VerifyCKKSScheme(__func__);
@@ -4086,9 +4283,12 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief Switches a CKKS ciphertext to a vector of FHEW ciphertexts.
      *
-     * @param ciphertext  Input CKKS ciphertext.
+     * @param ciphertext  Input CKKS ciphertext. It must have 1 unused level for FIXEDMANUAL and FIXEDAUTO, or 2 for
+     *                    FLEXIBLEAUTO and FLEXIBLEAUTOEXT.
      * @param numCtxts    Number of coefficients to extract (defaults to number of slots if 0).
      * @return Vector of LWE ciphertexts.
+     *
+     * @throws OpenFHEException if the ciphertext is empty or has fewer unused levels than required.
      */
     std::vector<std::shared_ptr<LWECiphertextImpl>> EvalCKKStoFHEW(ConstCiphertext<Element>& ciphertext,
                                                                    uint32_t numCtxts = 0) {
@@ -4191,6 +4391,9 @@ class CryptoContextImpl : public Serializable {
      *
      * @param keyPair  CKKS key pair.
      * @param lwesk    FHEW secret key.
+     *
+     * @throws OpenFHEException if the multiplicative depth of the cryptocontext is below 1 for FIXEDMANUAL and
+     *         FIXEDAUTO, or below 2 for FLEXIBLEAUTO and FLEXIBLEAUTOEXT.
      */
     void EvalSchemeSwitchingKeyGen(const KeyPair<Element>& keyPair, ConstLWEPrivateKey& lwesk) {
         VerifyCKKSScheme(__func__);
@@ -4364,15 +4567,12 @@ class CryptoContextImpl : public Serializable {
      *
      * @param keyTag secret key tag
      * @param indices set of specific indices to check the key map against
+     * @param minNumTowers keys with fewer towers than this are treated as missing
      * @return indices that do not have automorphism keys associated with
      */
     static std::set<uint32_t> GetEvalAutomorphismNoKeyIndices(const std::string& keyTag,
-                                                              const std::set<uint32_t>& indices) {
-        std::set<uint32_t> existingIndices{CryptoContextImpl<Element>::GetExistingEvalAutomorphismKeyIndices(keyTag)};
-        // if no index found for the given keyTag, then the entire set "indices" is returned
-        return (existingIndices.empty()) ? indices :
-                                           CryptoContextImpl<Element>::GetUniqueValues(existingIndices, indices);
-    }
+                                                              const std::set<uint32_t>& indices,
+                                                              uint32_t minNumTowers = 0);
 
     /**
      * @brief Returns automorphism indices for all existing evaluation keys.
