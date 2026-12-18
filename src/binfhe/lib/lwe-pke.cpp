@@ -49,10 +49,8 @@ namespace lbcrypto {
 
 // the main rounding operation used in ModSwitch (as described in Section 3 of
 // https://eprint.iacr.org/2014/816) The idea is that Round(x) = 0.5 + Floor(x)
-static inline NativeInteger RoundqQ(NativeInteger v, NativeInteger q, NativeInteger Q) {
-    return NativeInteger(static_cast<BasicInteger>(
-                                 std::floor(0.5 + v.ConvertToDouble() * q.ConvertToDouble() / Q.ConvertToDouble())))
-            .Mod(q);
+static inline NativeInteger RoundqQ(const NativeInteger& v, const NativeInteger& q, const NativeInteger& Q) {
+    return v.MultiplyAndRound(q, Q).Mod(q);
 }
 
 LWEPrivateKey LWEEncryptionScheme::KeyGen(uint32_t size, NativeInteger modulus) const {
