@@ -229,7 +229,7 @@ are permitted. Sample voting topics are as follows (but are not limited to this 
 * Modifications of these governance procedures (including
   permanently modifying these lists of sample voting topics).
 * Adding/removing Steering team members Spending project funds
-* Adding/removing people with commit rights to GitLab repositories
+* Adding/removing people with commit rights to GitHub repositories
 * Adding/removing moderators of OpenFHE online groups and forums
 * Adding/removing people to private communication channels
 * Adding/removing people with rights to post as OpenFHE on social
