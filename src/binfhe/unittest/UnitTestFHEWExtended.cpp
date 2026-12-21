@@ -330,6 +330,37 @@ TEST(UNITTestFHEWExtended, MethodKeyDistCrossProduct) {
     }
 }
 
+#if NATIVEINT != 32
+TEST(UNITTestFHEWExtended, KeySwitchingModulusAbove31Bits) {
+    const std::vector<std::pair<BINGATE, int (*)(int, int)>> gates{
+            {OR, [](int a, int b) { return a | b; }},        {AND, [](int a, int b) { return a & b; }},
+            {NOR, [](int a, int b) { return 1 - (a | b); }}, {NAND, [](int a, int b) { return 1 - (a & b); }},
+            {XOR, [](int a, int b) { return a ^ b; }},       {XNOR, [](int a, int b) { return 1 - (a ^ b); }}};
+
+    for (uint32_t QBits : {32u, 33u}) {
+        const auto Q = LastPrime<NativeInteger>(QBits, 1024);
+        ASSERT_TRUE((Q.ConvertToInt<uint64_t>() >> 31) & 1) << "Q = " << Q;
+        for (auto method : {AP, LMKCDEY}) {
+            auto cc = BinFHEContext();
+            cc.GenerateBinFHEContext(64, 512, 512, Q, 3.19, 2, 512, 23, UNIFORM_TERNARY, method, 9);
+            ASSERT_EQ(Q, cc.GetParams()->GetLWEParams()->GetqKS());
+            auto sk = cc.KeyGen();
+            cc.BTKeyGen(sk);
+            for (int m1 = 0; m1 < 2; ++m1) {
+                for (int m2 = 0; m2 < 2; ++m2) {
+                    for (const auto& g : gates) {
+                        LWEPlaintext r;
+                        cc.Decrypt(sk, cc.EvalBinGate(g.first, cc.Encrypt(sk, m1), cc.Encrypt(sk, m2)), &r);
+                        EXPECT_EQ(g.second(m1, m2), r)
+                                << method << " qKS " << Q << " gate " << g.first << " on " << m1 << m2;
+                    }
+                }
+            }
+        }
+    }
+}
+#endif
+
 TEST(UNITTestFHEWExtended, GinxKeyGenRejectsNonTernarySecret) {
     auto cc = BinFHEContext();
     cc.GenerateBinFHEContext(ToyParams(UNIFORM_TERNARY), GINX);
