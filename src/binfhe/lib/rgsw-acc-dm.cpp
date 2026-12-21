@@ -43,7 +43,7 @@ namespace lbcrypto {
 RingGSWACCKey RingGSWAccumulatorDM::KeyGenAcc(const std::shared_ptr<RingGSWCryptoParams>& params,
                                               const NativePoly& skNTT, ConstLWEPrivateKey& LWEsk) const {
     auto sv{LWEsk->GetElement()};
-    auto mod{sv.GetModulus().ConvertToInt<int32_t>()};
+    auto mod{sv.GetModulus().ConvertToInt<int64_t>()};
     auto modHalf{mod >> 1};
     uint32_t n(sv.GetLength());
     params->VerifyBaseGCoverage(n);
@@ -56,7 +56,7 @@ RingGSWACCKey RingGSWAccumulatorDM::KeyGenAcc(const std::shared_ptr<RingGSWCrypt
         for (size_t k = 0; k < digitsR.size(); ++k) {
             const int32_t extent = params->GetDigitExtentR(k);
             for (int32_t j = 1; j < extent; ++j) {
-                auto s{sv[i].ConvertToInt<int32_t>()};
+                auto s{sv[i].ConvertToInt<int64_t>()};
                 (*ek)[i][j][k] = KeyGenDM(params, skNTT,
                                           (s > modHalf ? s - mod : s) * j * digitsR[k].ConvertToInt<int32_t>(), i);
             }
@@ -69,7 +69,7 @@ RingGSWACCKey RingGSWAccumulatorDM::KeyGenAcc(const std::shared_ptr<RingGSWCrypt
 RingGSWACCKey32 RingGSWAccumulatorDM::KeyGenAcc32(const std::shared_ptr<RingGSWCryptoParams>& params,
                                                   const NativePoly& skNTT, ConstLWEPrivateKey& LWEsk) const {
     auto sv{LWEsk->GetElement()};
-    auto mod{sv.GetModulus().ConvertToInt<int32_t>()};
+    auto mod{sv.GetModulus().ConvertToInt<int64_t>()};
     auto modHalf{mod >> 1};
     uint32_t n(sv.GetLength());
     params->VerifyBaseGCoverage(n);
@@ -87,7 +87,7 @@ RingGSWACCKey32 RingGSWAccumulatorDM::KeyGenAcc32(const std::shared_ptr<RingGSWC
         for (size_t k = 0; k < digitsR.size(); ++k) {
             const int32_t extent = params->GetDigitExtentR(k);
             for (int32_t j = 1; j < extent; ++j) {
-                auto s{sv[i].ConvertToInt<int32_t>()};
+                auto s{sv[i].ConvertToInt<int64_t>()};
                 const auto mono =
                         MonomialOf(params, (s > modHalf ? s - mod : s) * j * digitsR[k].ConvertToInt<int32_t>());
                 acc->SetEvalKey(i, j, k, RGSWEncrypt(params, polyParams32, skNTT32, dgg32, i, mono));

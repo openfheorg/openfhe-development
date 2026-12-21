@@ -42,7 +42,7 @@ namespace lbcrypto {
 RingGSWACCKey RingGSWAccumulatorLMKCDEY::KeyGenAcc(const std::shared_ptr<RingGSWCryptoParams>& params,
                                                    const NativePoly& skNTT, ConstLWEPrivateKey& LWEsk) const {
     auto sv{LWEsk->GetElement()};
-    auto mod{sv.GetModulus().ConvertToInt<int32_t>()};
+    auto mod{sv.GetModulus().ConvertToInt<int64_t>()};
     auto modHalf{mod >> 1};
     uint32_t N{params->GetN()};
     size_t n{sv.GetLength()};
@@ -56,7 +56,7 @@ RingGSWACCKey RingGSWAccumulatorLMKCDEY::KeyGenAcc(const std::shared_ptr<RingGSW
 
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(n))
     for (size_t i = 0; i < n; ++i) {
-        auto s{sv[i].ConvertToInt<int32_t>()};
+        auto s{sv[i].ConvertToInt<int64_t>()};
         (*ek)[0][0][i] = KeyGenLMKCDEY(params, skNTT, s > modHalf ? s - mod : s, i);
     }
 
@@ -75,7 +75,7 @@ RingGSWACCKey RingGSWAccumulatorLMKCDEY::KeyGenAcc(const std::shared_ptr<RingGSW
 RingGSWACCKey32 RingGSWAccumulatorLMKCDEY::KeyGenAcc32(const std::shared_ptr<RingGSWCryptoParams>& params,
                                                        const NativePoly& skNTT, ConstLWEPrivateKey& LWEsk) const {
     auto sv{LWEsk->GetElement()};
-    auto mod{sv.GetModulus().ConvertToInt<int32_t>()};
+    auto mod{sv.GetModulus().ConvertToInt<int64_t>()};
     auto modHalf{mod >> 1};
     uint32_t N{params->GetN()};
     size_t n{sv.GetLength()};
@@ -90,7 +90,7 @@ RingGSWACCKey32 RingGSWAccumulatorLMKCDEY::KeyGenAcc32(const std::shared_ptr<Rin
 
     #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(n))
     for (size_t i = 0; i < n; ++i) {
-        auto s{sv[i].ConvertToInt<int32_t>()};
+        auto s{sv[i].ConvertToInt<int64_t>()};
         const auto mono = MonomialOf(params, s > modHalf ? s - mod : s);
         acc->SetEvalKey(0, 0, i, RGSWEncrypt(params, polyParams32, skNTT32, dgg32, i, mono));
     }
