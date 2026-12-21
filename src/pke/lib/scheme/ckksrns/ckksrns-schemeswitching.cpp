@@ -174,10 +174,8 @@ namespace lbcrypto {
 // Key and modulus switch and extraction methods
 //------------------------------------------------------------------------------
 
-static NativeInteger RoundqQAlter(NativeInteger v, NativeInteger q, NativeInteger Q) {
-    return NativeInteger(static_cast<BasicInteger>(
-                                 std::floor(0.5 + v.ConvertToDouble() * q.ConvertToDouble() / Q.ConvertToDouble())))
-            .Mod(q);
+static NativeInteger RoundqQAlter(const NativeInteger& v, const NativeInteger& q, const NativeInteger& Q) {
+    return v.MultiplyAndRound(q, Q).Mod(q);
 }
 
 namespace {

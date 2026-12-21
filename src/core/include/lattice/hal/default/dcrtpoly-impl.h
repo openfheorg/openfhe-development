@@ -688,11 +688,9 @@ void DCRTPolyImpl<VecType>::SetValuesModSwitch(const DCRTPolyImpl& element, cons
     input.SetFormat(Format::COEFFICIENT);
     NativeVector tmp(N);
     tmp.SetModulus(modulus);
-    auto Qmod_double{modulus.ConvertToDouble() / element.GetModulus().ConvertToDouble()};
-    for (uint32_t j = 0; j < N; ++j) {
-        tmp[j] = NativeInteger(static_cast<BasicInteger>(std::floor(0.5 + input[j].ConvertToDouble() * Qmod_double)))
-                         .Mod(modulus);
-    }
+    const NativeInteger Q{input.GetModulus()};
+    for (uint32_t j = 0; j < N; ++j)
+        tmp[j] = input[j].MultiplyAndRound(modulus, Q).Mod(modulus);
     m_vectors[0].SetValues(std::move(tmp), Format::COEFFICIENT);
 }
 
