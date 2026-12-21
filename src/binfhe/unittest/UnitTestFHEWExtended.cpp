@@ -35,6 +35,7 @@
 #include <memory>
 #include <random>
 #include <sstream>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -331,12 +332,25 @@ TEST(UNITTestFHEWExtended, MethodKeyDistCrossProduct) {
 }
 
 #if NATIVEINT != 32
-TEST(UNITTestFHEWExtended, KeySwitchingModulusAbove31Bits) {
+// Evaluates every two-input gate on every input pair and compares with the truth table
+static void ExpectGateTruthTables(const BinFHEContext& cc, ConstLWEPrivateKey& sk, const std::string& msg) {
     const std::vector<std::pair<BINGATE, int (*)(int, int)>> gates{
             {OR, [](int a, int b) { return a | b; }},        {AND, [](int a, int b) { return a & b; }},
             {NOR, [](int a, int b) { return 1 - (a | b); }}, {NAND, [](int a, int b) { return 1 - (a & b); }},
             {XOR, [](int a, int b) { return a ^ b; }},       {XNOR, [](int a, int b) { return 1 - (a ^ b); }}};
 
+    for (int m1 = 0; m1 < 2; ++m1) {
+        for (int m2 = 0; m2 < 2; ++m2) {
+            for (const auto& g : gates) {
+                LWEPlaintext r;
+                cc.Decrypt(sk, cc.EvalBinGate(g.first, cc.Encrypt(sk, m1), cc.Encrypt(sk, m2)), &r);
+                EXPECT_EQ(g.second(m1, m2), r) << msg << " gate " << g.first << " on " << m1 << m2;
+            }
+        }
+    }
+}
+
+TEST(UNITTestFHEWExtended, KeySwitchingModulusAbove31Bits) {
     for (uint32_t QBits : {32u, 33u}) {
         const auto Q = LastPrime<NativeInteger>(QBits, 1024);
         ASSERT_TRUE((Q.ConvertToInt<uint64_t>() >> 31) & 1) << "Q = " << Q;
@@ -346,17 +360,29 @@ TEST(UNITTestFHEWExtended, KeySwitchingModulusAbove31Bits) {
             ASSERT_EQ(Q, cc.GetParams()->GetLWEParams()->GetqKS());
             auto sk = cc.KeyGen();
             cc.BTKeyGen(sk);
-            for (int m1 = 0; m1 < 2; ++m1) {
-                for (int m2 = 0; m2 < 2; ++m2) {
-                    for (const auto& g : gates) {
-                        LWEPlaintext r;
-                        cc.Decrypt(sk, cc.EvalBinGate(g.first, cc.Encrypt(sk, m1), cc.Encrypt(sk, m2)), &r);
-                        EXPECT_EQ(g.second(m1, m2), r)
-                                << method << " qKS " << Q << " gate " << g.first << " on " << m1 << m2;
-                    }
-                }
-            }
+            std::ostringstream msg;
+            msg << method << " qKS " << Q;
+            ExpectGateTruthTables(cc, sk, msg.str());
         }
+    }
+}
+
+// The same with a 27-bit Q, so that the refreshing key is generated in its 32-bit form. The
+// switching key stays 64-bit, since qKS is above MAX_MODULUS_SIZE32 bits.
+TEST(UNITTestFHEWExtended, KeySwitchingModulusAbove31BitsInternal32) {
+    // a prime: a qKS that is a multiple of q would hide a truncation, since the exponent is reduced modulo q
+    const uint32_t qKS = 4294967291u;
+    const BinFHEContextParams params{27, 1024, 64, 512, qKS, 32, 512, 23, 9, UNIFORM_TERNARY, 3.19, {}};
+    for (auto method : {AP, LMKCDEY}) {
+        auto cc = BinFHEContext();
+        cc.GenerateBinFHEContext(params, method);
+        ASSERT_EQ(NativeInteger(qKS), cc.GetParams()->GetLWEParams()->GetqKS());
+        auto sk = cc.KeyGen();
+        cc.BTKeyGen(sk, SYM_ENCRYPT, /*internal32=*/true);
+        ASSERT_NE(nullptr, cc.GetBTKey().BSkey32) << method << " the refreshing key should be 32-bit";
+        std::ostringstream msg;
+        msg << method << " qKS " << qKS;
+        ExpectGateTruthTables(cc, sk, msg.str());
     }
 }
 #endif
