@@ -44,40 +44,40 @@ static constexpr size_t charPtm = (1 << 8);
 static constexpr uint32_t CHARMARKER = (1 << 7);
 
 bool StringEncoding::Encode() {
-    if (this->m_isEncoded)
+    if (m_isEncoded)
         return true;
-    auto mod = this->m_encodingParams->GetPlaintextModulus();
+    auto mod = m_encodingParams->GetPlaintextModulus();
 
     if (mod != 256) {
         OPENFHE_THROW("Plaintext modulus must be " + std::to_string(charPtm) + " for string encoding");
     }
 
-    if (this->m_typeFlag == IsNativePoly) {
-        this->m_encodedNativeVector.SetValuesToZero();
+    if (m_typeFlag == IsNativePoly) {
+        m_encodedNativeVector.SetValuesToZero();
         size_t i = 0;
-        for (; i < m_ptx.size() && i < this->m_encodedNativeVector.GetLength(); i++) {
-            this->m_encodedNativeVector[i] = static_cast<uint32_t>(m_ptx[i]);
+        for (; i < m_ptx.size() && i < m_encodedNativeVector.GetLength(); i++) {
+            m_encodedNativeVector[i] = static_cast<uint32_t>(m_ptx[i]);
         }
-        for (; i < this->m_encodedNativeVector.GetLength(); i++) {
-            this->m_encodedNativeVector[i] = CHARMARKER;
+        for (; i < m_encodedNativeVector.GetLength(); i++) {
+            m_encodedNativeVector[i] = CHARMARKER;
         }
     } else {
-        this->m_encodedVector.SetValuesToZero();
+        m_encodedVector.SetValuesToZero();
         size_t i = 0;
-        for (; i < m_ptx.size() && i < this->m_encodedVector.GetLength(); i++) {
-            this->m_encodedVector[i] = static_cast<uint32_t>(m_ptx[i]);
+        for (; i < m_ptx.size() && i < m_encodedVector.GetLength(); i++) {
+            m_encodedVector[i] = static_cast<uint32_t>(m_ptx[i]);
         }
-        for (; i < this->m_encodedVector.GetLength(); i++) {
-            this->m_encodedVector[i] = CHARMARKER;
+        for (; i < m_encodedVector.GetLength(); i++) {
+            m_encodedVector[i] = CHARMARKER;
         }
     }
 
-    if (this->m_typeFlag == IsDCRTPoly) {
-        this->m_encodedVectorDCRT = this->m_encodedVector;
-        this->m_encodedVectorDCRT.SetFormat(Format::EVALUATION);
+    if (m_typeFlag == IsDCRTPoly) {
+        m_encodedVectorDCRT = m_encodedVector;
+        m_encodedVectorDCRT.SetFormat(Format::EVALUATION);
     }
 
-    this->m_isEncoded = true;
+    m_isEncoded = true;
     return true;
 }
 
@@ -93,16 +93,16 @@ static void fillPlaintext(const P& poly, std::string& str, const PlaintextModulu
 }
 
 bool StringEncoding::Decode() {
-    auto mod = this->m_encodingParams->GetPlaintextModulus();
+    auto mod = m_encodingParams->GetPlaintextModulus();
 
-    if (this->m_typeFlag == IsNativePoly) {
-        fillPlaintext(this->m_encodedNativeVector, this->m_ptx, mod);
+    if (m_typeFlag == IsNativePoly) {
+        fillPlaintext(m_encodedNativeVector, m_ptx, mod);
         // clears the values containing information about the noise
-        this->m_encodedNativeVector.SetValuesToZero();
+        m_encodedNativeVector.SetValuesToZero();
     } else {
-        fillPlaintext(this->m_encodedVector, this->m_ptx, mod);
+        fillPlaintext(m_encodedVector, m_ptx, mod);
         // clears the values containing information about the noise
-        this->m_encodedVector.SetValuesToZero();
+        m_encodedVector.SetValuesToZero();
     }
 
     return true;

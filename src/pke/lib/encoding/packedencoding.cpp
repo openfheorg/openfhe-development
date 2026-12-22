@@ -73,11 +73,11 @@ bool IsRootForOrder(const NativeInteger& root, uint32_t m, const NativeInteger& 
 }  // namespace
 
 bool PackedEncoding::Encode() {
-    if (this->m_isEncoded)
+    if (m_isEncoded)
         return true;
-    auto mod = this->m_encodingParams->GetPlaintextModulus();
+    auto mod = m_encodingParams->GetPlaintextModulus();
 
-    if ((this->m_typeFlag == IsNativePoly) || (this->m_typeFlag == IsDCRTPoly)) {
+    if ((m_typeFlag == IsNativePoly) || (m_typeFlag == IsDCRTPoly)) {
         NativeVector tempVector = NativeVector(this->GetElementRingDimension(), mod);
 
         NativeInteger originalSF = m_scalingFactorInt;
@@ -106,8 +106,8 @@ bool PackedEncoding::Encode() {
             tempVector.ModMulEq(m_scalingFactorInt);
         }
 
-        if (this->m_typeFlag == IsNativePoly) {
-            const NativeInteger& q = this->m_encodedNativeVector.GetModulus();
+        if (m_typeFlag == IsNativePoly) {
+            const NativeInteger& q = m_encodedNativeVector.GetModulus();
             if (q < NativeInteger(mod)) {
                 OPENFHE_THROW(
                         "the plaintext modulus size is larger than the size of "
@@ -115,12 +115,12 @@ bool PackedEncoding::Encode() {
             }
 
             // Calls the inverse NTT mod plaintext modulus
-            this->PackNativeVector(this->m_encodingParams->GetPlaintextModulus(),
-                                   this->m_encodedNativeVector.GetCyclotomicOrder(), &tempVector);
+            this->PackNativeVector(m_encodingParams->GetPlaintextModulus(), m_encodedNativeVector.GetCyclotomicOrder(),
+                                   &tempVector);
             tempVector.SetModulus(q);
-            this->m_encodedNativeVector.SetValues(std::move(tempVector), Format::COEFFICIENT);
+            m_encodedNativeVector.SetValues(std::move(tempVector), Format::COEFFICIENT);
         } else {
-            const NativeInteger& q = this->m_encodedVectorDCRT.GetParams()->GetParams()[0]->GetModulus();
+            const NativeInteger& q = m_encodedVectorDCRT.GetParams()->GetParams()[0]->GetModulus();
             if (q < NativeInteger(mod)) {
                 OPENFHE_THROW(
                         "the plaintext modulus size is larger than the size of "
@@ -129,14 +129,14 @@ bool PackedEncoding::Encode() {
             }
 
             // Calls the inverse NTT mod plaintext modulus
-            this->PackNativeVector(this->m_encodingParams->GetPlaintextModulus(),
-                                   this->m_encodedVectorDCRT.GetCyclotomicOrder(), &tempVector);
+            this->PackNativeVector(m_encodingParams->GetPlaintextModulus(), m_encodedVectorDCRT.GetCyclotomicOrder(),
+                                   &tempVector);
             // Switches from plaintext modulus to the modulus of the first RNS limb
             tempVector.SetModulus(q);
             NativePoly firstElement = this->GetElement<DCRTPoly>().GetElementAtIndex(0);
             firstElement.SetValues(std::move(tempVector), Format::COEFFICIENT);
 
-            const std::shared_ptr<ILDCRTParams<BigInteger>> params = this->m_encodedVectorDCRT.GetParams();
+            const std::shared_ptr<ILDCRTParams<BigInteger>> params = m_encodedVectorDCRT.GetParams();
             const std::vector<std::shared_ptr<ILNativeParams>>& nativeParams = params->GetParams();
 
             // Sets the values for all other RNS limbs
@@ -150,12 +150,12 @@ bool PackedEncoding::Encode() {
                 }
                 NativePoly tempPoly(nativeParams[j], Format::COEFFICIENT);
                 tempPoly.SetValues(std::move(values), Format::COEFFICIENT);
-                this->m_encodedVectorDCRT.SetElementAtIndex(j, std::move(tempPoly));
+                m_encodedVectorDCRT.SetElementAtIndex(j, std::move(tempPoly));
             }
             // Setting the first limb at the end make sure firstElement is available during the main loop
-            this->m_encodedVectorDCRT.SetElementAtIndex(0, std::move(firstElement));
-            this->m_encodedVectorDCRT.SetFormat(Format::EVALUATION);
-            this->m_towersFromFirst = true;
+            m_encodedVectorDCRT.SetElementAtIndex(0, std::move(firstElement));
+            m_encodedVectorDCRT.SetFormat(Format::EVALUATION);
+            m_towersFromFirst = true;
         }
     } else {
         BigVector temp(this->GetElementRingDimension(), BigInteger(this->GetElementModulus()));
@@ -188,24 +188,24 @@ bool PackedEncoding::Encode() {
 
         // ilVector coefficients are packed and resulting ilVector is in COEFFICIENT
         // form.
-        this->Pack(&this->GetElement<Poly>(), this->m_encodingParams->GetPlaintextModulus());
+        this->Pack(&this->GetElement<Poly>(), m_encodingParams->GetPlaintextModulus());
     }
 
-    this->m_isEncoded = true;
+    m_isEncoded = true;
     return true;
 }
 
 bool PackedEncoding::Decode() {
-    auto ptm = this->m_encodingParams->GetPlaintextModulus();
+    auto ptm = m_encodingParams->GetPlaintextModulus();
 
-    if ((this->m_typeFlag == IsNativePoly) || (this->m_typeFlag == IsDCRTPoly)) {
+    if ((m_typeFlag == IsNativePoly) || (m_typeFlag == IsDCRTPoly)) {
         NativeInteger scfInv = m_scalingFactorInt.ModInverse(ptm);
-        if (this->m_typeFlag == IsNativePoly) {
+        if (m_typeFlag == IsNativePoly) {
             this->Unpack(&this->GetElement<NativePoly>(), ptm);
             NativePoly firstElement = m_encodedNativeVector;
             firstElement = firstElement.Times(scfInv);
             firstElement = firstElement.Mod(ptm);
-            FillVec(firstElement, ptm, this->m_value);
+            FillVec(firstElement, ptm, m_value);
             // clears the values containing information about the noise
             this->GetElement<NativePoly>().SetValuesToZero();
         } else {
@@ -213,13 +213,13 @@ bool PackedEncoding::Decode() {
             this->Unpack(&firstElement, ptm);
             firstElement = firstElement.Times(scfInv);
             firstElement = firstElement.Mod(ptm);
-            FillVec(firstElement, ptm, this->m_value);
+            FillVec(firstElement, ptm, m_value);
             // clears the values containing information about the noise
             this->GetElement<DCRTPoly>().SetValuesToZero();
         }
     } else {
         this->Unpack(&this->GetElement<Poly>(), ptm);
-        FillVec(this->m_encodedVector, ptm, this->m_value);
+        FillVec(m_encodedVector, ptm, m_value);
         // clears the values containing information about the noise
         this->GetElement<Poly>().SetValuesToZero();
     }

@@ -70,45 +70,45 @@ static inline void encodeVec(P& poly, const PlaintextModulus& mod, int64_t lb, i
 }
 
 bool CoefPackedEncoding::Encode() {
-    if (this->m_isEncoded)
+    if (m_isEncoded)
         return true;
 
-    PlaintextModulus mod = this->m_encodingParams->GetPlaintextModulus();
+    PlaintextModulus mod = m_encodingParams->GetPlaintextModulus();
     NativeInteger originalSF = m_scalingFactorInt;
     for (size_t j = 1; j < m_noiseScaleDeg; j++) {
         m_scalingFactorInt = m_scalingFactorInt.ModMul(originalSF, mod);
     }
 
-    if (this->m_typeFlag == IsNativePoly) {
-        encodeVec(this->m_encodedNativeVector, mod, LowBound(), HighBound(), this->m_value, this->GetSchemeID());
+    if (m_typeFlag == IsNativePoly) {
+        encodeVec(m_encodedNativeVector, mod, LowBound(), HighBound(), m_value, this->GetSchemeID());
         m_encodedNativeVector = m_encodedNativeVector.Times(m_scalingFactorInt);
     } else {
-        encodeVec(this->m_encodedVector, mod, LowBound(), HighBound(), this->m_value, this->GetSchemeID());
+        encodeVec(m_encodedVector, mod, LowBound(), HighBound(), m_value, this->GetSchemeID());
 
-        if (this->m_typeFlag == IsDCRTPoly) {
-            this->m_encodedVectorDCRT = this->m_encodedVector;
+        if (m_typeFlag == IsDCRTPoly) {
+            m_encodedVectorDCRT = m_encodedVector;
             m_encodedVectorDCRT = m_encodedVectorDCRT.Times(m_scalingFactorInt);
-            this->m_encodedVectorDCRT.SetFormat(Format::EVALUATION);
+            m_encodedVectorDCRT.SetFormat(Format::EVALUATION);
         }
     }
 
-    this->m_isEncoded = true;
+    m_isEncoded = true;
     return true;
 }
 
 bool CoefPackedEncoding::Decode() {
-    PlaintextModulus mod = this->m_encodingParams->GetPlaintextModulus();
+    PlaintextModulus mod = m_encodingParams->GetPlaintextModulus();
 
-    if (this->m_typeFlag == IsNativePoly) {
+    if (m_typeFlag == IsNativePoly) {
         NativeInteger scfInv = m_scalingFactorInt.ModInverse(mod);
         NativePoly temp = m_encodedNativeVector.Times(scfInv).Mod(mod);
-        FillVec(temp, mod, this->m_value);
+        FillVec(temp, mod, m_value);
         // clears the values containing information about the noise
         m_encodedNativeVector.SetValuesToZero();
     } else {
-        FillVec(this->m_encodedVector.Mod(BigInteger(mod)), mod, this->m_value);
+        FillVec(m_encodedVector.Mod(BigInteger(mod)), mod, m_value);
         // clears the values containing information about the noise
-        this->m_encodedVector.SetValuesToZero();
+        m_encodedVector.SetValuesToZero();
     }
 
     return true;
