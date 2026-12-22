@@ -113,23 +113,23 @@ Matrix<typename Element::Vector> RotateVecResult(Matrix<Element> const& inMat) {
 
 template <typename Element>
 void Matrix<Element>::SetFormat(Format format) {
-    if (data[0][0].GetFormat() != format)
+    if (m_data[0][0].GetFormat() != format)
         this->SwitchFormat();
 }
 
 template <typename Element>
 void Matrix<Element>::SwitchFormat() {
-    if (rows == 1) {
+    if (m_rows == 1) {
         // TODO: figure out why this is causing a segfault with GCC10
         // #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(cols))
-        for (size_t col = 0; col < cols; ++col) {
-            data[0][col].SwitchFormat();
+        for (size_t col = 0; col < m_cols; ++col) {
+            m_data[0][col].SwitchFormat();
         }
     } else {
         // #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(rows))
-        for (size_t row = 0; row < rows; ++row) {
-            for (size_t col = 0; col < cols; ++col) {
-                data[row][col].SwitchFormat();
+        for (size_t row = 0; row < m_rows; ++row) {
+            for (size_t col = 0; col < m_cols; ++col) {
+                m_data[row][col].SwitchFormat();
             }
         }
     }

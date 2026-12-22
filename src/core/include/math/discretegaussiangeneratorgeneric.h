@@ -173,36 +173,36 @@ class BaseSampler {
      * @return A random bit
      */
     short RandomBit() {  // NOLINT
-        return bg->Generate();
+        return m_bg->Generate();
     }
 
   private:
     // all parameters are set as int because it is assumed that they are used for
     // generating "small" polynomials only
-    double b_a;
+    double m_a;
 
     /**
      *Mean of the distribution used
      */
-    int64_t b_mean;
+    int64_t m_mean;
 
     /**
      * The standard deviation of the distribution.
      */
-    float b_std;
+    float m_std;
 
     /**
      * Generator used for creating random bits through sampling
      */
-    BitGenerator* bg;
+    BitGenerator* m_bg;
     /**
      * Type of the base sampler (Knuth Yao or Peikert's Inversion)
      */
-    BaseSamplerType b_type;
+    BaseSamplerType m_type;
 
-    int fin;
+    int m_fin;
 
-    std::vector<std::vector<short>> DDGTree;  // NOLINT
+    std::vector<std::vector<short>> m_DDGTree;  // NOLINT
 
     // short *DDGColumn = nullptr;
 
@@ -210,18 +210,18 @@ class BaseSampler {
      *Array that stores the Hamming Weights of the probability matrix used in
      *Knuth-Yao sampling
      */
-    std::vector<uint32_t> hammingWeights;
+    std::vector<uint32_t> m_hammingWeights;
     /**
      *Size of probability matrix used in Knuth-Yao
      */
-    int32_t b_matrixSize;
+    int32_t m_matrixSize;
 
     /**
      *Index of first bit with non zero Hamming weight in the probability table
      */
-    int32_t firstNonZero;
+    int32_t m_firstNonZero;
 
-    int32_t endIndex;
+    int32_t m_endIndex;
 
     std::vector<double> m_vals;
     /**
@@ -274,13 +274,13 @@ class SamplerCombiner final : public BaseSampler {
      * @param z2 Coefficient for the second sampler
      */
     SamplerCombiner(BaseSampler* s1, BaseSampler* s2, int64_t z1, int64_t z2)
-        : sampler1(s1), sampler2(s2), x1(z1), x2(z2) {}
+        : m_sampler1(s1), m_sampler2(s2), m_x1(z1), m_x2(z2) {}
     /**
      * @brief Return the combined value for two samplers with given coefficients
      * @return Combined value of the samplers with given coefficents
      */
     int64_t GenerateInteger() override {
-        return x1 * sampler1->GenerateInteger() + x2 * sampler2->GenerateInteger();
+        return m_x1 * m_sampler1->GenerateInteger() + m_x2 * m_sampler2->GenerateInteger();
     }
     /**
      * @brief Destructor
@@ -289,9 +289,9 @@ class SamplerCombiner final : public BaseSampler {
 
   private:
     // Samplers to be combined
-    BaseSampler *sampler1, *sampler2;
+    BaseSampler *m_sampler1, *m_sampler2;
     // Coefficients that are used for combining
-    int64_t x1, x2;
+    int64_t m_x1, m_x2;
 };
 
 /**
@@ -327,7 +327,7 @@ class DiscreteGaussianGeneratorGeneric {
      * @return A random value within the Discrete Gaussian Distribution of the first base sampler
      */
     int64_t GenerateInteger() {
-        return base_samplers[0]->GenerateInteger();
+        return m_base_samplers[0]->GenerateInteger();
     }
     /**
      * @brief Destructor
@@ -346,13 +346,13 @@ class DiscreteGaussianGeneratorGeneric {
      */
     int64_t SampleC(int64_t center);
 
-    BaseSampler* wide_sampler;
-    BaseSampler** base_samplers;
-    std::unique_ptr<SamplerCombiner> combiners[MAX_LEVELS - 1];
-    long double wide_variance, sampler_variance;
-    double x, c, ci;
-    int k, log_base;
-    uint64_t mask;
+    BaseSampler* m_wide_sampler;
+    BaseSampler** m_base_samplers;
+    std::unique_ptr<SamplerCombiner> m_combiners[MAX_LEVELS - 1];
+    long double m_wide_variance, m_sampler_variance;
+    double m_x, m_c, m_ci;
+    int m_k, m_log_base;
+    uint64_t m_mask;
     /**
      * @ brief Method to return the nth bit of a number
      * @ param number The number that the bit of desired

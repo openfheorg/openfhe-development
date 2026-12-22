@@ -101,7 +101,7 @@ int ParallelControls::DefaultThreads(int machineThreads) {
 
 int ParallelControls::GetThreadLimit([[maybe_unused]] int n) const {
 #ifdef PARALLEL
-    const int lim = threadLimit.load(std::memory_order_relaxed);
+    const int lim = m_threadLimit.load(std::memory_order_relaxed);
     const int width = n > lim ? lim : (n < 1 ? 1 : n);
     #ifdef _LIBGOMP_OMP_LOCK_DEFINED
     if (width > 1 && omp_get_level() == 0) {

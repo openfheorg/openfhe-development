@@ -53,9 +53,9 @@ namespace lbcrypto {
 
 template <class Element>
 MatrixStrassen<Element>::MatrixStrassen(alloc_func allocZero, size_t rows, size_t cols, alloc_func allocGen)
-    : data(), rows(rows), cols(cols), allocZero(allocZero) {
-    data.resize(rows);
-    for (auto& row : data) {
+    : m_data(), m_rows(rows), m_cols(cols), m_allocZero(allocZero) {
+    m_data.resize(rows);
+    for (auto& row : m_data) {
         row.reserve(cols);
         for (size_t col = 0; col < cols; ++col) {
             row.push_back(allocGen());
@@ -65,17 +65,17 @@ MatrixStrassen<Element>::MatrixStrassen(alloc_func allocZero, size_t rows, size_
 
 template <class Element>
 MatrixStrassen<Element>& MatrixStrassen<Element>::operator=(const MatrixStrassen<Element>& other) {
-    rows = other.rows;
-    cols = other.cols;
-    deepCopyData(other.data);
+    m_rows = other.m_rows;
+    m_cols = other.m_cols;
+    deepCopyData(other.m_data);
     return *this;
 }
 
 template <class Element>
 MatrixStrassen<Element>& MatrixStrassen<Element>::Ones() {
-    for (size_t row = 0; row < rows; ++row) {
-        for (size_t col = 0; col < cols; ++col) {
-            *data[row][col] = 1;
+    for (size_t row = 0; row < m_rows; ++row) {
+        for (size_t col = 0; col < m_cols; ++col) {
+            *m_data[row][col] = 1;
         }
     }
     return *this;
@@ -83,9 +83,9 @@ MatrixStrassen<Element>& MatrixStrassen<Element>::Ones() {
 
 template <class Element>
 MatrixStrassen<Element>& MatrixStrassen<Element>::Fill(const Element& val) {
-    for (size_t row = 0; row < rows; ++row) {
-        for (size_t col = 0; col < cols; ++col) {
-            *data[row][col] = val;
+    for (size_t row = 0; row < m_rows; ++row) {
+        for (size_t col = 0; col < m_cols; ++col) {
+            *m_data[row][col] = val;
         }
     }
     return *this;
@@ -93,12 +93,12 @@ MatrixStrassen<Element>& MatrixStrassen<Element>::Fill(const Element& val) {
 
 template <class Element>
 MatrixStrassen<Element>& MatrixStrassen<Element>::Identity() {
-    for (size_t row = 0; row < rows; ++row) {
-        for (size_t col = 0; col < cols; ++col) {
+    for (size_t row = 0; row < m_rows; ++row) {
+        for (size_t col = 0; col < m_cols; ++col) {
             if (row == col) {
-                data[row][col] = 1;
+                m_data[row][col] = 1;
             } else {
-                data[row][col] = 0;
+                m_data[row][col] = 0;
             }
         }
     }
@@ -107,12 +107,12 @@ MatrixStrassen<Element>& MatrixStrassen<Element>::Identity() {
 
 template <class Element>
 MatrixStrassen<Element> MatrixStrassen<Element>::GadgetVector(int32_t base) const {
-    MatrixStrassen<Element> g(allocZero, rows, cols);
+    MatrixStrassen<Element> g(m_allocZero, m_rows, m_cols);
     // auto two = allocZero();
-    auto base_matrix = allocZero();
+    auto base_matrix = m_allocZero();
     *base_matrix = base;
     g(0, 0) = 1;
-    for (size_t col = 1; col < cols; ++col) {
+    for (size_t col = 1; col < m_cols; ++col) {
         //  g(0, col) = g(0, col-1) * *two;
         g(0, col) = g(0, col - 1) * *base_matrix;
     }
@@ -124,9 +124,9 @@ double MatrixStrassen<Element>::Norm() const {
     double retVal = 0.0;
     double locVal = 0.0;
 
-    for (size_t row = 0; row < rows; ++row) {
-        for (size_t col = 0; col < cols; ++col) {
-            locVal = data[row][col]->Norm();
+    for (size_t row = 0; row < m_rows; ++row) {
+        for (size_t col = 0; col < m_cols; ++col) {
+            locVal = m_data[row][col]->Norm();
             if (locVal > retVal) {
                 retVal = locVal;
             }
@@ -138,22 +138,22 @@ double MatrixStrassen<Element>::Norm() const {
 
 template <class Element>
 void MatrixStrassen<Element>::SetFormat(Format format) {
-    for (size_t row = 0; row < rows; ++row) {
-        for (size_t col = 0; col < cols; ++col) {
-            data[row][col].SetFormat(format);
+    for (size_t row = 0; row < m_rows; ++row) {
+        for (size_t col = 0; col < m_cols; ++col) {
+            m_data[row][col].SetFormat(format);
         }
     }
 }
 
 template <class Element>
 MatrixStrassen<Element>& MatrixStrassen<Element>::operator+=(MatrixStrassen<Element> const& other) {
-    if (rows != other.rows || cols != other.cols) {
+    if (m_rows != other.m_rows || m_cols != other.m_cols) {
         OPENFHE_THROW("Addition operands have incompatible dimensions");
     }
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(cols))
-    for (size_t j = 0; j < cols; ++j) {
-        for (size_t i = 0; i < rows; ++i) {
-            data[i][j] += other.data[i][j];
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(m_cols))
+    for (size_t j = 0; j < m_cols; ++j) {
+        for (size_t i = 0; i < m_rows; ++i) {
+            m_data[i][j] += other.m_data[i][j];
         }
     }
     return *this;
@@ -161,13 +161,13 @@ MatrixStrassen<Element>& MatrixStrassen<Element>::operator+=(MatrixStrassen<Elem
 
 template <class Element>
 inline MatrixStrassen<Element>& MatrixStrassen<Element>::operator-=(MatrixStrassen<Element> const& other) {
-    if (rows != other.rows || cols != other.cols) {
+    if (m_rows != other.m_rows || m_cols != other.m_cols) {
         OPENFHE_THROW("Subtraction operands have incompatible dimensions");
     }
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(cols))
-    for (size_t j = 0; j < cols; ++j) {
-        for (size_t i = 0; i < rows; ++i) {
-            data[i][j] -= other.data[i][j];
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(m_cols))
+    for (size_t j = 0; j < m_cols; ++j) {
+        for (size_t i = 0; i < m_rows; ++i) {
+            m_data[i][j] -= other.m_data[i][j];
         }
     }
 
@@ -176,9 +176,9 @@ inline MatrixStrassen<Element>& MatrixStrassen<Element>::operator-=(MatrixStrass
 
 template <class Element>
 MatrixStrassen<Element> MatrixStrassen<Element>::Transpose() const {
-    MatrixStrassen<Element> result(allocZero, cols, rows);
-    for (size_t row = 0; row < rows; ++row) {
-        for (size_t col = 0; col < cols; ++col) {
+    MatrixStrassen<Element> result(m_allocZero, m_cols, m_rows);
+    for (size_t row = 0; row < m_rows; ++row) {
+        for (size_t col = 0; col < m_cols; ++col) {
             result(col, row) = (*this)(row, col);
         }
     }
@@ -195,21 +195,21 @@ MatrixStrassen<Element> MatrixStrassen<Element>::Transpose() const {
 // decomposition or the Cholesky decomposition(for positive definite matrices).
 template <class Element>
 void MatrixStrassen<Element>::Determinant(Element* determinant) const {
-    if (rows != cols)
+    if (m_rows != m_cols)
         OPENFHE_THROW("Supported only for square matrix");
     // auto determinant = *allocZero();
-    if (rows < 1)
+    if (m_rows < 1)
         OPENFHE_THROW("Dimension should be at least one");
 
-    if (rows == 1) {
-        *determinant = *data[0][0];
-    } else if (rows == 2) {
-        *determinant = *data[0][0] * (*data[1][1]) - *data[1][0] * (*data[0][1]);
+    if (m_rows == 1) {
+        *determinant = *m_data[0][0];
+    } else if (m_rows == 2) {
+        *determinant = *m_data[0][0] * (*m_data[1][1]) - *m_data[1][0] * (*m_data[0][1]);
     } else {
         size_t j1, j2;
-        size_t n = rows;
+        size_t n = m_rows;
 
-        MatrixStrassen<Element> result(allocZero, rows - 1, cols - 1);
+        MatrixStrassen<Element> result(m_allocZero, m_rows - 1, m_cols - 1);
 
         // for each column in sub-matrix
         for (j1 = 0; j1 < n; j1++) {
@@ -221,20 +221,20 @@ void MatrixStrassen<Element>::Determinant(Element* determinant) const {
                     if (j == j1)
                         continue;  // don't copy the minor column element
 
-                    *result.data[i - 1][j2] = *data[i][j];  // copy source element into new sub-matrix
-                                                            // i-1 because new sub-matrix is one row
-                                                            // (and column) smaller with excluded minors
-                    j2++;                                   // move to next sub-matrix column position
+                    *result.m_data[i - 1][j2] = *m_data[i][j];  // copy source element into new sub-matrix
+                                                                // i-1 because new sub-matrix is one row
+                                                                // (and column) smaller with excluded minors
+                    j2++;                                       // move to next sub-matrix column position
                 }
             }
 
-            auto tempDeterminant = *allocZero();
+            auto tempDeterminant = *m_allocZero();
             result.Determinant(&tempDeterminant);
 
             if (j1 % 2 == 0)
-                *determinant = *determinant + (*data[0][j1]) * tempDeterminant;
+                *determinant = *determinant + (*m_data[0][j1]) * tempDeterminant;
             else
-                *determinant = *determinant - (*data[0][j1]) * tempDeterminant;
+                *determinant = *determinant - (*m_data[0][j1]) * tempDeterminant;
 
             // if (j1 % 2 == 0)
             //  determinant = determinant + (*data[0][j1]) *
@@ -250,18 +250,18 @@ void MatrixStrassen<Element>::Determinant(Element* determinant) const {
 // multiplied by -1^{i+j} The determinant subroutine is used
 template <class Element>
 MatrixStrassen<Element> MatrixStrassen<Element>::CofactorMatrixStrassen() const {
-    if (rows != cols)
+    if (m_rows != m_cols)
         OPENFHE_THROW("Supported only for square matrix");
 
     size_t ii, jj, iNew, jNew;
 
-    size_t n = rows;
+    size_t n = m_rows;
 
-    MatrixStrassen<Element> result(allocZero, rows, cols);
+    MatrixStrassen<Element> result(m_allocZero, m_rows, m_cols);
 
     for (size_t j = 0; j < n; j++) {
         for (size_t i = 0; i < n; i++) {
-            MatrixStrassen<Element> c(allocZero, rows - 1, cols - 1);
+            MatrixStrassen<Element> c(m_allocZero, m_rows - 1, m_cols - 1);
 
             /* Form the adjoint a_ij */
             iNew = 0;
@@ -272,22 +272,22 @@ MatrixStrassen<Element> MatrixStrassen<Element>::CofactorMatrixStrassen() const 
                 for (jj = 0; jj < n; jj++) {
                     if (jj == j)
                         continue;
-                    *c.data[iNew][jNew] = *data[ii][jj];
+                    *c.m_data[iNew][jNew] = *m_data[ii][jj];
                     jNew++;
                 }
                 iNew++;
             }
 
             /* Calculate the determinant */
-            auto determinant = allocZero();
+            auto determinant = m_allocZero();
             c.Determinant(&determinant);
             // auto determinant = c.Determinant();
 
             /* Fill in the elements of the cofactor */
             if ((i + j) % 2 == 0)
-                result.data[i][j] = determinant;
+                result.m_data[i][j] = determinant;
             else
-                result.data[i][j] = -determinant;
+                result.m_data[i][j] = -determinant;
         }
     }
 
@@ -297,42 +297,42 @@ MatrixStrassen<Element> MatrixStrassen<Element>::CofactorMatrixStrassen() const 
 //  add rows to bottom of the matrix
 template <class Element>
 MatrixStrassen<Element>& MatrixStrassen<Element>::VStack(MatrixStrassen<Element> const& other) {
-    if (cols != other.cols) {
+    if (m_cols != other.m_cols) {
         OPENFHE_THROW("VStack rows not equal size");
     }
-    for (size_t row = 0; row < other.rows; ++row) {
+    for (size_t row = 0; row < other.m_rows; ++row) {
         std::vector<std::unique_ptr<Element>> rowElems;
-        for (auto elem : other.data[row]) {
+        for (auto elem : other.m_data[row]) {
             rowElems.push_back(Element(*elem));
         }
-        data.push_back(std::move(rowElems));
+        m_data.push_back(std::move(rowElems));
     }
-    rows += other.rows;
+    m_rows += other.m_rows;
     return *this;
 }
 
 //  add cols to right of the matrix
 template <class Element>
 inline MatrixStrassen<Element>& MatrixStrassen<Element>::HStack(MatrixStrassen<Element> const& other) {
-    if (rows != other.rows) {
+    if (m_rows != other.m_rows) {
         OPENFHE_THROW("HStack cols not equal size");
     }
-    for (size_t row = 0; row < rows; ++row) {
+    for (size_t row = 0; row < m_rows; ++row) {
         std::vector<std::unique_ptr<Element>> rowElems;
-        for (auto elem = other.data[row].begin(); elem != other.data[row].end(); ++elem) {
+        for (auto elem = other.m_data[row].begin(); elem != other.m_data[row].end(); ++elem) {
             rowElems.push_back(Element(*elem));
         }
-        MoveAppend(data[row], rowElems);
+        MoveAppend(m_data[row], rowElems);
     }
-    cols += other.cols;
+    m_cols += other.m_cols;
     return *this;
 }
 
 template <class Element>
 void MatrixStrassen<Element>::SwitchFormat() {
-    for (size_t row = 0; row < rows; ++row) {
-        for (size_t col = 0; col < cols; ++col) {
-            data[row][col].SwitchFormat();
+    for (size_t row = 0; row < m_rows; ++row) {
+        for (size_t col = 0; col < m_cols; ++col) {
+            m_data[row][col].SwitchFormat();
         }
     }
 }
@@ -341,46 +341,46 @@ template <class Element>
 void MatrixStrassen<Element>::LinearizeDataCAPS(lineardata_t* lineardataPtr) const {
     lineardataPtr->clear();
 
-    for (size_t row = 0; row < data.size(); ++row) {
-        for (auto elem = data[row].begin(); elem != data[row].end(); ++elem) {
+    for (size_t row = 0; row < m_data.size(); ++row) {
+        for (auto elem = m_data[row].begin(); elem != m_data[row].end(); ++elem) {
             lineardataPtr->push_back(std::move(*elem));
         }
-        data[row].clear();
+        m_data[row].clear();
         // Now add the padded columns for each row
-        for (int i = 0; i < colpad; i++) {
-            lineardataPtr->push_back(zeroUniquePtr);  // Should point to 0
+        for (int i = 0; i < m_colpad; i++) {
+            lineardataPtr->push_back(m_zeroUniquePtr);  // Should point to 0
         }
     }
     // Now add the padded rows
-    int numelem = rowpad * (cols + colpad);
+    int numelem = m_rowpad * (m_cols + m_colpad);
 
     for (int i = 0; i < numelem; i++) {
-        lineardataPtr->push_back(zeroUniquePtr);  // Should point to 0
+        lineardataPtr->push_back(m_zeroUniquePtr);  // Should point to 0
     }
 }
 
 template <class Element>
 void MatrixStrassen<Element>::UnlinearizeDataCAPS(lineardata_t* lineardataPtr) const {
-    int datasize = cols;
+    int datasize = m_cols;
 
     size_t row = 0;
     int counter = 0;
-    data[row].clear();
-    data[row].reserve(datasize);
+    m_data[row].clear();
+    m_data[row].reserve(datasize);
     for (auto elem = lineardataPtr->begin(); elem != lineardataPtr->end(); ++elem) {
-        data[row].push_back(std::move(*elem));
+        m_data[row].push_back(std::move(*elem));
 
         counter++;
-        if (counter % rows == 0) {
+        if (counter % m_rows == 0) {
             // Eat next colpad elements
-            for (int i = 0; i < colpad; i++) {
+            for (int i = 0; i < m_colpad; i++) {
                 ++elem;
             }
 
             row++;
-            if (row < rows) {
-                data[row].clear();
-                data[row].reserve(datasize);
+            if (row < m_rows) {
+                m_data[row].clear();
+                m_data[row].reserve(datasize);
             } else {
                 break;  // Get rid of padded rows
             }
@@ -391,11 +391,11 @@ void MatrixStrassen<Element>::UnlinearizeDataCAPS(lineardata_t* lineardataPtr) c
 
 template <class Element>
 void MatrixStrassen<Element>::deepCopyData(data_t const& src) {
-    data.clear();
-    data.resize(src.size());
+    m_data.clear();
+    m_data.resize(src.size());
     for (size_t row = 0; row < src.size(); ++row) {
         for (auto elem = src[row].begin(); elem != src[row].end(); ++elem) {
-            data[row].push_back(Element(*elem));
+            m_data[row].push_back(Element(*elem));
         }
     }
 }
@@ -611,16 +611,16 @@ MatrixStrassen<Poly> SplitInt32AltIntoPolyElements(MatrixStrassen<int32_t> const
 
 template <class Element>
 MatrixStrassen<Element> MatrixStrassen<Element>::Mult(MatrixStrassen<Element> const& other, int nrec, int pad) const {
-    if (rows != cols || other.rows != other.cols || rows != other.rows) {
+    if (m_rows != m_cols || other.m_rows != other.m_cols || m_rows != other.m_rows) {
         OPENFHE_THROW("Supported only for square matrices of the same dimension");
     }
-    if (rows < 1) {
+    if (m_rows < 1) {
         OPENFHE_THROW("Dimension should be at least one");
     }
 
-    int allrows = rows;
+    int allrows = m_rows;
 
-    NUM_THREADS = OpenFHEParallelControls.GetNumThreads();
+    m_NUM_THREADS = OpenFHEParallelControls.GetNumThreads();
 
     if (pad == -1) {
         // int allcols = cols;
@@ -640,9 +640,9 @@ MatrixStrassen<Element> MatrixStrassen<Element>::Mult(MatrixStrassen<Element> co
          * recursion, as 96/(2^2) is an integer.
          */
         double powtemp = std::pow(2, nrec);
-        rowpad = std::ceil(rows / powtemp) * static_cast<int>(powtemp) - rows;
-        colpad = std::ceil(cols / powtemp) * static_cast<int>(powtemp) - cols;
-        allrows = rows + rowpad;
+        m_rowpad = std::ceil(m_rows / powtemp) * static_cast<int>(powtemp) - m_rows;
+        m_colpad = std::ceil(m_cols / powtemp) * static_cast<int>(powtemp) - m_cols;
+        allrows = m_rows + m_rowpad;
         // allcols = cols + colpad;
     } else {
         /* Apply the indicated padding rows and columns.  (For now they are equal,
@@ -655,9 +655,9 @@ MatrixStrassen<Element> MatrixStrassen<Element>::Mult(MatrixStrassen<Element> co
          * caluclate the optimal padding for the number of levels of recursion.
          */
 
-        rowpad = pad;
-        colpad = pad;
-        allrows = rows + pad;
+        m_rowpad = pad;
+        m_colpad = pad;
+        allrows = m_rows + pad;
         // allrows/(2^nrec) and allcols/(2^nrec) must be integers
 #if !defined(NDEBUG)
         int allcols = cols + pad;
@@ -668,25 +668,25 @@ MatrixStrassen<Element> MatrixStrassen<Element>::Mult(MatrixStrassen<Element> co
 #endif
     }
 
-    numAdd = 0;
-    numSub = 0;
-    numMult = 0;
+    m_numAdd = 0;
+    m_numSub = 0;
+    m_numMult = 0;
 
     size_t len = (allrows * allrows);
-    desc.lda = static_cast<int>(allrows);
-    desc.nrec = nrec;
-    desc.bs = 1;
-    desc.nproc = 1;
-    desc.nproc_summa = 1;
-    desc.nprocc = 1;
-    desc.nprocr = 1;
+    m_desc.lda = static_cast<int>(allrows);
+    m_desc.nrec = nrec;
+    m_desc.bs = 1;
+    m_desc.nproc = 1;
+    m_desc.nproc_summa = 1;
+    m_desc.nprocc = 1;
+    m_desc.nprocr = 1;
 
-    MatrixStrassen<Element> result(allocZero, rows, other.cols);
+    MatrixStrassen<Element> result(m_allocZero, m_rows, other.m_cols);
 
-    other.rowpad = rowpad;
-    result.rowpad = rowpad;
-    other.colpad = colpad;
-    result.colpad = colpad;
+    other.m_rowpad = m_rowpad;
+    result.m_rowpad = m_rowpad;
+    other.m_colpad = m_colpad;
+    result.m_colpad = m_colpad;
     lineardata_t lineardataPtr;
     lineardata_t otherlineardataPtr;
     lineardata_t resultlineardataPtr;
@@ -700,36 +700,36 @@ MatrixStrassen<Element> MatrixStrassen<Element>::Mult(MatrixStrassen<Element> co
     lineardata_t tempdata;
 
     for (size_t elem = 0; elem < len; ++elem) {
-        resultdata.push_back(allocZero());
+        resultdata.push_back(m_allocZero());
     }
 
     tempdata.resize(len);
     thisdata.resize(len);
     otherdata.resize(len);
 
-    distributeFrom1ProcCAPS(desc, thisdata.begin(), lineardataPtr.begin());
+    distributeFrom1ProcCAPS(m_desc, thisdata.begin(), lineardataPtr.begin());
 
-    distributeFrom1ProcCAPS(desc, otherdata.begin(), otherlineardataPtr.begin());
+    distributeFrom1ProcCAPS(m_desc, otherdata.begin(), otherlineardataPtr.begin());
 
     // multiplyInternalCAPS(otherdata.begin(), thisdata.begin(),
     // resultdata.begin() /*,&(result.lineardata[0])*/, desc,
     // (it_lineardata_t)0);//&(result.lineardata[0])
-    multiplyInternalCAPS(otherdata.begin(), thisdata.begin(), resultdata.begin() /*,&(result.lineardata[0])*/, desc,
+    multiplyInternalCAPS(otherdata.begin(), thisdata.begin(), resultdata.begin() /*,&(result.lineardata[0])*/, m_desc,
                          lineardataPtr.begin());  // &(result.lineardata[0])
 
-    collectTo1ProcCAPS(desc, resultlineardataPtr.begin(), resultdata.begin());
+    collectTo1ProcCAPS(m_desc, resultlineardataPtr.begin(), resultdata.begin());
     resultdata.clear();
 
     result.UnlinearizeDataCAPS(&resultlineardataPtr);
     resultlineardataPtr.clear();
 
-    collectTo1ProcCAPS(desc, lineardataPtr.begin(), thisdata.begin());
+    collectTo1ProcCAPS(m_desc, lineardataPtr.begin(), thisdata.begin());
     thisdata.clear();
 
     this->UnlinearizeDataCAPS(&lineardataPtr);
     lineardataPtr.clear();
 
-    collectTo1ProcCAPS(desc, otherlineardataPtr.begin(), otherdata.begin());
+    collectTo1ProcCAPS(m_desc, otherlineardataPtr.begin(), otherdata.begin());
     otherdata.clear();
 
     other.UnlinearizeDataCAPS(&otherlineardataPtr);
@@ -750,14 +750,14 @@ void MatrixStrassen<Element>::multiplyInternalCAPS(it_lineardata_t A, it_lineard
         // run a 1-proc non-strassen
         block_multiplyCAPS(A, B, C, desc, work);
     } else {
-        if (pattern == nullptr) {
+        if (m_pattern == nullptr) {
             strassenDFSCAPS(A, B, C, desc, work);
         } else {
-            if (pattern[0] == 'D' || pattern[0] == 'd') {
-                pattern++;
+            if (m_pattern[0] == 'D' || m_pattern[0] == 'd') {
+                m_pattern++;
 
                 strassenDFSCAPS(A, B, C, desc, work);
-                pattern--;
+                m_pattern--;
             }
         }
     }
@@ -766,7 +766,7 @@ void MatrixStrassen<Element>::multiplyInternalCAPS(it_lineardata_t A, it_lineard
 template <class Element>
 void MatrixStrassen<Element>::addMatricesCAPS(int numEntries, it_lineardata_t C, it_lineardata_t A,
                                               it_lineardata_t B) const {
-#pragma omp parallel for schedule(static, (numEntries + NUM_THREADS - 1) / NUM_THREADS) \
+#pragma omp parallel for schedule(static, (numEntries + m_NUM_THREADS - 1) / m_NUM_THREADS) \
         num_threads(OpenFHEParallelControls.GetThreadLimit(numEntries))
     for (int i = 0; i < numEntries; i++) {
         smartAdditionCAPS(C + i, A + i, B + i);
@@ -776,7 +776,7 @@ void MatrixStrassen<Element>::addMatricesCAPS(int numEntries, it_lineardata_t C,
 template <class Element>
 void MatrixStrassen<Element>::subMatricesCAPS(int numEntries, it_lineardata_t C, it_lineardata_t A,
                                               it_lineardata_t B) const {
-#pragma omp parallel for schedule(static, (numEntries + NUM_THREADS - 1) / NUM_THREADS) \
+#pragma omp parallel for schedule(static, (numEntries + m_NUM_THREADS - 1) / m_NUM_THREADS) \
         num_threads(OpenFHEParallelControls.GetThreadLimit(numEntries))
     for (int i = 0; i < numEntries; i++) {
         smartSubtractionCAPS(C + i, A + i, B + i);
@@ -787,16 +787,16 @@ template <class Element>
 void MatrixStrassen<Element>::smartSubtractionCAPS(it_lineardata_t result, it_lineardata_t A, it_lineardata_t B) const {
     Element temp;
 
-    if (*A != zeroUniquePtr && *B != zeroUniquePtr) {
+    if (*A != m_zeroUniquePtr && *B != m_zeroUniquePtr) {
         temp = *A - *B;
-        numSub++;
-    } else if (*A == zeroUniquePtr && *B != zeroUniquePtr) {
-        temp = zeroUniquePtr - *B;
-        numSub++;
-    } else if (*A != zeroUniquePtr && *B == zeroUniquePtr) {
+        m_numSub++;
+    } else if (*A == m_zeroUniquePtr && *B != m_zeroUniquePtr) {
+        temp = m_zeroUniquePtr - *B;
+        m_numSub++;
+    } else if (*A != m_zeroUniquePtr && *B == m_zeroUniquePtr) {
         temp = *A;
     } else {
-        temp = zeroUniquePtr;
+        temp = m_zeroUniquePtr;
     }
 
     *result = temp;
@@ -807,15 +807,15 @@ template <class Element>
 void MatrixStrassen<Element>::smartAdditionCAPS(it_lineardata_t result, it_lineardata_t A, it_lineardata_t B) const {
     Element temp;
 
-    if (*A != zeroUniquePtr && *B != zeroUniquePtr) {
+    if (*A != m_zeroUniquePtr && *B != m_zeroUniquePtr) {
         temp = *A + *B;
-        numAdd++;
-    } else if (*A == zeroUniquePtr && *B != zeroUniquePtr) {
+        m_numAdd++;
+    } else if (*A == m_zeroUniquePtr && *B != m_zeroUniquePtr) {
         temp = *B;
-    } else if (*A != zeroUniquePtr && *B == zeroUniquePtr) {
+    } else if (*A != m_zeroUniquePtr && *B == m_zeroUniquePtr) {
         temp = *A;
     } else {
-        temp = zeroUniquePtr;
+        temp = m_zeroUniquePtr;
     }
 
     *result = temp;
@@ -829,7 +829,7 @@ void MatrixStrassen<Element>::tripleSubMatricesCAPS(int numEntries, it_lineardat
                                                     it_lineardata_t S12, it_lineardata_t T2, it_lineardata_t S21,
                                                     it_lineardata_t S22, it_lineardata_t T3, it_lineardata_t S31,
                                                     it_lineardata_t S32) const {
-#pragma omp parallel for schedule(static, (numEntries + NUM_THREADS - 1) / NUM_THREADS) \
+#pragma omp parallel for schedule(static, (numEntries + m_NUM_THREADS - 1) / m_NUM_THREADS) \
         num_threads(OpenFHEParallelControls.GetThreadLimit(numEntries))
     for (int i = 0; i < numEntries; i++) {
         smartSubtractionCAPS(T1 + i, S11 + i, S12 + i);
@@ -845,7 +845,7 @@ void MatrixStrassen<Element>::tripleAddMatricesCAPS(int numEntries, it_lineardat
                                                     it_lineardata_t S12, it_lineardata_t T2, it_lineardata_t S21,
                                                     it_lineardata_t S22, it_lineardata_t T3, it_lineardata_t S31,
                                                     it_lineardata_t S32) const {
-#pragma omp parallel for schedule(static, (numEntries + NUM_THREADS - 1) / NUM_THREADS) \
+#pragma omp parallel for schedule(static, (numEntries + m_NUM_THREADS - 1) / m_NUM_THREADS) \
         num_threads(OpenFHEParallelControls.GetThreadLimit(numEntries))
     for (int i = 0; i < numEntries; i++) {
         smartAdditionCAPS(T1 + i, S11 + i, S12 + i);
@@ -860,7 +860,7 @@ template <class Element>
 void MatrixStrassen<Element>::addSubMatricesCAPS(int numEntries, it_lineardata_t T1, it_lineardata_t S11,
                                                  it_lineardata_t S12, it_lineardata_t T2, it_lineardata_t S21,
                                                  it_lineardata_t S22) const {
-#pragma omp parallel for schedule(static, (numEntries + NUM_THREADS - 1) / NUM_THREADS) \
+#pragma omp parallel for schedule(static, (numEntries + m_NUM_THREADS - 1) / m_NUM_THREADS) \
         num_threads(OpenFHEParallelControls.GetThreadLimit(numEntries))
     for (int i = 0; i < numEntries; i++) {
         smartAdditionCAPS(T1 + i, S11 + i, S12 + i);
@@ -904,9 +904,9 @@ void MatrixStrassen<Element>::strassenDFSCAPS(it_lineardata_t A, it_lineardata_t
     lineardata_t R5data;
 
     for (size_t elem = 0; elem < numEntriesHalf; ++elem) {
-        R2data.push_back(allocZero());
+        R2data.push_back(m_allocZero());
 
-        R5data.push_back(allocZero());
+        R5data.push_back(m_allocZero());
     }
 
     // six registers.  halfDesc is the descriptor for these
@@ -971,20 +971,20 @@ void MatrixStrassen<Element>::block_multiplyCAPS(it_lineardata_t A, it_lineardat
                 it_lineardata_t Aelem = A + row + i * d.lda;
                 it_lineardata_t Belem = B + i + d.lda * col;
 
-                if (*Aelem == zeroUniquePtr) {
+                if (*Aelem == m_zeroUniquePtr) {
                     continue;
                 }
-                if (*Belem == zeroUniquePtr) {
+                if (*Belem == m_zeroUniquePtr) {
                     continue;
                 }
                 Aval = *(A + row + i * d.lda);  // **(A + d.lda * row + i);
                 Bval = *(B + i + d.lda * col);  //  **(B + i * d.lda + col);
-                numMult++;
+                m_numMult++;
                 if (uninitializedTemp == 1) {
                     uninitializedTemp = 0;
                     temp = (Aval * Bval);
                 } else {
-                    numAdd++;
+                    m_numAdd++;
                     temp += (Aval * Bval);
                 }
             }
@@ -1174,12 +1174,12 @@ void MatrixStrassen<Element>::getData(const data_t& Adata, const data_t& Bdata, 
  */
 template <class Element>
 MatrixStrassen<Element> MatrixStrassen<Element>::MultByUnityVector() const {
-    MatrixStrassen<Element> result(allocZero, rows, 1);
+    MatrixStrassen<Element> result(m_allocZero, m_rows, 1);
 
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.rows))
-    for (int32_t row = 0; row < result.rows; ++row) {
-        for (int32_t col = 0; col < cols; ++col) {
-            *result.data[row][0] += *data[row][col];
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.m_rows))
+    for (int32_t row = 0; row < result.m_rows; ++row) {
+        for (int32_t col = 0; col < m_cols; ++col) {
+            *result.m_data[row][0] += *m_data[row][col];
         }
     }
 
@@ -1193,12 +1193,12 @@ MatrixStrassen<Element> MatrixStrassen<Element>::MultByUnityVector() const {
  */
 template <class Element>
 MatrixStrassen<Element> MatrixStrassen<Element>::MultByRandomVector(std::vector<int> ranvec) const {
-    MatrixStrassen<Element> result(allocZero, rows, 1);
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.rows))
-    for (int32_t row = 0; row < result.rows; ++row) {
-        for (int32_t col = 0; col < cols; ++col) {
+    MatrixStrassen<Element> result(m_allocZero, m_rows, 1);
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.m_rows))
+    for (int32_t row = 0; row < result.m_rows; ++row) {
+        for (int32_t col = 0; col < m_cols; ++col) {
             if (ranvec[col] == 1)
-                *result.data[row][0] += *data[row][col];
+                *result.m_data[row][0] += *m_data[row][col];
         }
     }
     return result;

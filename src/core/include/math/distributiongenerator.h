@@ -81,7 +81,7 @@ class PseudoRandomNumberGenerator {
     #endif
 #endif
     // pointer to the function generating PRNG
-    static inline GenPRNGEngineFuncPtr genPRNGEngine{nullptr};
+    static inline GenPRNGEngineFuncPtr m_genPRNGEngine{nullptr};
 };
 
 }  // namespace lbcrypto

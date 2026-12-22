@@ -56,13 +56,13 @@ thread_local std::shared_ptr<PRNG> m_prng = nullptr;
 #endif
 
 void PseudoRandomNumberGenerator::InitPRNGEngine(const std::string& libPath) {
-    if (genPRNGEngine)  // if genPRNGEngine has already been initialized
+    if (m_genPRNGEngine)  // if genPRNGEngine has already been initialized
         return;
 
     if (libPath.empty()) {
         // use the default OpenFHE PRNG that comes with the library
-        genPRNGEngine = default_prng::createEngineInstance;
-        if (!genPRNGEngine)
+        m_genPRNGEngine = default_prng::createEngineInstance;
+        if (!m_genPRNGEngine)
             OPENFHE_THROW("Cannot find symbol: default_prng::createEngineInstance");
     } else {
 #if (defined(__linux__) || defined(__unix__)) && !defined(__APPLE__) && defined(__GNUC__) && !defined(__clang__)
@@ -97,12 +97,12 @@ PRNG& PseudoRandomNumberGenerator::GetPRNG() {
 #pragma omp critical
         {
             // we would like to believe that the block of code below is a good defense line
-            if (!genPRNGEngine)
+            if (!m_genPRNGEngine)
                 InitPRNGEngine();
-            if (!genPRNGEngine)
+            if (!m_genPRNGEngine)
                 OPENFHE_THROW("Failure to initialize the PRNG engine");
 
-            m_prng = std::shared_ptr<PRNG>(genPRNGEngine());
+            m_prng = std::shared_ptr<PRNG>(m_genPRNGEngine());
             if (!m_prng)
                 OPENFHE_THROW("Cannot create a PRNG engine");
         }  // pragma omp critical

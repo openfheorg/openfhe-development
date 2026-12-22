@@ -47,9 +47,9 @@ namespace lbcrypto {
 
 template <class Element>
 Matrix<Element>::Matrix(alloc_func allocZero, size_t rows, size_t cols, alloc_func allocGen)
-    : data(), rows(rows), cols(cols), allocZero(allocZero) {
-    data.resize(rows);
-    for (auto row = data.begin(); row != data.end(); ++row) {
+    : m_data(), m_rows(rows), m_cols(cols), m_allocZero(allocZero) {
+    m_data.resize(rows);
+    for (auto row = m_data.begin(); row != m_data.end(); ++row) {
         row->reserve(cols);
         for (size_t col = 0; col < cols; ++col) {
             row->push_back(allocGen());
@@ -59,17 +59,17 @@ Matrix<Element>::Matrix(alloc_func allocZero, size_t rows, size_t cols, alloc_fu
 
 template <class Element>
 Matrix<Element>& Matrix<Element>::operator=(const Matrix<Element>& other) {
-    rows = other.rows;
-    cols = other.cols;
-    deepCopyData(other.data);
+    m_rows = other.m_rows;
+    m_cols = other.m_cols;
+    deepCopyData(other.m_data);
     return *this;
 }
 
 template <class Element>
 Matrix<Element>& Matrix<Element>::Fill(const Element& val) {
-    for (size_t row = 0; row < rows; ++row) {
-        for (size_t col = 0; col < cols; ++col) {
-            data[row][col] = val;
+    for (size_t row = 0; row < m_rows; ++row) {
+        for (size_t col = 0; col < m_cols; ++col) {
+            m_data[row][col] = val;
         }
     }
     return *this;
@@ -79,23 +79,23 @@ template <class Element>
 Matrix<Element> Matrix<Element>::Mult(Matrix<Element> const& other) const {
     // NUM_THREADS = omp_get_max_threads();
 
-    if (cols != other.rows) {
+    if (m_cols != other.m_rows) {
         OPENFHE_THROW("incompatible matrix multiplication");
     }
-    Matrix<Element> result(allocZero, rows, other.cols);
-    if (rows == 1) {
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.cols))
-        for (size_t col = 0; col < result.cols; ++col) {
-            for (size_t i = 0; i < cols; ++i) {
-                result.data[0][col] += data[0][i] * other.data[i][col];
+    Matrix<Element> result(m_allocZero, m_rows, other.m_cols);
+    if (m_rows == 1) {
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.m_cols))
+        for (size_t col = 0; col < result.m_cols; ++col) {
+            for (size_t i = 0; i < m_cols; ++i) {
+                result.m_data[0][col] += m_data[0][i] * other.m_data[i][col];
             }
         }
     } else {
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.rows))
-        for (size_t row = 0; row < result.rows; ++row) {
-            for (size_t i = 0; i < cols; ++i) {
-                for (size_t col = 0; col < result.cols; ++col) {
-                    result.data[row][col] += data[row][i] * other.data[i][col];
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.m_rows))
+        for (size_t row = 0; row < result.m_rows; ++row) {
+            for (size_t i = 0; i < m_cols; ++i) {
+                for (size_t col = 0; col < result.m_cols; ++col) {
+                    result.m_data[row][col] += m_data[row][i] * other.m_data[i][col];
                 }
             }
         }
@@ -105,13 +105,13 @@ Matrix<Element> Matrix<Element>::Mult(Matrix<Element> const& other) const {
 
 template <class Element>
 Matrix<Element>& Matrix<Element>::operator+=(Matrix<Element> const& other) {
-    if (rows != other.rows || cols != other.cols) {
+    if (m_rows != other.m_rows || m_cols != other.m_cols) {
         OPENFHE_THROW("Addition operands have incompatible dimensions");
     }
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(cols))
-    for (size_t j = 0; j < cols; ++j) {
-        for (size_t i = 0; i < rows; ++i) {
-            data[i][j] += other.data[i][j];
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(m_cols))
+    for (size_t j = 0; j < m_cols; ++j) {
+        for (size_t i = 0; i < m_rows; ++i) {
+            m_data[i][j] += other.m_data[i][j];
         }
     }
     return *this;
@@ -119,13 +119,13 @@ Matrix<Element>& Matrix<Element>::operator+=(Matrix<Element> const& other) {
 
 template <class Element>
 Matrix<Element>& Matrix<Element>::operator-=(Matrix<Element> const& other) {
-    if (rows != other.rows || cols != other.cols) {
+    if (m_rows != other.m_rows || m_cols != other.m_cols) {
         OPENFHE_THROW("Subtraction operands have incompatible dimensions");
     }
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(cols))
-    for (size_t j = 0; j < cols; ++j) {
-        for (size_t i = 0; i < rows; ++i) {
-            data[i][j] -= other.data[i][j];
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(m_cols))
+    for (size_t j = 0; j < m_cols; ++j) {
+        for (size_t i = 0; i < m_rows; ++i) {
+            m_data[i][j] -= other.m_data[i][j];
         }
     }
     return *this;
@@ -133,9 +133,9 @@ Matrix<Element>& Matrix<Element>::operator-=(Matrix<Element> const& other) {
 
 template <class Element>
 Matrix<Element> Matrix<Element>::Transpose() const {
-    Matrix<Element> result(allocZero, cols, rows);
-    for (size_t row = 0; row < rows; ++row) {
-        for (size_t col = 0; col < cols; ++col) {
+    Matrix<Element> result(m_allocZero, m_cols, m_rows);
+    for (size_t row = 0; row < m_rows; ++row) {
+        for (size_t col = 0; col < m_cols; ++col) {
             result(col, row) = (*this)(row, col);
         }
     }
@@ -152,21 +152,21 @@ Matrix<Element> Matrix<Element>::Transpose() const {
 // decomposition or the Cholesky decomposition(for positive definite matrices).
 template <class Element>
 void Matrix<Element>::Determinant(Element* determinant) const {
-    if (rows != cols)
+    if (m_rows != m_cols)
         OPENFHE_THROW("Supported only for square matrix");
     // auto determinant = *allocZero();
-    if (rows < 1)
+    if (m_rows < 1)
         OPENFHE_THROW("Dimension should be at least one");
 
-    if (rows == 1) {
-        *determinant = data[0][0];
-    } else if (rows == 2) {
-        *determinant = data[0][0] * (data[1][1]) - data[1][0] * (data[0][1]);
+    if (m_rows == 1) {
+        *determinant = m_data[0][0];
+    } else if (m_rows == 2) {
+        *determinant = m_data[0][0] * (m_data[1][1]) - m_data[1][0] * (m_data[0][1]);
     } else {
         size_t j1, j2;
-        size_t n = rows;
+        size_t n = m_rows;
 
-        Matrix<Element> result(allocZero, rows - 1, cols - 1);
+        Matrix<Element> result(m_allocZero, m_rows - 1, m_cols - 1);
 
         // for each column in sub-matrix
         for (j1 = 0; j1 < n; j1++) {
@@ -180,18 +180,18 @@ void Matrix<Element>::Determinant(Element* determinant) const {
 
                     // copy source element into new sub-matrix i-1 because new sub-matrix
                     // is one row (and column) smaller with excluded minors
-                    result.data[i - 1][j2] = data[i][j];
+                    result.m_data[i - 1][j2] = m_data[i][j];
                     j2++;  // move to next sub-matrix column position
                 }
             }
 
-            auto tempDeterminant(allocZero());
+            auto tempDeterminant(m_allocZero());
             result.Determinant(&tempDeterminant);
 
             if (j1 % 2 == 0)
-                *determinant = *determinant + (data[0][j1]) * tempDeterminant;
+                *determinant = *determinant + (m_data[0][j1]) * tempDeterminant;
             else
-                *determinant = *determinant - (data[0][j1]) * tempDeterminant;
+                *determinant = *determinant - (m_data[0][j1]) * tempDeterminant;
 
             // if (j1 % 2 == 0)
             //  determinant = determinant + (*data[0][j1]) *
@@ -207,18 +207,18 @@ void Matrix<Element>::Determinant(Element* determinant) const {
 // multiplied by -1^{i+j} The determinant subroutine is used
 template <class Element>
 Matrix<Element> Matrix<Element>::CofactorMatrix() const {
-    if (rows != cols)
+    if (m_rows != m_cols)
         OPENFHE_THROW("Supported only for square matrix");
 
     size_t ii, jj, iNew, jNew;
 
-    size_t n = rows;
+    size_t n = m_rows;
 
-    Matrix<Element> result(allocZero, rows, cols);
+    Matrix<Element> result(m_allocZero, m_rows, m_cols);
 
     for (size_t j = 0; j < n; j++) {
         for (size_t i = 0; i < n; i++) {
-            Matrix<Element> c(allocZero, rows - 1, cols - 1);
+            Matrix<Element> c(m_allocZero, m_rows - 1, m_cols - 1);
 
             /* Form the adjoint a_ij */
             iNew = 0;
@@ -229,23 +229,23 @@ Matrix<Element> Matrix<Element>::CofactorMatrix() const {
                 for (jj = 0; jj < n; jj++) {
                     if (jj == j)
                         continue;
-                    c.data[iNew][jNew] = data[ii][jj];
+                    c.m_data[iNew][jNew] = m_data[ii][jj];
                     jNew++;
                 }
                 iNew++;
             }
 
             /* Calculate the determinant */
-            Element determinant(allocZero());
+            Element determinant(m_allocZero());
             c.Determinant(&determinant);
             // TODO: This will be set to zero if Element is BigInteger
             Element negDeterminant = -determinant;
 
             /* Fill in the elements of the cofactor */
             if ((i + j) % 2 == 0)
-                result.data[i][j] = determinant;
+                result.m_data[i][j] = determinant;
             else
-                result.data[i][j] = negDeterminant;
+                result.m_data[i][j] = negDeterminant;
         }
     }
 
@@ -255,27 +255,27 @@ Matrix<Element> Matrix<Element>::CofactorMatrix() const {
 //  add rows to bottom of the matrix
 template <class Element>
 Matrix<Element>& Matrix<Element>::VStack(Matrix<Element> const& other) {
-    if (cols != other.cols) {
+    if (m_cols != other.m_cols) {
         OPENFHE_THROW("VStack rows not equal size");
     }
-    data.reserve(rows + other.rows);
-    for (size_t row = 0; row < other.rows; ++row)
-        data.push_back(other.data[row]);
-    rows += other.rows;
+    m_data.reserve(m_rows + other.m_rows);
+    for (size_t row = 0; row < other.m_rows; ++row)
+        m_data.push_back(other.m_data[row]);
+    m_rows += other.m_rows;
     return *this;
 }
 
 //  add cols to right of the matrix
 template <class Element>
 inline Matrix<Element>& Matrix<Element>::HStack(Matrix<Element> const& other) {
-    if (rows != other.rows) {
+    if (m_rows != other.m_rows) {
         OPENFHE_THROW("HStack cols not equal size");
     }
-    for (size_t row = 0; row < rows; ++row) {
-        data_row_t rowElems(other.data[row]);
-        MoveAppend(data[row], rowElems);
+    for (size_t row = 0; row < m_rows; ++row) {
+        data_row_t rowElems(other.m_data[row]);
+        MoveAppend(m_data[row], rowElems);
     }
-    cols += other.cols;
+    m_cols += other.m_cols;
     return *this;
 }
 
@@ -297,12 +297,12 @@ inline Matrix<Element>& Matrix<Element>::HStack(Matrix<Element> const& other) {
  */
 template <class Element>
 Matrix<Element> Matrix<Element>::MultByUnityVector() const {
-    Matrix<Element> result(allocZero, rows, 1);
+    Matrix<Element> result(m_allocZero, m_rows, 1);
 
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.rows))
-    for (size_t row = 0; row < result.rows; ++row) {
-        for (size_t col = 0; col < cols; ++col) {
-            result.data[row][0] += data[row][col];
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.m_rows))
+    for (size_t row = 0; row < result.m_rows; ++row) {
+        for (size_t col = 0; col < m_cols; ++col) {
+            result.m_data[row][0] += m_data[row][col];
         }
     }
     return result;
@@ -315,13 +315,13 @@ Matrix<Element> Matrix<Element>::MultByUnityVector() const {
  */
 template <class Element>
 Matrix<Element> Matrix<Element>::MultByRandomVector(std::vector<int> ranvec) const {
-    Matrix<Element> result(allocZero, rows, 1);
+    Matrix<Element> result(m_allocZero, m_rows, 1);
 
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.rows))
-    for (size_t row = 0; row < result.rows; ++row) {
-        for (size_t col = 0; col < cols; ++col) {
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.m_rows))
+    for (size_t row = 0; row < result.m_rows; ++row) {
+        for (size_t col = 0; col < m_cols; ++col) {
             if (ranvec[col] == 1)
-                result.data[row][0] += data[row][col];
+                result.m_data[row][0] += m_data[row][col];
         }
     }
     return result;

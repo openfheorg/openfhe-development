@@ -86,9 +86,10 @@ class Matrix : public Serializable {
      * @param rows number of rows.
      * @param cols number of columns.
      */
-    Matrix(alloc_func allocZero, size_t rows, size_t cols) : data(), rows(rows), cols(cols), allocZero(allocZero) {
-        data.resize(rows);
-        for (auto row = data.begin(); row != data.end(); ++row) {
+    Matrix(alloc_func allocZero, size_t rows, size_t cols)
+        : m_data(), m_rows(rows), m_cols(cols), m_allocZero(allocZero) {
+        m_data.resize(rows);
+        for (auto row = m_data.begin(); row != m_data.end(); ++row) {
             row->reserve(cols);
             for (size_t col = 0; col < cols; ++col) {
                 row->push_back(allocZero());
@@ -119,7 +120,7 @@ class Matrix : public Serializable {
      *
      * @param allocZero lambda function for zero initialization.
      */
-    explicit Matrix(alloc_func allocZero = 0) : data(), rows(0), cols(0), allocZero(allocZero) {}
+    explicit Matrix(alloc_func allocZero = 0) : m_data(), m_rows(0), m_cols(0), m_allocZero(allocZero) {}
 
     /**
      * Set the size of a matrix, elements are zeroed out
@@ -129,18 +130,18 @@ class Matrix : public Serializable {
      */
 
     void SetSize(size_t rows, size_t cols) {
-        if (this->rows != 0 || this->cols != 0) {
+        if (this->m_rows != 0 || this->m_cols != 0) {
             OPENFHE_THROW("You cannot SetSize on a non-empty matrix");
         }
 
-        this->rows = rows;
-        this->cols = cols;
+        this->m_rows = rows;
+        this->m_cols = cols;
 
-        data.resize(rows);
-        for (auto row = data.begin(); row != data.end(); ++row) {
+        m_data.resize(rows);
+        for (auto row = m_data.begin(); row != m_data.end(); ++row) {
             row->reserve(cols);
             for (size_t col = 0; col < cols; ++col) {
-                row->push_back(allocZero());
+                row->push_back(m_allocZero());
             }
         }
     }
@@ -152,7 +153,7 @@ class Matrix : public Serializable {
      * @param allocZero lambda function for zero initialization
      */
     void SetAllocator(alloc_func allocZero) {
-        this->allocZero = allocZero;
+        this->m_allocZero = allocZero;
     }
 
     /**
@@ -160,8 +161,9 @@ class Matrix : public Serializable {
      *
      * @param other the matrix object to be copied
      */
-    Matrix(const Matrix<Element>& other) : data(), rows(other.rows), cols(other.cols), allocZero(other.allocZero) {
-        deepCopyData(other.data);
+    Matrix(const Matrix<Element>& other)
+        : m_data(), m_rows(other.m_rows), m_cols(other.m_cols), m_allocZero(other.m_allocZero) {
+        deepCopyData(other.m_data);
     }
 
     /**
@@ -178,9 +180,9 @@ class Matrix : public Serializable {
      * @return the resulting matrix
      */
     Matrix<Element>& Ones() {
-        for (size_t row = 0; row < rows; ++row) {
-            for (size_t col = 0; col < cols; ++col) {
-                data[row][col] = 1;
+        for (size_t row = 0; row < m_rows; ++row) {
+            for (size_t col = 0; col < m_cols; ++col) {
+                m_data[row][col] = 1;
             }
         }
         return *this;
@@ -218,12 +220,12 @@ class Matrix : public Serializable {
      * @return the resulting matrix
      */
     Matrix<Element>& Identity() {
-        for (size_t row = 0; row < rows; ++row) {
-            for (size_t col = 0; col < cols; ++col) {
+        for (size_t row = 0; row < m_rows; ++row) {
+            for (size_t col = 0; col < m_cols; ++col) {
                 if (row == col) {
-                    data[row][col] = 1;
+                    m_data[row][col] = 1;
                 } else {
-                    data[row][col] = 0;
+                    m_data[row][col] = 0;
                 }
             }
         }
@@ -241,15 +243,15 @@ class Matrix : public Serializable {
                                               !std::is_same<T, M6DCRTPoly>::value,
                                       bool>::type = true>
     Matrix<T> GadgetVector(int64_t base = 2) const {
-        Matrix<T> g(allocZero, rows, cols);
-        auto base_matrix = allocZero();
-        size_t k = cols / rows;
+        Matrix<T> g(m_allocZero, m_rows, m_cols);
+        auto base_matrix = m_allocZero();
+        size_t k = m_cols / m_rows;
         base_matrix = base;
         g(0, 0) = 1;
         for (size_t i = 1; i < k; i++) {
             g(0, i) = g(0, i - 1) * base_matrix;
         }
-        for (size_t row = 1; row < rows; row++) {
+        for (size_t row = 1; row < m_rows; row++) {
             for (size_t i = 0; i < k; i++) {
                 g(row, i + row * k) = g(0, i);
             }
@@ -270,8 +272,8 @@ class Matrix : public Serializable {
                                               std::is_same<T, M6DCRTPoly>::value,
                                       bool>::type = true>
     Matrix<T> GadgetVector(int64_t base = 2) const {
-        Matrix<T> g(allocZero, rows, cols);
-        auto base_matrix = allocZero();
+        Matrix<T> g(m_allocZero, m_rows, m_cols);
+        auto base_matrix = m_allocZero();
         base_matrix = base;
         size_t bk = 1;
 
@@ -288,8 +290,8 @@ class Matrix : public Serializable {
             bk *= base;
         }
 
-        size_t kCols = cols / rows;
-        for (size_t row = 1; row < rows; row++) {
+        size_t kCols = m_cols / m_rows;
+        for (size_t row = 1; row < m_rows; row++) {
             for (size_t i = 0; i < kCols; i++) {
                 g(row, i + row * kCols) = g(0, i);
             }
@@ -323,9 +325,9 @@ class Matrix : public Serializable {
     double Norm() const {
         double retVal = 0.0;
         double locVal = 0.0;
-        for (size_t row = 0; row < rows; ++row) {
-            for (size_t col = 0; col < cols; ++col) {
-                locVal = data[row][col].Norm();
+        for (size_t row = 0; row < m_rows; ++row) {
+            for (size_t col = 0; col < m_cols; ++col) {
+                locVal = m_data[row][col].Norm();
                 if (locVal > retVal) {
                     retVal = locVal;
                 }
@@ -360,10 +362,10 @@ class Matrix : public Serializable {
      */
     Matrix<Element> ScalarMult(Element const& other) const {
         Matrix<Element> result(*this);
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.cols))
-        for (size_t col = 0; col < result.cols; ++col) {
-            for (size_t row = 0; row < result.rows; ++row) {
-                result.data[row][col] = result.data[row][col] * other;
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.m_cols))
+        for (size_t col = 0; col < result.m_cols; ++col) {
+            for (size_t row = 0; row < result.m_rows; ++row) {
+                result.m_data[row][col] = result.m_data[row][col] * other;
             }
         }
 
@@ -387,13 +389,13 @@ class Matrix : public Serializable {
      * @return the boolean result
      */
     bool Equal(Matrix<Element> const& other) const {
-        if (rows != other.rows || cols != other.cols) {
+        if (m_rows != other.m_rows || m_cols != other.m_cols) {
             return false;
         }
 
-        for (size_t i = 0; i < rows; ++i) {
-            for (size_t j = 0; j < cols; ++j) {
-                if (data[i][j] != other.data[i][j]) {
+        for (size_t i = 0; i < m_rows; ++i) {
+            for (size_t j = 0; j < m_cols; ++j) {
+                if (m_data[i][j] != other.m_data[i][j]) {
                     return false;
                 }
             }
@@ -427,7 +429,7 @@ class Matrix : public Serializable {
      * @return the data as vector of vectors
      */
     const data_t& GetData() const {
-        return data;
+        return m_data;
     }
 
     /**
@@ -436,7 +438,7 @@ class Matrix : public Serializable {
      * @return the number of rows
      */
     size_t GetRows() const {
-        return rows;
+        return m_rows;
     }
 
     /**
@@ -445,7 +447,7 @@ class Matrix : public Serializable {
      * @return the number of columns
      */
     size_t GetCols() const {
-        return cols;
+        return m_cols;
     }
 
     /**
@@ -454,7 +456,7 @@ class Matrix : public Serializable {
      * @return the lambda function corresponding to the element zero allocator
      */
     alloc_func GetAllocator() const {
-        return allocZero;
+        return m_allocZero;
     }
 
     /**
@@ -473,14 +475,14 @@ class Matrix : public Serializable {
      * @return the resulting matrix
      */
     Matrix<Element> Add(Matrix<Element> const& other) const {
-        if (rows != other.rows || cols != other.cols) {
+        if (m_rows != other.m_rows || m_cols != other.m_cols) {
             OPENFHE_THROW("Addition operands have incompatible dimensions");
         }
         Matrix<Element> result(*this);
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(cols))
-        for (size_t j = 0; j < cols; ++j) {
-            for (size_t i = 0; i < rows; ++i) {
-                result.data[i][j] += other.data[i][j];
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(m_cols))
+        for (size_t j = 0; j < m_cols; ++j) {
+            for (size_t i = 0; i < m_rows; ++i) {
+                result.m_data[i][j] += other.m_data[i][j];
             }
         }
         return result;
@@ -511,14 +513,14 @@ class Matrix : public Serializable {
      * @return the resulting matrix
      */
     Matrix<Element> Sub(Matrix<Element> const& other) const {
-        if (rows != other.rows || cols != other.cols) {
+        if (m_rows != other.m_rows || m_cols != other.m_cols) {
             OPENFHE_THROW("Subtraction operands have incompatible dimensions");
         }
-        Matrix<Element> result(allocZero, rows, other.cols);
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(cols))
-        for (size_t j = 0; j < cols; ++j) {
-            for (size_t i = 0; i < rows; ++i) {
-                result.data[i][j] = data[i][j] - other.data[i][j];
+        Matrix<Element> result(m_allocZero, m_rows, other.m_cols);
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(m_cols))
+        for (size_t j = 0; j < m_cols; ++j) {
+            for (size_t i = 0; i < m_rows; ++i) {
+                result.m_data[i][j] = m_data[i][j] - other.m_data[i][j];
             }
         }
 
@@ -592,7 +594,7 @@ class Matrix : public Serializable {
      * @return the element at the index
      */
     Element& operator()(size_t row, size_t col) {
-        return data[row][col];
+        return m_data[row][col];
     }
 
     /**
@@ -603,7 +605,7 @@ class Matrix : public Serializable {
      * @return the element at the index
      */
     Element const& operator()(size_t row, size_t col) const {
-        return data[row][col];
+        return m_data[row][col];
     }
 
     /**
@@ -613,7 +615,7 @@ class Matrix : public Serializable {
      * @return the row at the index
      */
     Matrix<Element> ExtractRow(size_t row) const {
-        Matrix<Element> result(this->allocZero, 1, this->cols);
+        Matrix<Element> result(this->m_allocZero, 1, this->m_cols);
         int i = 0;
         for (auto& elem : this->GetData()[row]) {
             result(0, i) = elem;
@@ -630,9 +632,9 @@ class Matrix : public Serializable {
      * @return the col at the index
      */
     Matrix<Element> ExtractCol(size_t col) const {
-        Matrix<Element> result(this->allocZero, this->rows, 1);
-        for (size_t i = 0; i < this->rows; i++) {
-            result(i, 0) = data[i][col];
+        Matrix<Element> result(this->m_allocZero, this->m_rows, 1);
+        for (size_t i = 0; i < this->m_rows; i++) {
+            result(i, 0) = m_data[i][col];
         }
         return result;
         // return *this;
@@ -646,7 +648,7 @@ class Matrix : public Serializable {
      * @return the rows in the range delimited by indices inclusive
      */
     inline Matrix<Element> ExtractRows(size_t row_start, size_t row_end) const {
-        Matrix<Element> result(this->allocZero, row_end - row_start + 1, this->cols);
+        Matrix<Element> result(this->m_allocZero, row_end - row_start + 1, this->m_cols);
 
         for (uint32_t row = row_start; row < row_end + 1; row++) {
             int i = 0;
@@ -705,9 +707,9 @@ class Matrix : public Serializable {
 
     template <class Archive>
     void save(Archive& ar, std::uint32_t const version) const {
-        ar(::cereal::make_nvp("d", data));
-        ar(::cereal::make_nvp("r", rows));
-        ar(::cereal::make_nvp("c", cols));
+        ar(::cereal::make_nvp("d", m_data));
+        ar(::cereal::make_nvp("r", m_rows));
+        ar(::cereal::make_nvp("c", m_cols));
     }
 
     template <class Archive>
@@ -716,9 +718,9 @@ class Matrix : public Serializable {
             OPENFHE_THROW("serialized object version " + std::to_string(version) +
                           " is from a later version of the library");
         }
-        ar(::cereal::make_nvp("d", data));
-        ar(::cereal::make_nvp("r", rows));
-        ar(::cereal::make_nvp("c", cols));
+        ar(::cereal::make_nvp("d", m_data));
+        ar(::cereal::make_nvp("r", m_rows));
+        ar(::cereal::make_nvp("c", m_cols));
 
         // users will need to SetAllocator for any newly deserialized matrix
     }
@@ -731,15 +733,15 @@ class Matrix : public Serializable {
     }
 
   private:
-    data_t data;
-    uint32_t rows;
-    uint32_t cols;
-    alloc_func allocZero;
+    data_t m_data;
+    uint32_t m_rows;
+    uint32_t m_cols;
+    alloc_func m_allocZero;
     // mutable int NUM_THREADS = 1;
 
     // deep copy of data - used for copy constructor
     void deepCopyData(data_t const& src) {
-        data = src;
+        m_data = src;
     }
 };
 

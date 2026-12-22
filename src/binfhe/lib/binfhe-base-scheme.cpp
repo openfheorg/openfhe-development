@@ -53,9 +53,9 @@ RingGSWBTKey BinFHEScheme::KeyGen(const std::shared_ptr<BinFHECryptoParams>& par
     RingGSWBTKey ek;
     LWEPrivateKey skN;
     if (keygenMode == SYM_ENCRYPT) {
-        skN = LWEscheme->KeyGen(LWEParams->GetN(), LWEParams->GetQ());
+        skN = m_LWEscheme->KeyGen(LWEParams->GetN(), LWEParams->GetQ());
     } else if (keygenMode == PUB_ENCRYPT) {
-        ConstLWEKeyPair kpN = LWEscheme->KeyGenPair(LWEParams);
+        ConstLWEKeyPair kpN = m_LWEscheme->KeyGenPair(LWEParams);
         skN = kpN->secretKey;
         ek.Pkey = kpN->publicKey;
     } else {
@@ -64,10 +64,10 @@ RingGSWBTKey BinFHEScheme::KeyGen(const std::shared_ptr<BinFHECryptoParams>& par
 
 #if NATIVEINT != 32
     if (internal32 && LWESwitchingKey32Impl::Fits(*LWEParams))
-        ek.KSkey32 = LWEscheme->KeySwitchGen32(LWEParams, LWEsk, skN);
+        ek.KSkey32 = m_LWEscheme->KeySwitchGen32(LWEParams, LWEsk, skN);
     if (ek.KSkey32 == nullptr)
 #endif
-        ek.KSkey = LWEscheme->KeySwitchGen(LWEParams, LWEsk, skN);
+        ek.KSkey = m_LWEscheme->KeySwitchGen(LWEParams, LWEsk, skN);
 
     const auto& RGSWParams = params->GetRingGSWParams();
     const auto& polyParams = RGSWParams->GetPolyParams();
@@ -79,11 +79,11 @@ RingGSWBTKey BinFHEScheme::KeyGen(const std::shared_ptr<BinFHECryptoParams>& par
     // direct 32-bit generation never materialises the 64-bit refreshing key; nullptr means this
     // accumulator does not support it, so fall through
     if (internal32 && RingGSWACCKey32Impl::Fits(*RGSWParams))
-        ek.BSkey32 = ACCscheme->KeyGenAcc32(RGSWParams, skNPoly, LWEsk);
+        ek.BSkey32 = m_ACCscheme->KeyGenAcc32(RGSWParams, skNPoly, LWEsk);
     if (ek.BSkey32 == nullptr) {
         // an earlier all-32-bit key generation may have released the 64-bit monomials
         RGSWParams->EnsureMonomials();
-        ek.BSkey = ACCscheme->KeyGenAcc(RGSWParams, skNPoly, LWEsk);
+        ek.BSkey = m_ACCscheme->KeyGenAcc(RGSWParams, skNPoly, LWEsk);
     }
 #else
     (void)internal32;
@@ -97,18 +97,18 @@ LWECiphertext BinFHEScheme::SwitchCTtoqn(const std::shared_ptr<LWECryptoParams>&
                                          ConstLWECiphertext& ct) const {
 #if NATIVEINT != 32
     if (EK.KSkey32 != nullptr)
-        return LWEscheme->SwitchCTtoqn(params, EK.KSkey32, ct);
+        return m_LWEscheme->SwitchCTtoqn(params, EK.KSkey32, ct);
 #endif
-    return LWEscheme->SwitchCTtoqn(params, EK.KSkey, ct);
+    return m_LWEscheme->SwitchCTtoqn(params, EK.KSkey, ct);
 }
 
 LWECiphertext BinFHEScheme::KeySwitch(const std::shared_ptr<LWECryptoParams>& params, const RingGSWBTKey& EK,
                                       ConstLWECiphertext& ct) const {
 #if NATIVEINT != 32
     if (EK.KSkey32 != nullptr)
-        return LWEscheme->KeySwitch(params, EK.KSkey32, ct);
+        return m_LWEscheme->KeySwitch(params, EK.KSkey32, ct);
 #endif
-    return LWEscheme->KeySwitch(params, EK.KSkey, ct);
+    return m_LWEscheme->KeySwitch(params, EK.KSkey, ct);
 }
 
 // Full evaluation as described in https://eprint.iacr.org/2020/086
@@ -135,13 +135,13 @@ LWECiphertext BinFHEScheme::EvalBinGate(const std::shared_ptr<BinFHECryptoParams
     // 2*(ct1 + ct2) mod 4 for XOR, 0 -> 0, 2 -> 1
     // XOR_FAST and XNOR_FAST are included for backwards compatibility; they map to XOR and XNOR
     if ((gate == XOR) || (gate == XNOR) || (gate == XOR_FAST) || (gate == XNOR_FAST)) {
-        LWEscheme->EvalAddEq(cct1, cct2);
-        LWEscheme->EvalAddEq(cct1, cct1);
+        m_LWEscheme->EvalAddEq(cct1, cct2);
+        m_LWEscheme->EvalAddEq(cct1, cct1);
     } else {
         // for all other gates, we simply compute (ct1 + ct2) mod 4
         // for AND: 0,1 -> 0 and 2,3 -> 1
         // for OR: 1,2 -> 1 and 3,0 -> 0
-        LWEscheme->EvalAddEq(cct1, cct2);
+        m_LWEscheme->EvalAddEq(cct1, cct2);
     }
 
     // the accumulator result is encrypted w.r.t. the transposed secret key
@@ -211,7 +211,7 @@ LWECiphertext BinFHEScheme::EvalBinGate(const std::shared_ptr<BinFHECryptoParams
         auto ct = (Q == ctvector[0]->GetModulus()) ? SwitchCTtoqn(LWEParams, EK, ctvector[0]) :
                                                      std::make_shared<LWECiphertextImpl>(*ctvector[0]);
         for (uint32_t i = 1; i < expectedSize; ++i) {
-            LWEscheme->EvalAddEq(
+            m_LWEscheme->EvalAddEq(
                     ct, (Q == ctvector[i]->GetModulus()) ? SwitchCTtoqn(LWEParams, EK, ctvector[i]) : ctvector[i]);
         }
 
@@ -255,7 +255,7 @@ LWECiphertext BinFHEScheme::Bootstrap(const std::shared_ptr<BinFHECryptoParams>&
     NativeInteger Q{LWEParams->GetQ()};
     // input ct expected with SMALL_DIM
     auto cct = (Q == ct->GetModulus()) ? SwitchCTtoqn(LWEParams, EK, ct) : std::make_shared<LWECiphertextImpl>(*ct);
-    LWEscheme->EvalAddConstEq(cct, (cct->GetModulus() >> 2));
+    m_LWEscheme->EvalAddConstEq(cct, (cct->GetModulus() >> 2));
 
     // the accumulator result is encrypted w.r.t. the transposed secret key
     // we can transpose "a" to get an encryption under the original secret key
@@ -316,7 +316,7 @@ LWECiphertext BinFHEScheme::EvalFunc(const std::shared_ptr<BinFHECryptoParams>& 
         auto fLUT = [LUT](NativeInteger x, NativeInteger q, NativeInteger Q) -> NativeInteger {
             return LUT[x.ConvertToInt()];
         };
-        LWEscheme->EvalAddConstEq(ct1, beta);
+        m_LWEscheme->EvalAddConstEq(ct1, beta);
         return BootstrapFunc(params, EK, ct1, fLUT, q);
     }
 
@@ -338,7 +338,7 @@ LWECiphertext BinFHEScheme::EvalFunc(const std::shared_ptr<BinFHECryptoParams>& 
         // raise the modulus of ct1 : q -> 2q
         ct1->GetA().SetModulus(dq);
         auto ct2 = std::make_shared<LWECiphertextImpl>(*ct1);
-        LWEscheme->EvalAddConstEq(ct2, beta);
+        m_LWEscheme->EvalAddConstEq(ct2, beta);
 
         // this is 1/4q_small or -1/4q_small mod q
         auto f0 = [](NativeInteger x, NativeInteger q, NativeInteger Q) -> NativeInteger {
@@ -348,9 +348,9 @@ LWECiphertext BinFHEScheme::EvalFunc(const std::shared_ptr<BinFHECryptoParams>& 
                 return (q >> 2);
         };
         auto ct3 = BootstrapFunc(params, EK, ct2, f0, dq);
-        LWEscheme->EvalSubEq2(ct1, ct3);
-        LWEscheme->EvalAddConstEq(ct3, beta);
-        LWEscheme->EvalSubConstEq(ct3, q >> 1);
+        m_LWEscheme->EvalSubEq2(ct1, ct3);
+        m_LWEscheme->EvalAddConstEq(ct3, beta);
+        m_LWEscheme->EvalSubConstEq(ct3, q >> 1);
 
         // Now the input is within the range [0, q/2).
         // Note that for non-periodic function, the input q is boosted up to 2q
@@ -366,7 +366,7 @@ LWECiphertext BinFHEScheme::EvalFunc(const std::shared_ptr<BinFHECryptoParams>& 
     }
 
     // Else it's periodic function so we evaluate directly
-    LWEscheme->EvalAddConstEq(ct1, beta);
+    m_LWEscheme->EvalAddConstEq(ct1, beta);
     // this is 1/4q_small or -1/4q_small mod q
     auto f0 = [](NativeInteger x, NativeInteger q, NativeInteger Q) -> NativeInteger {
         if (x < (q >> 1))
@@ -375,9 +375,9 @@ LWECiphertext BinFHEScheme::EvalFunc(const std::shared_ptr<BinFHECryptoParams>& 
             return (q >> 2);
     };
     auto ct2 = BootstrapFunc(params, EK, ct1, f0, q);
-    LWEscheme->EvalSubEq2(ct, ct2);
-    LWEscheme->EvalAddConstEq(ct2, beta);
-    LWEscheme->EvalSubConstEq(ct2, q >> 2);
+    m_LWEscheme->EvalSubEq2(ct, ct2);
+    m_LWEscheme->EvalAddConstEq(ct2, beta);
+    m_LWEscheme->EvalSubConstEq(ct2, q >> 2);
 
     // Now the input is within the range [0, q/2).
     // Note that for non-periodic function, the input q is boosted up to 2q
@@ -405,7 +405,7 @@ LWECiphertext BinFHEScheme::EvalFloor(const std::shared_ptr<BinFHECryptoParams>&
     NativeInteger mod{ct->GetModulus()};
 
     auto ct1 = std::make_shared<LWECiphertextImpl>(*ct);
-    LWEscheme->EvalAddConstEq(ct1, beta);
+    m_LWEscheme->EvalAddConstEq(ct1, beta);
 
     auto ct1Modq = std::make_shared<LWECiphertextImpl>(*ct1);
     ct1Modq->SetModulus(q);
@@ -417,7 +417,7 @@ LWECiphertext BinFHEScheme::EvalFloor(const std::shared_ptr<BinFHECryptoParams>&
             return (q >> 2);
     };
     auto ct2 = BootstrapFunc(params, EK, ct1Modq, f1, mod);
-    LWEscheme->EvalSubEq(ct1, ct2);
+    m_LWEscheme->EvalSubEq(ct1, ct2);
 
     auto ct2Modq = std::make_shared<LWECiphertextImpl>(*ct1);
     ct2Modq->SetModulus(q);
@@ -432,7 +432,7 @@ LWECiphertext BinFHEScheme::EvalFloor(const std::shared_ptr<BinFHECryptoParams>&
             return Q + (q >> 1) - x;
     };
     auto ct3 = BootstrapFunc(params, EK, ct2Modq, f2, mod);
-    LWEscheme->EvalSubEq(ct1, ct3);
+    m_LWEscheme->EvalSubEq(ct1, ct3);
 
     return ct1;
 }
@@ -464,7 +464,7 @@ LWECiphertext BinFHEScheme::EvalSign(const std::shared_ptr<BinFHECryptoParams>& 
         cttmp = EvalFloor(params, curEK, cttmp, beta);
         // round Q to 2betaQ/q
         mod = (mod << 1) * beta / q;
-        cttmp = LWEscheme->ModSwitch(mod, cttmp);
+        cttmp = m_LWEscheme->ModSwitch(mod, cttmp);
 
         // if dynamic
         if (EKs.size() == 3) {
@@ -485,7 +485,7 @@ LWECiphertext BinFHEScheme::EvalSign(const std::shared_ptr<BinFHECryptoParams>& 
             }
         }
     }
-    LWEscheme->EvalAddConstEq(cttmp, beta);
+    m_LWEscheme->EvalAddConstEq(cttmp, beta);
 
     if (!schemeSwitch) {
         // if the ended q is smaller than q, we need to change the param for the final boostrapping
@@ -493,7 +493,7 @@ LWECiphertext BinFHEScheme::EvalSign(const std::shared_ptr<BinFHECryptoParams>& 
             return (x < q / 2) ? (Q / 4) : (Q - Q / 4);
         };
         cttmp = BootstrapFunc(params, curEK, cttmp, f3, qOut);  // this is 1/4q_small or -1/4q_small mod q
-        LWEscheme->EvalSubConstEq(cttmp, qOut >> 2);
+        m_LWEscheme->EvalSubConstEq(cttmp, qOut >> 2);
     } else {  // return the negated f3 and do not subtract q/4 for a more natural encoding in scheme switching
         // if the ended q is smaller than q, we need to change the param for the final boostrapping
         auto f3 = [](NativeInteger x, NativeInteger q, NativeInteger Q) -> NativeInteger {
@@ -538,7 +538,7 @@ std::vector<LWECiphertext> BinFHEScheme::EvalDecomp(const std::shared_ptr<BinFHE
         cttmp = EvalFloor(params, curEK, cttmp, beta);
         // round Q to 2betaQ/q
         mod = (mod << 1) * beta / q;
-        cttmp = LWEscheme->ModSwitch(mod, cttmp);
+        cttmp = m_LWEscheme->ModSwitch(mod, cttmp);
 
         if (EKs.size() == 3) {  // if dynamic
             uint32_t binLog = GetMSB(mod.ConvertToInt()) - 1;
@@ -573,8 +573,8 @@ ConstLWECiphertext BinFHEScheme::AccumulatorInput(const std::shared_ptr<BinFHECr
     if (accq == q || ct->GetModulus() != q)
         return ct;
     if (RGSWParams->GetMethod() == LMKCDEY)
-        return LWEscheme->ModSwitchToOdd(accq, ct);
-    auto res = LWEscheme->ModSwitch(accq, ct);
+        return m_LWEscheme->ModSwitchToOdd(accq, ct);
+    auto res = m_LWEscheme->ModSwitch(accq, ct);
     res->SetptModulus(ct->GetptModulus());
     return res;
 }
@@ -649,10 +649,10 @@ RLWECiphertext BinFHEScheme::BootstrapGateCore(const std::shared_ptr<BinFHECrypt
     auto acc = std::make_shared<RLWECiphertextImpl>(std::move(res));
 #if NATIVEINT != 32
     if (EK.BSkey32 != nullptr)
-        ACCscheme->EvalAcc32(RGSWParams, EK.BSkey32, acc, ct->GetA());
+        m_ACCscheme->EvalAcc32(RGSWParams, EK.BSkey32, acc, ct->GetA());
     else
 #endif
-        ACCscheme->EvalAcc(RGSWParams, EK.BSkey, acc, ct->GetA());
+        m_ACCscheme->EvalAcc(RGSWParams, EK.BSkey, acc, ct->GetA());
     return acc;
 }
 
@@ -702,10 +702,10 @@ RLWECiphertext BinFHEScheme::BootstrapFuncCore(const std::shared_ptr<BinFHECrypt
     auto acc = std::make_shared<RLWECiphertextImpl>(std::move(res));
 #if NATIVEINT != 32
     if (EK.BSkey32 != nullptr)
-        ACCscheme->EvalAcc32(RGSWParams, EK.BSkey32, acc, ctAcc->GetA());
+        m_ACCscheme->EvalAcc32(RGSWParams, EK.BSkey32, acc, ctAcc->GetA());
     else
 #endif
-        ACCscheme->EvalAcc(RGSWParams, EK.BSkey, acc, ctAcc->GetA());
+        m_ACCscheme->EvalAcc(RGSWParams, EK.BSkey, acc, ctAcc->GetA());
     return acc;
 }
 
@@ -725,11 +725,11 @@ LWECiphertext BinFHEScheme::BootstrapFunc(const std::shared_ptr<BinFHECryptoPara
 
     auto& LWEParams = params->GetLWEParams();
     // Modulus switching to a middle step Q'
-    auto ctMS = LWEscheme->ModSwitch(LWEParams->GetqKS(), ctExt);
+    auto ctMS = m_LWEscheme->ModSwitch(LWEParams->GetqKS(), ctExt);
     // Key switching
     auto ctKS = KeySwitch(LWEParams, EK, ctMS);
     // Modulus switching
-    return LWEscheme->ModSwitch(fmod, ctKS);
+    return m_LWEscheme->ModSwitch(fmod, ctKS);
 }
 
 };  // namespace lbcrypto

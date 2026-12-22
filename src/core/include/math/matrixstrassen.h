@@ -75,9 +75,9 @@ class MatrixStrassen {  // TODO : public Serializable {
      * @param cols number of columns.
      */
     MatrixStrassen(alloc_func allocZero, size_t rows, size_t cols)
-        : data(), rows(rows), cols(cols), allocZero(allocZero) {
-        data.resize(rows);
-        for (auto row = data.begin(); row != data.end(); ++row) {
+        : m_data(), m_rows(rows), m_cols(cols), m_allocZero(allocZero) {
+        m_data.resize(rows);
+        for (auto row = m_data.begin(); row != m_data.end(); ++row) {
             row->reserve(cols);
             for (size_t col = 0; col < cols; ++col) {
                 row->push_back(allocZero());
@@ -104,7 +104,7 @@ class MatrixStrassen {  // TODO : public Serializable {
      *
      * @param allocZero lambda function for zero initialization.
      */
-    explicit MatrixStrassen(alloc_func allocZero) : data(), rows(0), cols(0), allocZero(allocZero) {}
+    explicit MatrixStrassen(alloc_func allocZero) : m_data(), m_rows(0), m_cols(0), m_allocZero(allocZero) {}
 
     /**
      * Set the size of an empty matrix and fill it with zero elements; throws if the matrix is
@@ -114,18 +114,18 @@ class MatrixStrassen {  // TODO : public Serializable {
      * @param cols number of columns
      */
     void SetSize(size_t rows, size_t cols) {
-        if (this->rows != 0 || this->cols != 0) {
+        if (this->m_rows != 0 || this->m_cols != 0) {
             OPENFHE_THROW("You cannot SetSize on a non-empty matrix");
         }
 
-        this->rows = rows;
-        this->cols = cols;
+        this->m_rows = rows;
+        this->m_cols = cols;
 
-        data.resize(rows);
-        for (auto row = data.begin(); row != data.end(); ++row) {
+        m_data.resize(rows);
+        for (auto row = m_data.begin(); row != m_data.end(); ++row) {
             row->reserve(cols);
             for (size_t col = 0; col < cols; ++col) {
-                row->push_back(allocZero());
+                row->push_back(m_allocZero());
             }
         }
     }
@@ -136,8 +136,8 @@ class MatrixStrassen {  // TODO : public Serializable {
      * @param other the matrix object to be copied
      */
     MatrixStrassen(const MatrixStrassen<Element>& other)
-        : data(), rows(other.rows), cols(other.cols), allocZero(other.allocZero) {
-        deepCopyData(other.data);
+        : m_data(), m_rows(other.m_rows), m_cols(other.m_cols), m_allocZero(other.m_allocZero) {
+        deepCopyData(other.m_data);
     }
 
     /**
@@ -204,10 +204,10 @@ class MatrixStrassen {  // TODO : public Serializable {
      */
     inline MatrixStrassen<Element> ScalarMult(Element const& other) const {
         MatrixStrassen<Element> result(*this);
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.cols))
-        for (int32_t col = 0; col < result.cols; ++col) {
-            for (int32_t row = 0; row < result.rows; ++row) {
-                *result.data[row][col] = *result.data[row][col] * other;
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.m_cols))
+        for (int32_t col = 0; col < result.m_cols; ++col) {
+            for (int32_t row = 0; row < result.m_rows; ++row) {
+                *result.m_data[row][col] = *result.m_data[row][col] * other;
             }
         }
         return result;
@@ -230,13 +230,13 @@ class MatrixStrassen {  // TODO : public Serializable {
      * @return the boolean result
      */
     inline bool Equal(MatrixStrassen<Element> const& other) const {
-        if (rows != other.rows || cols != other.cols) {
+        if (m_rows != other.m_rows || m_cols != other.m_cols) {
             return false;
         }
 
-        for (size_t i = 0; i < rows; ++i) {
-            for (size_t j = 0; j < cols; ++j) {
-                if (data[i][j] != other.data[i][j]) {
+        for (size_t i = 0; i < m_rows; ++i) {
+            for (size_t j = 0; j < m_cols; ++j) {
+                if (m_data[i][j] != other.m_data[i][j]) {
                     return false;
                 }
             }
@@ -270,7 +270,7 @@ class MatrixStrassen {  // TODO : public Serializable {
      * @return the data as vector of vectors
      */
     const data_t& GetData() const {
-        return data;
+        return m_data;
     }
 
     /**
@@ -279,7 +279,7 @@ class MatrixStrassen {  // TODO : public Serializable {
      * @return the number of rows
      */
     size_t GetRows() const {
-        return rows;
+        return m_rows;
     }
 
     /**
@@ -288,7 +288,7 @@ class MatrixStrassen {  // TODO : public Serializable {
      * @return the number of columns
      */
     size_t GetCols() const {
-        return cols;
+        return m_cols;
     }
 
     /**
@@ -297,7 +297,7 @@ class MatrixStrassen {  // TODO : public Serializable {
      * @return the lambda function corresponding to the element zero allocator
      */
     alloc_func GetAllocator() const {
-        return allocZero;
+        return m_allocZero;
     }
 
     /**
@@ -316,14 +316,14 @@ class MatrixStrassen {  // TODO : public Serializable {
      * @return the resulting matrix
      */
     inline MatrixStrassen<Element> Add(MatrixStrassen<Element> const& other) const {
-        if (rows != other.rows || cols != other.cols) {
+        if (m_rows != other.m_rows || m_cols != other.m_cols) {
             OPENFHE_THROW("Addition operands have incompatible dimensions");
         }
         MatrixStrassen<Element> result(*this);
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(cols))
-        for (int32_t j = 0; j < cols; ++j) {
-            for (int32_t i = 0; i < rows; ++i) {
-                *result.data[i][j] += *other.data[i][j];
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(m_cols))
+        for (int32_t j = 0; j < m_cols; ++j) {
+            for (int32_t i = 0; i < m_rows; ++i) {
+                *result.m_data[i][j] += *other.m_data[i][j];
             }
         }
 
@@ -355,14 +355,14 @@ class MatrixStrassen {  // TODO : public Serializable {
      * @return the resulting matrix
      */
     inline MatrixStrassen<Element> Sub(MatrixStrassen<Element> const& other) const {
-        if (rows != other.rows || cols != other.cols) {
+        if (m_rows != other.m_rows || m_cols != other.m_cols) {
             OPENFHE_THROW("Subtraction operands have incompatible dimensions");
         }
-        MatrixStrassen<Element> result(allocZero, rows, other.cols);
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(cols))
-        for (int32_t j = 0; j < cols; ++j) {
-            for (int32_t i = 0; i < rows; ++i) {
-                *result.data[i][j] = *data[i][j] - *other.data[i][j];
+        MatrixStrassen<Element> result(m_allocZero, m_rows, other.m_cols);
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(m_cols))
+        for (int32_t j = 0; j < m_cols; ++j) {
+            for (int32_t i = 0; i < m_rows; ++i) {
+                *result.m_data[i][j] = *m_data[i][j] - *other.m_data[i][j];
             }
         }
 
@@ -435,7 +435,7 @@ class MatrixStrassen {  // TODO : public Serializable {
      * @return the element at the index
      */
     inline Element& operator()(size_t row, size_t col) {
-        return data[row][col];
+        return m_data[row][col];
     }
 
     /**
@@ -446,7 +446,7 @@ class MatrixStrassen {  // TODO : public Serializable {
      * @return the element at the index
      */
     inline Element const& operator()(size_t row, size_t col) const {
-        return data[row][col];
+        return m_data[row][col];
     }
 
     /**
@@ -456,7 +456,7 @@ class MatrixStrassen {  // TODO : public Serializable {
      * @return the row at the index
      */
     inline MatrixStrassen<Element> ExtractRow(size_t row) const {
-        MatrixStrassen<Element> result(this->allocZero, 1, this->cols);
+        MatrixStrassen<Element> result(this->m_allocZero, 1, this->m_cols);
         int i = 0;
         for (auto elem = this->GetData()[row].begin(); elem != this->GetData()[row].end(); ++elem) {
             result(0, i) = **elem;
@@ -513,19 +513,19 @@ class MatrixStrassen {  // TODO : public Serializable {
     };
     static constexpr int rank = 0, base = 0;
 
-    mutable data_t data;
-    size_t rows;
-    mutable int rowpad = 0;
-    size_t cols;
-    mutable int colpad = 0;
-    alloc_func allocZero;
-    mutable char* pattern = nullptr;
-    mutable int numAdd = 0;
-    mutable int numMult = 0;
-    mutable int numSub = 0;
-    mutable MatDescriptor desc;
-    mutable Element zeroUniquePtr = allocZero();
-    mutable int NUM_THREADS = 1;
+    mutable data_t m_data;
+    size_t m_rows;
+    mutable int m_rowpad = 0;
+    size_t m_cols;
+    mutable int m_colpad = 0;
+    alloc_func m_allocZero;
+    mutable char* m_pattern = nullptr;
+    mutable int m_numAdd = 0;
+    mutable int m_numMult = 0;
+    mutable int m_numSub = 0;
+    mutable MatDescriptor m_desc;
+    mutable Element m_zeroUniquePtr = m_allocZero();
+    mutable int m_NUM_THREADS = 1;
 
     void multiplyInternalCAPS(it_lineardata_t A, it_lineardata_t B, it_lineardata_t C, MatDescriptor desc,
                               it_lineardata_t work) const;

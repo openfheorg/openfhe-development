@@ -142,18 +142,18 @@ std::ostream& operator<<(std::ostream& s, SecurityLevel sl);
  * (FindMaxQ) or by modulus bit size (FindRingDim).
  */
 class StdLatticeParm {
-    DistributionType distType;
-    uint32_t ringDim;
-    SecurityLevel minSecLev;
-    uint32_t maxLogQ;
+    DistributionType m_distType;
+    uint32_t m_ringDim;
+    SecurityLevel m_minSecLev;
+    uint32_t m_maxLogQ;
 
     using TableKey = std::pair<DistributionType, SecurityLevel>;
     using Table = std::map<uint32_t, StdLatticeParm*>;
-    static std::map<TableKey, Table> byRing;
-    static std::map<TableKey, Table> byLogQ;
+    static std::map<TableKey, Table> m_byRing;
+    static std::map<TableKey, Table> m_byLogQ;
 
-    static std::vector<StdLatticeParm> StandardLatticeParmSets;
-    static bool initialized;
+    static std::vector<StdLatticeParm> m_StandardLatticeParmSets;
+    static bool m_initialized;
 
   public:
     /**
@@ -164,19 +164,19 @@ class StdLatticeParm {
      * @param maxLogQ largest supported bit size of the ciphertext modulus
      */
     constexpr StdLatticeParm(DistributionType distType, uint32_t ringDim, SecurityLevel minSecLev, uint32_t maxLogQ)
-        : distType(distType), ringDim(ringDim), minSecLev(minSecLev), maxLogQ(maxLogQ) {}
+        : m_distType(distType), m_ringDim(ringDim), m_minSecLev(minSecLev), m_maxLogQ(maxLogQ) {}
 
     /**
      * @brief Builds the lookup maps (by ring dimension and by modulus bit size) from the static table of rows.
      * Called on first use by FindMaxQ and FindRingDim.
      */
     static void initializeLookups() {
-        for (size_t i = 0; i < StandardLatticeParmSets.size(); i++) {
-            StdLatticeParm& s = StandardLatticeParmSets[i];
-            byRing[{s.distType, s.minSecLev}][s.ringDim] = &s;
-            byLogQ[{s.distType, s.minSecLev}][s.maxLogQ] = &s;
+        for (size_t i = 0; i < m_StandardLatticeParmSets.size(); i++) {
+            StdLatticeParm& s = m_StandardLatticeParmSets[i];
+            m_byRing[{s.m_distType, s.m_minSecLev}][s.m_ringDim] = &s;
+            m_byLogQ[{s.m_distType, s.m_minSecLev}][s.m_maxLogQ] = &s;
         }
-        initialized = true;
+        m_initialized = true;
     }
 
     /**
@@ -187,10 +187,10 @@ class StdLatticeParm {
      * @return the maximum log2 of the ciphertext modulus, or 0 if the table has no row for this ring dimension
      */
     static uint32_t FindMaxQ(DistributionType distType, SecurityLevel minSecLev, uint32_t ringDim) {
-        if (!initialized)
+        if (!m_initialized)
             initializeLookups();
-        auto table = byRing.find({distType, minSecLev});
-        if (table == byRing.end())
+        auto table = m_byRing.find({distType, minSecLev});
+        if (table == m_byRing.end())
             return 0;
         auto it = table->second.find(ringDim);
         return (it == table->second.end()) ? 0 : it->second->getMaxLogQ();
@@ -224,16 +224,16 @@ class StdLatticeParm {
     static DistributionType GetDistributionType(SecretKeyDist secretKeyDist, SecurityLevel minSecLev);
 
     constexpr DistributionType getDistType() const {
-        return distType;
+        return m_distType;
     }
     constexpr uint32_t getRingDim() const {
-        return ringDim;
+        return m_ringDim;
     }
     constexpr SecurityLevel getMinSecLev() const {
-        return minSecLev;
+        return m_minSecLev;
     }
     constexpr uint32_t getMaxLogQ() const {
-        return maxLogQ;
+        return m_maxLogQ;
     }
 };
 
