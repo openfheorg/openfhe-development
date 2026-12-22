@@ -70,45 +70,45 @@ static inline void encodeVec(P& poly, const PlaintextModulus& mod, int64_t lb, i
 }
 
 bool CoefPackedEncoding::Encode() {
-    if (this->isEncoded)
+    if (this->m_isEncoded)
         return true;
 
-    PlaintextModulus mod = this->encodingParams->GetPlaintextModulus();
-    NativeInteger originalSF = scalingFactorInt;
-    for (size_t j = 1; j < noiseScaleDeg; j++) {
-        scalingFactorInt = scalingFactorInt.ModMul(originalSF, mod);
+    PlaintextModulus mod = this->m_encodingParams->GetPlaintextModulus();
+    NativeInteger originalSF = m_scalingFactorInt;
+    for (size_t j = 1; j < m_noiseScaleDeg; j++) {
+        m_scalingFactorInt = m_scalingFactorInt.ModMul(originalSF, mod);
     }
 
-    if (this->typeFlag == IsNativePoly) {
-        encodeVec(this->encodedNativeVector, mod, LowBound(), HighBound(), this->value, this->GetSchemeID());
-        encodedNativeVector = encodedNativeVector.Times(scalingFactorInt);
+    if (this->m_typeFlag == IsNativePoly) {
+        encodeVec(this->m_encodedNativeVector, mod, LowBound(), HighBound(), this->m_value, this->GetSchemeID());
+        m_encodedNativeVector = m_encodedNativeVector.Times(m_scalingFactorInt);
     } else {
-        encodeVec(this->encodedVector, mod, LowBound(), HighBound(), this->value, this->GetSchemeID());
+        encodeVec(this->m_encodedVector, mod, LowBound(), HighBound(), this->m_value, this->GetSchemeID());
 
-        if (this->typeFlag == IsDCRTPoly) {
-            this->encodedVectorDCRT = this->encodedVector;
-            encodedVectorDCRT = encodedVectorDCRT.Times(scalingFactorInt);
-            this->encodedVectorDCRT.SetFormat(Format::EVALUATION);
+        if (this->m_typeFlag == IsDCRTPoly) {
+            this->m_encodedVectorDCRT = this->m_encodedVector;
+            m_encodedVectorDCRT = m_encodedVectorDCRT.Times(m_scalingFactorInt);
+            this->m_encodedVectorDCRT.SetFormat(Format::EVALUATION);
         }
     }
 
-    this->isEncoded = true;
+    this->m_isEncoded = true;
     return true;
 }
 
 bool CoefPackedEncoding::Decode() {
-    PlaintextModulus mod = this->encodingParams->GetPlaintextModulus();
+    PlaintextModulus mod = this->m_encodingParams->GetPlaintextModulus();
 
-    if (this->typeFlag == IsNativePoly) {
-        NativeInteger scfInv = scalingFactorInt.ModInverse(mod);
-        NativePoly temp = encodedNativeVector.Times(scfInv).Mod(mod);
-        FillVec(temp, mod, this->value);
+    if (this->m_typeFlag == IsNativePoly) {
+        NativeInteger scfInv = m_scalingFactorInt.ModInverse(mod);
+        NativePoly temp = m_encodedNativeVector.Times(scfInv).Mod(mod);
+        FillVec(temp, mod, this->m_value);
         // clears the values containing information about the noise
-        encodedNativeVector.SetValuesToZero();
+        m_encodedNativeVector.SetValuesToZero();
     } else {
-        FillVec(this->encodedVector.Mod(BigInteger(mod)), mod, this->value);
+        FillVec(this->m_encodedVector.Mod(BigInteger(mod)), mod, this->m_value);
         // clears the values containing information about the noise
-        this->encodedVector.SetValuesToZero();
+        this->m_encodedVector.SetValuesToZero();
     }
 
     return true;

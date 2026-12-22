@@ -60,8 +60,8 @@ namespace lbcrypto {
 
 template <typename Element>
 void CryptoContextImpl<Element>::ClearStaticMapsAndVectors() {
-    CryptoContextImpl<Element>::s_evalAutomorphismKeyMap.clear();
-    CryptoContextImpl<Element>::s_evalMultKeyMap.clear();
+    CryptoContextImpl<Element>::m_evalAutomorphismKeyMap.clear();
+    CryptoContextImpl<Element>::m_evalMultKeyMap.clear();
     NatChineseRemainderTransformFTT<NativeVector>().Reset();
 #ifdef WITH_BE2
     bigintfxd::ChineseRemainderTransformFTTFxd<M2Vector>().Reset();
@@ -96,12 +96,12 @@ void CryptoContextImpl<Element>::SetKSTechniqueInScheme() {
 template <typename Element>
 void CryptoContextImpl<Element>::EvalMultKeyGen(const PrivateKey<Element>& key, uint32_t levels) {
     ValidateKey(key);
-    auto it = CryptoContextImpl<Element>::s_evalMultKeyMap.find(key->GetKeyTag());
+    auto it = CryptoContextImpl<Element>::m_evalMultKeyMap.find(key->GetKeyTag());
     // the key is generated if it is not found in the map or if the existing key has fewer
     // towers than the requested key; an existing vector of keys for higher powers of the
     // secret key is regenerated as a whole
-    if (it == CryptoContextImpl<Element>::s_evalMultKeyMap.end() || it->second.empty()) {
-        CryptoContextImpl<Element>::s_evalMultKeyMap[key->GetKeyTag()] = {m_scheme->EvalMultKeyGen(key, levels)};
+    if (it == CryptoContextImpl<Element>::m_evalMultKeyMap.end() || it->second.empty()) {
+        CryptoContextImpl<Element>::m_evalMultKeyMap[key->GetKeyTag()] = {m_scheme->EvalMultKeyGen(key, levels)};
     } else if (it->second[0]->GetAVector()[0].GetNumOfElements() <
                m_scheme->GetNumEvalKeyTowers(GetCryptoParameters(), levels)) {
         if (it->second.size() > 1)
@@ -114,46 +114,46 @@ void CryptoContextImpl<Element>::EvalMultKeyGen(const PrivateKey<Element>& key, 
 template <typename Element>
 void CryptoContextImpl<Element>::EvalMultKeysGen(const PrivateKey<Element>& key, uint32_t levels) {
     ValidateKey(key);
-    auto it = CryptoContextImpl<Element>::s_evalMultKeyMap.find(key->GetKeyTag());
+    auto it = CryptoContextImpl<Element>::m_evalMultKeyMap.find(key->GetKeyTag());
     // the keys are generated if they are not found in the map, if fewer keys than requested
     // are in the map, or if any existing key has fewer towers than the requested keys; an
     // existing key with more towers than the requested ones is kept
     const auto numTowers = m_scheme->GetNumEvalKeyTowers(GetCryptoParameters(), levels);
-    bool generate = it == CryptoContextImpl<Element>::s_evalMultKeyMap.end() || it->second.empty() ||
+    bool generate = it == CryptoContextImpl<Element>::m_evalMultKeyMap.end() || it->second.empty() ||
                     it->second.size() + 1 < GetCryptoParameters()->GetMaxRelinSkDeg();
     for (size_t i = 0; !generate && i < it->second.size(); ++i)
         generate = it->second[i]->GetAVector()[0].GetNumOfElements() < numTowers;
     if (generate) {
         auto evalKeys = m_scheme->EvalMultKeysGen(key, levels);
-        if (it != CryptoContextImpl<Element>::s_evalMultKeyMap.end()) {
+        if (it != CryptoContextImpl<Element>::m_evalMultKeyMap.end()) {
             const size_t numKept = (it->second.size() < evalKeys.size()) ? it->second.size() : evalKeys.size();
             for (size_t i = 0; i < numKept; ++i) {
                 if (it->second[i]->GetAVector()[0].GetNumOfElements() > numTowers)
                     evalKeys[i] = it->second[i];
             }
         }
-        CryptoContextImpl<Element>::s_evalMultKeyMap[key->GetKeyTag()] = std::move(evalKeys);
+        CryptoContextImpl<Element>::m_evalMultKeyMap[key->GetKeyTag()] = std::move(evalKeys);
     }
 }
 
 template <typename Element>
 void CryptoContextImpl<Element>::ClearEvalMultKeys() {
-    CryptoContextImpl<Element>::s_evalMultKeyMap.clear();
+    CryptoContextImpl<Element>::m_evalMultKeyMap.clear();
 }
 
 template <typename Element>
 void CryptoContextImpl<Element>::ClearEvalMultKeys(const std::string& keyTag) {
-    auto kd = CryptoContextImpl<Element>::s_evalMultKeyMap.find(keyTag);
-    if (kd != CryptoContextImpl<Element>::s_evalMultKeyMap.end())
-        CryptoContextImpl<Element>::s_evalMultKeyMap.erase(kd);
+    auto kd = CryptoContextImpl<Element>::m_evalMultKeyMap.find(keyTag);
+    if (kd != CryptoContextImpl<Element>::m_evalMultKeyMap.end())
+        CryptoContextImpl<Element>::m_evalMultKeyMap.erase(kd);
 }
 
 template <typename Element>
 void CryptoContextImpl<Element>::ClearEvalMultKeys(const CryptoContext<Element>& cc) {
-    for (auto it = CryptoContextImpl<Element>::s_evalMultKeyMap.begin();
-         it != CryptoContextImpl<Element>::s_evalMultKeyMap.end();) {
+    for (auto it = CryptoContextImpl<Element>::m_evalMultKeyMap.begin();
+         it != CryptoContextImpl<Element>::m_evalMultKeyMap.end();) {
         if (it->second[0]->GetCryptoContext() == cc) {
-            it = CryptoContextImpl<Element>::s_evalMultKeyMap.erase(it);
+            it = CryptoContextImpl<Element>::m_evalMultKeyMap.erase(it);
         } else {
             ++it;
         }
@@ -164,11 +164,11 @@ template <typename Element>
 void CryptoContextImpl<Element>::InsertEvalMultKey(const std::vector<EvalKey<Element>>& vectorToInsert,
                                                    const std::string& keyTag) {
     const std::string& tag = (keyTag.empty()) ? vectorToInsert[0]->GetKeyTag() : keyTag;
-    if (CryptoContextImpl<Element>::s_evalMultKeyMap.find(tag) != CryptoContextImpl<Element>::s_evalMultKeyMap.end()) {
+    if (CryptoContextImpl<Element>::m_evalMultKeyMap.find(tag) != CryptoContextImpl<Element>::m_evalMultKeyMap.end()) {
         // we do not allow to override the existing key vector if its keyTag is identical to the keyTag of the new keys
         OPENFHE_THROW("Can not save a EvalMultKeys vector as there is a key vector for the given keyTag");
     }
-    CryptoContextImpl<Element>::s_evalMultKeyMap[tag] = vectorToInsert;
+    CryptoContextImpl<Element>::m_evalMultKeyMap[tag] = vectorToInsert;
 }
 
 /////////////////////////////////////////
@@ -217,13 +217,13 @@ const std::map<uint32_t, EvalKey<Element>>& CryptoContextImpl<Element>::GetEvalS
 
 template <typename Element>
 std::map<std::string, std::vector<EvalKey<Element>>>& CryptoContextImpl<Element>::GetAllEvalMultKeys() {
-    return CryptoContextImpl<Element>::s_evalMultKeyMap;
+    return CryptoContextImpl<Element>::m_evalMultKeyMap;
 }
 
 template <typename Element>
 const std::vector<EvalKey<Element>>& CryptoContextImpl<Element>::GetEvalMultKeyVector(const std::string& keyTag) {
-    auto ekv = CryptoContextImpl<Element>::s_evalMultKeyMap.find(keyTag);
-    if (ekv == CryptoContextImpl<Element>::s_evalMultKeyMap.end()) {
+    auto ekv = CryptoContextImpl<Element>::m_evalMultKeyMap.find(keyTag);
+    if (ekv == CryptoContextImpl<Element>::m_evalMultKeyMap.end()) {
         std::string errMsg(std::string("Call EvalMultKeyGen() to have EvalMultKey available for ID [") + keyTag + "].");
         OPENFHE_THROW(errMsg);
     }
@@ -233,14 +233,14 @@ const std::vector<EvalKey<Element>>& CryptoContextImpl<Element>::GetEvalMultKeyV
 template <typename Element>
 std::map<std::string, std::shared_ptr<std::map<uint32_t, EvalKey<Element>>>>&
 CryptoContextImpl<Element>::GetAllEvalAutomorphismKeys() {
-    return CryptoContextImpl<Element>::s_evalAutomorphismKeyMap;
+    return CryptoContextImpl<Element>::m_evalAutomorphismKeyMap;
 }
 
 template <typename Element>
 std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> CryptoContextImpl<Element>::GetEvalAutomorphismKeyMapPtr(
         const std::string& keyTag) {
-    auto ekv = CryptoContextImpl<Element>::s_evalAutomorphismKeyMap.find(keyTag);
-    if (ekv == CryptoContextImpl<Element>::s_evalAutomorphismKeyMap.end()) {
+    auto ekv = CryptoContextImpl<Element>::m_evalAutomorphismKeyMap.find(keyTag);
+    if (ekv == CryptoContextImpl<Element>::m_evalAutomorphismKeyMap.end()) {
         OPENFHE_THROW("EvalAutomorphismKeys are not generated for ID [" + keyTag + "].");
     }
     return ekv->second;
@@ -310,7 +310,7 @@ void CryptoContextImpl<Element>::EvalAtIndexKeyGen(const PrivateKey<Element> pri
 
 template <typename Element>
 void CryptoContextImpl<Element>::ClearEvalAutomorphismKeys() {
-    CryptoContextImpl<Element>::s_evalAutomorphismKeyMap.clear();
+    CryptoContextImpl<Element>::m_evalAutomorphismKeyMap.clear();
 }
 
 /**
@@ -319,9 +319,9 @@ void CryptoContextImpl<Element>::ClearEvalAutomorphismKeys() {
  */
 template <typename Element>
 void CryptoContextImpl<Element>::ClearEvalAutomorphismKeys(const std::string& keyTag) {
-    auto kd = CryptoContextImpl<Element>::s_evalAutomorphismKeyMap.find(keyTag);
-    if (kd != CryptoContextImpl<Element>::s_evalAutomorphismKeyMap.end())
-        CryptoContextImpl<Element>::s_evalAutomorphismKeyMap.erase(kd);
+    auto kd = CryptoContextImpl<Element>::m_evalAutomorphismKeyMap.find(keyTag);
+    if (kd != CryptoContextImpl<Element>::m_evalAutomorphismKeyMap.end())
+        CryptoContextImpl<Element>::m_evalAutomorphismKeyMap.erase(kd);
 }
 
 /**
@@ -331,10 +331,10 @@ void CryptoContextImpl<Element>::ClearEvalAutomorphismKeys(const std::string& ke
  */
 template <typename Element>
 void CryptoContextImpl<Element>::ClearEvalAutomorphismKeys(const CryptoContext<Element> cc) {
-    for (auto it = CryptoContextImpl<Element>::s_evalAutomorphismKeyMap.begin();
-         it != CryptoContextImpl<Element>::s_evalAutomorphismKeyMap.end();) {
+    for (auto it = CryptoContextImpl<Element>::m_evalAutomorphismKeyMap.begin();
+         it != CryptoContextImpl<Element>::m_evalAutomorphismKeyMap.end();) {
         if (it->second->begin()->second->GetCryptoContext() == cc) {
-            it = CryptoContextImpl<Element>::s_evalAutomorphismKeyMap.erase(it);
+            it = CryptoContextImpl<Element>::m_evalAutomorphismKeyMap.erase(it);
         } else {
             ++it;
         }
@@ -343,8 +343,8 @@ void CryptoContextImpl<Element>::ClearEvalAutomorphismKeys(const CryptoContext<E
 
 template <typename Element>
 std::set<uint32_t> CryptoContextImpl<Element>::GetExistingEvalAutomorphismKeyIndices(const std::string& keyTag) {
-    auto keyMapIt = CryptoContextImpl<Element>::s_evalAutomorphismKeyMap.find(keyTag);
-    if (keyMapIt == CryptoContextImpl<Element>::s_evalAutomorphismKeyMap.end())
+    auto keyMapIt = CryptoContextImpl<Element>::m_evalAutomorphismKeyMap.find(keyTag);
+    if (keyMapIt == CryptoContextImpl<Element>::m_evalAutomorphismKeyMap.end())
         // there is no keys for the given keyTag, return empty vector
         return std::set<uint32_t>();
 
@@ -362,9 +362,9 @@ template <typename Element>
 std::set<uint32_t> CryptoContextImpl<Element>::GetEvalAutomorphismNoKeyIndices(const std::string& keyTag,
                                                                                const std::set<uint32_t>& indices,
                                                                                uint32_t minNumTowers) {
-    auto keyMapIt = CryptoContextImpl<Element>::s_evalAutomorphismKeyMap.find(keyTag);
+    auto keyMapIt = CryptoContextImpl<Element>::m_evalAutomorphismKeyMap.find(keyTag);
     // if no key found for the given keyTag, then the entire set "indices" is returned
-    if (keyMapIt == CryptoContextImpl<Element>::s_evalAutomorphismKeyMap.end())
+    if (keyMapIt == CryptoContextImpl<Element>::m_evalAutomorphismKeyMap.end())
         return indices;
 
     // keys that exist but have fewer towers than minNumTowers must be regenerated
@@ -397,10 +397,10 @@ void CryptoContextImpl<Element>::InsertEvalAutomorphismKey(
 
     auto mapToInsertIt = mapToInsert->begin();
     const std::string& id = (keyTag.empty()) ? mapToInsertIt->second->GetKeyTag() : keyTag;
-    auto keyMapIt = CryptoContextImpl<Element>::s_evalAutomorphismKeyMap.find(id);
-    if (keyMapIt == CryptoContextImpl<Element>::s_evalAutomorphismKeyMap.end()) {
+    auto keyMapIt = CryptoContextImpl<Element>::m_evalAutomorphismKeyMap.find(id);
+    if (keyMapIt == CryptoContextImpl<Element>::m_evalAutomorphismKeyMap.end()) {
         // there is no keys for the given id, so we insert full mapToInsert
-        CryptoContextImpl<Element>::s_evalAutomorphismKeyMap[id] = mapToInsert;
+        CryptoContextImpl<Element>::m_evalAutomorphismKeyMap[id] = mapToInsert;
     } else {
         // insert all new indices; for an index that already has a key, keep the key with
         // the most towers (the more capable of the two keys)

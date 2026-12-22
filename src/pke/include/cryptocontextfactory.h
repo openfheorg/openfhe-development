@@ -60,7 +60,7 @@ class CryptoParametersBase;
  */
 template <typename Element>
 class CryptoContextFactory {
-    static std::vector<CryptoContext<Element>> AllContexts;
+    static std::vector<CryptoContext<Element>> m_AllContexts;
 
   protected:
     /**
@@ -86,13 +86,13 @@ class CryptoContextFactory {
      * registry and returns freed memory to the system.
      */
     static void ReleaseAllContexts() {
-        for (auto& cc : AllContexts) {
+        for (auto& cc : m_AllContexts) {
             if (cc)
                 cc->ClearAllCKKSCaches();
         }
-        if (!AllContexts.empty())
-            AllContexts[0]->ClearStaticMapsAndVectors();
-        AllContexts.clear();
+        if (!m_AllContexts.empty())
+            m_AllContexts[0]->ClearStaticMapsAndVectors();
+        m_AllContexts.clear();
         AllocTrim();
     }
 
@@ -102,7 +102,7 @@ class CryptoContextFactory {
      * @return the number of contexts currently held by the factory
      */
     static int GetContextCount() {
-        return AllContexts.size();
+        return m_AllContexts.size();
     }
 
     /**
@@ -134,12 +134,12 @@ class CryptoContextFactory {
      * @return reference to the vector of registered contexts
      */
     static const std::vector<CryptoContext<Element>>& GetAllContexts() {
-        return AllContexts;
+        return m_AllContexts;
     }
 };
 
 template <>
-std::vector<CryptoContext<DCRTPoly>> CryptoContextFactory<DCRTPoly>::AllContexts;
+std::vector<CryptoContext<DCRTPoly>> CryptoContextFactory<DCRTPoly>::m_AllContexts;
 
 }  // namespace lbcrypto
 

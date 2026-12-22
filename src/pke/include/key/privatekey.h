@@ -113,7 +113,7 @@ class PrivateKeyImpl : public Key<Element> {
      * @return true if the key has a crypto context
      */
     operator bool() const {
-        return this->context != nullptr;
+        return this->m_context != nullptr;
     }
 
     /**

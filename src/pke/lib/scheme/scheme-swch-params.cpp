@@ -36,26 +36,26 @@ namespace lbcrypto {
 
 // clang-format off
 std::ostream& operator<<(std::ostream& os, const SchSwchParams& obj) {
-    os  << "securityLevelCKKS: " << obj.securityLevelCKKS
-        << "; securityLevelFHEW: " << obj.securityLevelFHEW
-        << "; numSlotsCKKS: " << obj.numSlotsCKKS
-        << "; numValues: " << obj.numValues
-        << "; ctxtModSizeFHEWLargePrec: " << obj.ctxtModSizeFHEWLargePrec
-        << "; ctxtModSizeFHEWIntermedSwch: " << obj.ctxtModSizeFHEWIntermedSwch
-        << "; bStepLTrCKKStoFHEW: " << obj.bStepLTrCKKStoFHEW
-        << "; bStepLTrFHEWtoCKKS: " << obj.bStepLTrFHEWtoCKKS
-        << "; levelLTrCKKStoFHEW: " << obj.levelLTrCKKStoFHEW
-        << "; levelLTrFHEWtoCKKS: " << obj.levelLTrFHEWtoCKKS
-        << "; arbitraryFunctionEvaluation: " << obj.arbitraryFunctionEvaluation
-        << "; useDynamicModeFHEW:" << obj.useDynamicModeFHEW
-        << "; computeArgmin: " << obj.computeArgmin
-        << "; oneHotEncoding: " << obj.oneHotEncoding
-        << "; useAltArgmin: " << obj.useAltArgmin
+    os  << "securityLevelCKKS: " << obj.m_securityLevelCKKS
+        << "; securityLevelFHEW: " << obj.m_securityLevelFHEW
+        << "; numSlotsCKKS: " << obj.m_numSlotsCKKS
+        << "; numValues: " << obj.m_numValues
+        << "; ctxtModSizeFHEWLargePrec: " << obj.m_ctxtModSizeFHEWLargePrec
+        << "; ctxtModSizeFHEWIntermedSwch: " << obj.m_ctxtModSizeFHEWIntermedSwch
+        << "; bStepLTrCKKStoFHEW: " << obj.m_bStepLTrCKKStoFHEW
+        << "; bStepLTrFHEWtoCKKS: " << obj.m_bStepLTrFHEWtoCKKS
+        << "; levelLTrCKKStoFHEW: " << obj.m_levelLTrCKKStoFHEW
+        << "; levelLTrFHEWtoCKKS: " << obj.m_levelLTrFHEWtoCKKS
+        << "; arbitraryFunctionEvaluation: " << obj.m_arbitraryFunctionEvaluation
+        << "; useDynamicModeFHEW:" << obj.m_useDynamicModeFHEW
+        << "; computeArgmin: " << obj.m_computeArgmin
+        << "; oneHotEncoding: " << obj.m_oneHotEncoding
+        << "; useAltArgmin: " << obj.m_useAltArgmin
         << "; PARAMS SET UP INTERNALLY FROM CRYPTOCONTEXT:"
-        << "  initialCKKSModulus: " << obj.initialCKKSModulus
-        << "; ringDimension: " << obj.ringDimension
-        << "; scalingModSize: " << obj.scalingModSize
-        << "; batchSize: " << obj.batchSize;
+        << "  initialCKKSModulus: " << obj.m_initialCKKSModulus
+        << "; ringDimension: " << obj.m_ringDimension
+        << "; scalingModSize: " << obj.m_scalingModSize
+        << "; batchSize: " << obj.m_batchSize;
 
     return os;
 }

@@ -73,41 +73,41 @@ bool IsRootForOrder(const NativeInteger& root, uint32_t m, const NativeInteger& 
 }  // namespace
 
 bool PackedEncoding::Encode() {
-    if (this->isEncoded)
+    if (this->m_isEncoded)
         return true;
-    auto mod = this->encodingParams->GetPlaintextModulus();
+    auto mod = this->m_encodingParams->GetPlaintextModulus();
 
-    if ((this->typeFlag == IsNativePoly) || (this->typeFlag == IsDCRTPoly)) {
+    if ((this->m_typeFlag == IsNativePoly) || (this->m_typeFlag == IsDCRTPoly)) {
         NativeVector tempVector = NativeVector(this->GetElementRingDimension(), mod);
 
-        NativeInteger originalSF = scalingFactorInt;
-        for (size_t j = 1; j < noiseScaleDeg; j++) {
-            scalingFactorInt = scalingFactorInt.ModMul(originalSF, mod);
+        NativeInteger originalSF = m_scalingFactorInt;
+        for (size_t j = 1; j < m_noiseScaleDeg; j++) {
+            m_scalingFactorInt = m_scalingFactorInt.ModMul(originalSF, mod);
         }
 
-        for (size_t i = 0; i < value.size(); i++) {
-            const uint64_t absValue = AbsValue(value[i]);
+        for (size_t i = 0; i < m_value.size(); i++) {
+            const uint64_t absValue = AbsValue(m_value[i]);
             if (absValue >= mod) {
-                OPENFHE_THROW("Cannot encode integer " + std::to_string(value[i]) + " at position " +
+                OPENFHE_THROW("Cannot encode integer " + std::to_string(m_value[i]) + " at position " +
                               std::to_string(i) + " that is > plaintext modulus " + std::to_string(mod));
             }
 
-            if (value[i] < 0) {
+            if (m_value[i] < 0) {
                 // It is more efficient to encode negative numbers using the ciphertext
                 // modulus no noise growth occurs
                 tempVector[i] = NativeInteger(mod) - NativeInteger(absValue);
             } else {
-                tempVector[i] = NativeInteger(value[i]);
+                tempVector[i] = NativeInteger(m_value[i]);
             }
         }
 
         // no need to do extra multiplications for many scenarios when the scaling factor is 1, e.g., in BFV
-        if (scalingFactorInt != 1) {
-            tempVector.ModMulEq(scalingFactorInt);
+        if (m_scalingFactorInt != 1) {
+            tempVector.ModMulEq(m_scalingFactorInt);
         }
 
-        if (this->typeFlag == IsNativePoly) {
-            const NativeInteger& q = this->encodedNativeVector.GetModulus();
+        if (this->m_typeFlag == IsNativePoly) {
+            const NativeInteger& q = this->m_encodedNativeVector.GetModulus();
             if (q < NativeInteger(mod)) {
                 OPENFHE_THROW(
                         "the plaintext modulus size is larger than the size of "
@@ -115,12 +115,12 @@ bool PackedEncoding::Encode() {
             }
 
             // Calls the inverse NTT mod plaintext modulus
-            this->PackNativeVector(this->encodingParams->GetPlaintextModulus(),
-                                   this->encodedNativeVector.GetCyclotomicOrder(), &tempVector);
+            this->PackNativeVector(this->m_encodingParams->GetPlaintextModulus(),
+                                   this->m_encodedNativeVector.GetCyclotomicOrder(), &tempVector);
             tempVector.SetModulus(q);
-            this->encodedNativeVector.SetValues(std::move(tempVector), Format::COEFFICIENT);
+            this->m_encodedNativeVector.SetValues(std::move(tempVector), Format::COEFFICIENT);
         } else {
-            const NativeInteger& q = this->encodedVectorDCRT.GetParams()->GetParams()[0]->GetModulus();
+            const NativeInteger& q = this->m_encodedVectorDCRT.GetParams()->GetParams()[0]->GetModulus();
             if (q < NativeInteger(mod)) {
                 OPENFHE_THROW(
                         "the plaintext modulus size is larger than the size of "
@@ -129,14 +129,14 @@ bool PackedEncoding::Encode() {
             }
 
             // Calls the inverse NTT mod plaintext modulus
-            this->PackNativeVector(this->encodingParams->GetPlaintextModulus(),
-                                   this->encodedVectorDCRT.GetCyclotomicOrder(), &tempVector);
+            this->PackNativeVector(this->m_encodingParams->GetPlaintextModulus(),
+                                   this->m_encodedVectorDCRT.GetCyclotomicOrder(), &tempVector);
             // Switches from plaintext modulus to the modulus of the first RNS limb
             tempVector.SetModulus(q);
             NativePoly firstElement = this->GetElement<DCRTPoly>().GetElementAtIndex(0);
             firstElement.SetValues(std::move(tempVector), Format::COEFFICIENT);
 
-            const std::shared_ptr<ILDCRTParams<BigInteger>> params = this->encodedVectorDCRT.GetParams();
+            const std::shared_ptr<ILDCRTParams<BigInteger>> params = this->m_encodedVectorDCRT.GetParams();
             const std::vector<std::shared_ptr<ILNativeParams>>& nativeParams = params->GetParams();
 
             // Sets the values for all other RNS limbs
@@ -150,37 +150,37 @@ bool PackedEncoding::Encode() {
                 }
                 NativePoly tempPoly(nativeParams[j], Format::COEFFICIENT);
                 tempPoly.SetValues(std::move(values), Format::COEFFICIENT);
-                this->encodedVectorDCRT.SetElementAtIndex(j, std::move(tempPoly));
+                this->m_encodedVectorDCRT.SetElementAtIndex(j, std::move(tempPoly));
             }
             // Setting the first limb at the end make sure firstElement is available during the main loop
-            this->encodedVectorDCRT.SetElementAtIndex(0, std::move(firstElement));
-            this->encodedVectorDCRT.SetFormat(Format::EVALUATION);
-            this->towersFromFirst = true;
+            this->m_encodedVectorDCRT.SetElementAtIndex(0, std::move(firstElement));
+            this->m_encodedVectorDCRT.SetFormat(Format::EVALUATION);
+            this->m_towersFromFirst = true;
         }
     } else {
         BigVector temp(this->GetElementRingDimension(), BigInteger(this->GetElementModulus()));
 
         BigInteger q = this->GetElementModulus();
 
-        for (size_t i = 0; i < value.size(); ++i) {
+        for (size_t i = 0; i < m_value.size(); ++i) {
             BigInteger entry;
 
-            const uint64_t absValue = AbsValue(value[i]);
+            const uint64_t absValue = AbsValue(m_value[i]);
             if (absValue >= mod)
-                OPENFHE_THROW("Cannot encode integer " + std::to_string(value[i]) + " at position " +
+                OPENFHE_THROW("Cannot encode integer " + std::to_string(m_value[i]) + " at position " +
                               std::to_string(i) + " that is > plaintext modulus " + std::to_string(mod));
 
-            if (value[i] < 0) {
+            if (m_value[i] < 0) {
                 // It is more efficient to encode negative numbers using the ciphertext
                 // modulus no noise growth occurs
                 entry = BigInteger(mod) - BigInteger(absValue);
             } else {
-                entry = BigInteger(value[i]);
+                entry = BigInteger(m_value[i]);
             }
 
             temp[i] = entry;
         }
-        for (size_t j = value.size(); j < this->GetElementRingDimension(); ++j)
+        for (size_t j = m_value.size(); j < this->GetElementRingDimension(); ++j)
             temp[j] = BigInteger(0);
 
         // the input plaintext data is in the evaluation format
@@ -188,24 +188,24 @@ bool PackedEncoding::Encode() {
 
         // ilVector coefficients are packed and resulting ilVector is in COEFFICIENT
         // form.
-        this->Pack(&this->GetElement<Poly>(), this->encodingParams->GetPlaintextModulus());
+        this->Pack(&this->GetElement<Poly>(), this->m_encodingParams->GetPlaintextModulus());
     }
 
-    this->isEncoded = true;
+    this->m_isEncoded = true;
     return true;
 }
 
 bool PackedEncoding::Decode() {
-    auto ptm = this->encodingParams->GetPlaintextModulus();
+    auto ptm = this->m_encodingParams->GetPlaintextModulus();
 
-    if ((this->typeFlag == IsNativePoly) || (this->typeFlag == IsDCRTPoly)) {
-        NativeInteger scfInv = scalingFactorInt.ModInverse(ptm);
-        if (this->typeFlag == IsNativePoly) {
+    if ((this->m_typeFlag == IsNativePoly) || (this->m_typeFlag == IsDCRTPoly)) {
+        NativeInteger scfInv = m_scalingFactorInt.ModInverse(ptm);
+        if (this->m_typeFlag == IsNativePoly) {
             this->Unpack(&this->GetElement<NativePoly>(), ptm);
-            NativePoly firstElement = encodedNativeVector;
+            NativePoly firstElement = m_encodedNativeVector;
             firstElement = firstElement.Times(scfInv);
             firstElement = firstElement.Mod(ptm);
-            FillVec(firstElement, ptm, this->value);
+            FillVec(firstElement, ptm, this->m_value);
             // clears the values containing information about the noise
             this->GetElement<NativePoly>().SetValuesToZero();
         } else {
@@ -213,13 +213,13 @@ bool PackedEncoding::Decode() {
             this->Unpack(&firstElement, ptm);
             firstElement = firstElement.Times(scfInv);
             firstElement = firstElement.Mod(ptm);
-            FillVec(firstElement, ptm, this->value);
+            FillVec(firstElement, ptm, this->m_value);
             // clears the values containing information about the noise
             this->GetElement<DCRTPoly>().SetValuesToZero();
         }
     } else {
         this->Unpack(&this->GetElement<Poly>(), ptm);
-        FillVec(this->encodedVector, ptm, this->value);
+        FillVec(this->m_encodedVector, ptm, this->m_value);
         // clears the values containing information about the noise
         this->GetElement<Poly>().SetValuesToZero();
     }
@@ -307,14 +307,14 @@ void PackedEncoding::SetParams(uint32_t m, EncodingParams params) {
 
 std::shared_ptr<const PackedEncodingPrecomp> PackedEncoding::GetPrecomp(uint32_t m,
                                                                         const PlaintextModulus& modulus) const {
-    auto precomp = encodingParams->GetPackedEncodingPrecomp();
+    auto precomp = m_encodingParams->GetPackedEncodingPrecomp();
     if (!precomp || precomp->m != m || precomp->modulus != NativeInteger(modulus)) {
         // the root and generator in encodingParams may belong to the order and modulus of the existing block
         auto params = precomp ? std::make_shared<EncodingParamsImpl>(modulus) :
-                                std::make_shared<EncodingParamsImpl>(*encodingParams);
+                                std::make_shared<EncodingParamsImpl>(*m_encodingParams);
         SetParams(m, params);
         precomp = params->GetPackedEncodingPrecomp();
-        encodingParams->SetPackedEncodingPrecomp(precomp);
+        m_encodingParams->SetPackedEncodingPrecomp(precomp);
     }
     return precomp;
 }

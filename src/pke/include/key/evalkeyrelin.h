@@ -91,7 +91,7 @@ class EvalKeyRelinImpl : public EvalKeyImpl<Element> {
      * @return true if the key has a crypto context and non-empty A and B vectors
      */
     operator bool() const {
-        return (this->context != nullptr) && (m_AKey.size() != 0) && (m_BKey.size() != 0);
+        return (this->m_context != nullptr) && (m_AKey.size() != 0) && (m_BKey.size() != 0);
     }
 
     /**

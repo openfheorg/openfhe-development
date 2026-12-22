@@ -51,43 +51,43 @@ namespace lbcrypto {
  */
 class SchSwchParams {
     // security level for CKKS cryptocontext
-    SecurityLevel securityLevelCKKS{HEStd_128_classic};
+    SecurityLevel m_securityLevelCKKS{HEStd_128_classic};
     // security level for FHEW cryptocontext
-    BINFHE_PARAMSET securityLevelFHEW{STD128};
+    BINFHE_PARAMSET m_securityLevelFHEW{STD128};
     // number of slots in CKKS encryption
-    uint32_t numSlotsCKKS{0};
+    uint32_t m_numSlotsCKKS{0};
     // number of values to switch
-    uint32_t numValues{0};
+    uint32_t m_numValues{0};
     // size of ciphertext modulus in FHEW for large-precision evaluation
-    uint32_t ctxtModSizeFHEWLargePrec{25};
+    uint32_t m_ctxtModSizeFHEWLargePrec{25};
     // size of ciphertext modulus in intermediate switch for security with the FHEW ring dimension
-    uint32_t ctxtModSizeFHEWIntermedSwch{27};
+    uint32_t m_ctxtModSizeFHEWIntermedSwch{27};
     // baby-step for the linear transform in CKKS to FHEW
-    uint32_t bStepLTrCKKStoFHEW{0};
+    uint32_t m_bStepLTrCKKStoFHEW{0};
     // baby-step for the linear transform in FHEW to CKKS
-    uint32_t bStepLTrFHEWtoCKKS{0};
+    uint32_t m_bStepLTrFHEWtoCKKS{0};
     // level on which to do the linear transform in CKKS to FHEW
-    uint32_t levelLTrCKKStoFHEW{1};
+    uint32_t m_levelLTrCKKStoFHEW{1};
     // level on which to do the linear transform in FHEW to CKKS
-    uint32_t levelLTrFHEWtoCKKS{0};
+    uint32_t m_levelLTrFHEWtoCKKS{0};
     // binfhecontext created is for arbitrary function evaluation
-    bool arbitraryFunctionEvaluation{false};
-    bool useDynamicModeFHEW{false};
-    bool computeArgmin{false};
+    bool m_arbitraryFunctionEvaluation{false};
+    bool m_useDynamicModeFHEW{false};
+    bool m_computeArgmin{false};
     // have the argmin result one hot encoding
-    bool oneHotEncoding{true};
+    bool m_oneHotEncoding{true};
     // use the alternative version of argmin which requires fewer automorphism keys
-    bool useAltArgmin{false};
+    bool m_useAltArgmin{false};
 
     // CKKS cryptocontext data (internally populated, NOT by the user)
-    bool setParamsFromCKKSCryptocontextCalled{false};
-    NativeInteger initialCKKSModulus{0};
-    uint32_t ringDimension{0};
-    uint32_t scalingModSize{0};
-    uint32_t batchSize{0};
+    bool m_setParamsFromCKKSCryptocontextCalled{false};
+    NativeInteger m_initialCKKSModulus{0};
+    uint32_t m_ringDimension{0};
+    uint32_t m_scalingModSize{0};
+    uint32_t m_batchSize{0};
 
     void VerifyObjectData() const {
-        if (!setParamsFromCKKSCryptocontextCalled) {
+        if (!m_setParamsFromCKKSCryptocontextCalled) {
             OPENFHE_THROW(
                     "Objects of class SchSwchParams may be used only after having called SetParamsFromCKKSCryptocontext()");
         }
@@ -108,70 +108,70 @@ class SchSwchParams {
      * @param securityLevelCKKS0 security level of the CKKS cryptocontext
      */
     void SetSecurityLevelCKKS(SecurityLevel securityLevelCKKS0) {
-        securityLevelCKKS = securityLevelCKKS0;
+        m_securityLevelCKKS = securityLevelCKKS0;
     }
     /**
      * Sets the FHEW/BinFHE parameter set (security level) of the FHEW cryptocontext.
      * @param securityLevelFHEW0 FHEW/BinFHE parameter set (security level) of the FHEW cryptocontext
      */
     void SetSecurityLevelFHEW(BINFHE_PARAMSET securityLevelFHEW0) {
-        securityLevelFHEW = securityLevelFHEW0;
+        m_securityLevelFHEW = securityLevelFHEW0;
     }
     /**
      * Sets whether the FHEW cryptocontext is created for arbitrary function evaluation.
      * @param arbitraryFunctionEvaluation0 true if the FHEW cryptocontext is created for arbitrary function evaluation
      */
     void SetArbitraryFunctionEvaluation(bool arbitraryFunctionEvaluation0) {
-        arbitraryFunctionEvaluation = arbitraryFunctionEvaluation0;
+        m_arbitraryFunctionEvaluation = arbitraryFunctionEvaluation0;
     }
     /**
      * Sets whether the FHEW cryptocontext is generated in dynamic mode.
      * @param useDynamicModeFHEW0 true to generate the FHEW cryptocontext in dynamic mode
      */
     void SetUseDynamicModeFHEW(bool useDynamicModeFHEW0) {
-        useDynamicModeFHEW = useDynamicModeFHEW0;
+        m_useDynamicModeFHEW = useDynamicModeFHEW0;
     }
     /**
      * Sets whether the argmin computation (and its keys) should be supported.
      * @param computeArgmin0 true if the argmin computation (and its keys) should be supported
      */
     void SetComputeArgmin(bool computeArgmin0) {
-        computeArgmin = computeArgmin0;
+        m_computeArgmin = computeArgmin0;
     }
     /**
      * Sets whether the argmin result is returned in one-hot encoding.
      * @param oneHotEncoding0 true to return the argmin result in one-hot encoding
      */
     void SetOneHotEncoding(bool oneHotEncoding0) {
-        oneHotEncoding = oneHotEncoding0;
+        m_oneHotEncoding = oneHotEncoding0;
     }
     /**
      * Sets whether to use the alternative argmin version, which requires fewer automorphism keys.
      * @param useAltArgmin0 true to use the alternative argmin version, which requires fewer automorphism keys
      */
     void SetUseAltArgmin(bool useAltArgmin0) {
-        useAltArgmin = useAltArgmin0;
+        m_useAltArgmin = useAltArgmin0;
     }
     /**
      * Sets the number of slots in the CKKS encryption.
      * @param numSlotsCKKS0 number of slots in the CKKS encryption
      */
     void SetNumSlotsCKKS(uint32_t numSlotsCKKS0) {
-        numSlotsCKKS = numSlotsCKKS0;
+        m_numSlotsCKKS = numSlotsCKKS0;
     }
     /**
      * Sets the number of values to switch.
      * @param numValues0 number of values to switch
      */
     void SetNumValues(uint32_t numValues0) {
-        numValues = numValues0;
+        m_numValues = numValues0;
     }
     /**
      * Sets the bit size of the FHEW ciphertext modulus for large-precision evaluation.
      * @param ctxtModSizeFHEWLargePrec0 bit size of the FHEW ciphertext modulus for large-precision evaluation
      */
     void SetCtxtModSizeFHEWLargePrec(uint32_t ctxtModSizeFHEWLargePrec0) {
-        ctxtModSizeFHEWLargePrec = ctxtModSizeFHEWLargePrec0;
+        m_ctxtModSizeFHEWLargePrec = ctxtModSizeFHEWLargePrec0;
     }
     /**
      * Sets the bit size of the ciphertext modulus of the intermediate switch.
@@ -179,42 +179,42 @@ class SchSwchParams {
      *        security with the FHEW ring dimension
      */
     void SetCtxtModSizeFHEWIntermedSwch(uint32_t ctxtModSizeFHEWIntermedSwch0) {
-        ctxtModSizeFHEWIntermedSwch = ctxtModSizeFHEWIntermedSwch0;
+        m_ctxtModSizeFHEWIntermedSwch = ctxtModSizeFHEWIntermedSwch0;
     }
     /**
      * Sets the baby-step of the linear transform in the CKKS to FHEW switching.
      * @param bStepLTrCKKStoFHEW0 baby-step of the linear transform in the CKKS to FHEW switching (0 selects the default)
      */
     void SetBStepLTrCKKStoFHEW(uint32_t bStepLTrCKKStoFHEW0) {
-        bStepLTrCKKStoFHEW = bStepLTrCKKStoFHEW0;
+        m_bStepLTrCKKStoFHEW = bStepLTrCKKStoFHEW0;
     }
     /**
      * Sets the baby-step of the linear transform in the FHEW to CKKS switching.
      * @param bStepLTrFHEWtoCKKS0 baby-step of the linear transform in the FHEW to CKKS switching (0 selects the default)
      */
     void SetBStepLTrFHEWtoCKKS(uint32_t bStepLTrFHEWtoCKKS0) {
-        bStepLTrFHEWtoCKKS = bStepLTrFHEWtoCKKS0;
+        m_bStepLTrFHEWtoCKKS = bStepLTrFHEWtoCKKS0;
     }
     /**
      * Sets the level at which the linear transform of the CKKS to FHEW switching is performed.
      * @param levelLTrCKKStoFHEW0 level at which the linear transform of the CKKS to FHEW switching is performed
      */
     void SetLevelLTrCKKStoFHEW(uint32_t levelLTrCKKStoFHEW0) {
-        levelLTrCKKStoFHEW = levelLTrCKKStoFHEW0;
+        m_levelLTrCKKStoFHEW = levelLTrCKKStoFHEW0;
     }
     /**
      * Sets the level at which the linear transform of the FHEW to CKKS switching is performed.
      * @param levelLTrFHEWtoCKKS0 level at which the linear transform of the FHEW to CKKS switching is performed
      */
     void SetLevelLTrFHEWtoCKKS(uint32_t levelLTrFHEWtoCKKS0) {
-        levelLTrFHEWtoCKKS = levelLTrFHEWtoCKKS0;
+        m_levelLTrFHEWtoCKKS = levelLTrFHEWtoCKKS0;
     }
     /**
      * Marks the object as populated from the CKKS cryptocontext, which unlocks the getters. Called by
      * CryptoContextImpl::SetParamsFromCKKSCryptocontext().
      */
     void SetParamsFromCKKSCryptocontextCalled() {
-        setParamsFromCKKSCryptocontextCalled = true;
+        m_setParamsFromCKKSCryptocontextCalled = true;
     }
     /**
      * Sets the first modulus of the CKKS cryptocontext.
@@ -222,7 +222,7 @@ class SchSwchParams {
      * @param initialCKKSModulus0 first (largest-level) modulus of the CKKS cryptocontext
      */
     void SetInitialCKKSModulus(NativeInteger initialCKKSModulus0) {
-        initialCKKSModulus = initialCKKSModulus0;
+        m_initialCKKSModulus = initialCKKSModulus0;
     }
     /**
      * Sets the ring dimension of the CKKS cryptocontext.
@@ -230,7 +230,7 @@ class SchSwchParams {
      * @param ringDimension0 ring dimension of the CKKS cryptocontext
      */
     void SetRingDimension(uint32_t ringDimension0) {
-        ringDimension = ringDimension0;
+        m_ringDimension = ringDimension0;
     }
     /**
      * Sets the bit size of the CKKS scaling modulus.
@@ -238,7 +238,7 @@ class SchSwchParams {
      * @param scalingModSize0 bit size of the CKKS scaling modulus
      */
     void SetScalingModSize(uint32_t scalingModSize0) {
-        scalingModSize = scalingModSize0;
+        m_scalingModSize = scalingModSize0;
     }
     /**
      * Sets the batch size of the CKKS cryptocontext.
@@ -246,7 +246,7 @@ class SchSwchParams {
      * @param batchSize0 batch size of the CKKS cryptocontext
      */
     void SetBatchSize(uint32_t batchSize0) {
-        batchSize = batchSize0;
+        m_batchSize = batchSize0;
     }
     //=================================================================================================================
     /**
@@ -256,7 +256,7 @@ class SchSwchParams {
      */
     SecurityLevel GetSecurityLevelCKKS() const {
         VerifyObjectData();
-        return securityLevelCKKS;
+        return m_securityLevelCKKS;
     }
     /**
      * Returns the FHEW parameter set.
@@ -265,7 +265,7 @@ class SchSwchParams {
      */
     BINFHE_PARAMSET GetSecurityLevelFHEW() const {
         VerifyObjectData();
-        return securityLevelFHEW;
+        return m_securityLevelFHEW;
     }
     /**
      * Returns whether the FHEW cryptocontext is created for arbitrary function evaluation.
@@ -274,7 +274,7 @@ class SchSwchParams {
      */
     bool GetArbitraryFunctionEvaluation() const {
         VerifyObjectData();
-        return arbitraryFunctionEvaluation;
+        return m_arbitraryFunctionEvaluation;
     }
     /**
      * Returns whether the FHEW cryptocontext is generated in dynamic mode.
@@ -283,7 +283,7 @@ class SchSwchParams {
      */
     bool GetUseDynamicModeFHEW() const {
         VerifyObjectData();
-        return useDynamicModeFHEW;
+        return m_useDynamicModeFHEW;
     }
     /**
      * Returns whether the argmin computation is supported.
@@ -292,7 +292,7 @@ class SchSwchParams {
      */
     bool GetComputeArgmin() const {
         VerifyObjectData();
-        return computeArgmin;
+        return m_computeArgmin;
     }
     /**
      * Returns whether the argmin result is returned in one-hot encoding.
@@ -301,7 +301,7 @@ class SchSwchParams {
      */
     bool GetOneHotEncoding() const {
         VerifyObjectData();
-        return oneHotEncoding;
+        return m_oneHotEncoding;
     }
     /**
      * Returns whether the alternative argmin version is used.
@@ -310,7 +310,7 @@ class SchSwchParams {
      */
     bool GetUseAltArgmin() const {
         VerifyObjectData();
-        return useAltArgmin;
+        return m_useAltArgmin;
     }
     /**
      * Returns the number of slots in the CKKS encryption.
@@ -319,7 +319,7 @@ class SchSwchParams {
      */
     uint32_t GetNumSlotsCKKS() const {
         VerifyObjectData();
-        return numSlotsCKKS;
+        return m_numSlotsCKKS;
     }
     /**
      * Returns the number of values to switch.
@@ -328,7 +328,7 @@ class SchSwchParams {
      */
     uint32_t GetNumValues() const {
         VerifyObjectData();
-        return numValues;
+        return m_numValues;
     }
     /**
      * Returns the bit size of the FHEW ciphertext modulus for large-precision evaluation.
@@ -337,7 +337,7 @@ class SchSwchParams {
      */
     uint32_t GetCtxtModSizeFHEWLargePrec() const {
         VerifyObjectData();
-        return ctxtModSizeFHEWLargePrec;
+        return m_ctxtModSizeFHEWLargePrec;
     }
     /**
      * Returns the bit size of the intermediate-switch ciphertext modulus.
@@ -346,7 +346,7 @@ class SchSwchParams {
      */
     uint32_t GetCtxtModSizeFHEWIntermedSwch() const {
         VerifyObjectData();
-        return ctxtModSizeFHEWIntermedSwch;
+        return m_ctxtModSizeFHEWIntermedSwch;
     }
     /**
      * Returns the baby-step of the CKKS to FHEW linear transform.
@@ -355,7 +355,7 @@ class SchSwchParams {
      */
     uint32_t GetBStepLTrCKKStoFHEW() const {
         VerifyObjectData();
-        return bStepLTrCKKStoFHEW;
+        return m_bStepLTrCKKStoFHEW;
     }
     /**
      * Returns the baby-step of the FHEW to CKKS linear transform.
@@ -364,7 +364,7 @@ class SchSwchParams {
      */
     uint32_t GetBStepLTrFHEWtoCKKS() const {
         VerifyObjectData();
-        return bStepLTrFHEWtoCKKS;
+        return m_bStepLTrFHEWtoCKKS;
     }
     /**
      * Returns the level of the CKKS to FHEW linear transform.
@@ -373,7 +373,7 @@ class SchSwchParams {
      */
     uint32_t GetLevelLTrCKKStoFHEW() const {
         VerifyObjectData();
-        return levelLTrCKKStoFHEW;
+        return m_levelLTrCKKStoFHEW;
     }
     /**
      * Returns the level of the FHEW to CKKS linear transform.
@@ -382,7 +382,7 @@ class SchSwchParams {
      */
     uint32_t GetLevelLTrFHEWtoCKKS() const {
         VerifyObjectData();
-        return levelLTrFHEWtoCKKS;
+        return m_levelLTrFHEWtoCKKS;
     }
     /**
      * Returns the first modulus of the CKKS cryptocontext.
@@ -391,7 +391,7 @@ class SchSwchParams {
      */
     NativeInteger GetInitialCKKSModulus() const {
         VerifyObjectData();
-        return initialCKKSModulus;
+        return m_initialCKKSModulus;
     }
     /**
      * Returns the CKKS ring dimension.
@@ -400,7 +400,7 @@ class SchSwchParams {
      */
     uint32_t GetRingDimension() const {
         VerifyObjectData();
-        return ringDimension;
+        return m_ringDimension;
     }
     /**
      * Returns the bit size of the CKKS scaling modulus.
@@ -409,7 +409,7 @@ class SchSwchParams {
      */
     uint32_t GetScalingModSize() const {
         VerifyObjectData();
-        return scalingModSize;
+        return m_scalingModSize;
     }
     /**
      * Returns the CKKS batch size.
@@ -418,7 +418,7 @@ class SchSwchParams {
      */
     uint32_t GetBatchSize() const {
         VerifyObjectData();
-        return batchSize;
+        return m_batchSize;
     }
 };
 
