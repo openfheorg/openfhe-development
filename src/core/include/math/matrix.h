@@ -130,12 +130,12 @@ class Matrix : public Serializable {
      */
 
     void SetSize(size_t rows, size_t cols) {
-        if (this->m_rows != 0 || this->m_cols != 0) {
+        if (m_rows != 0 || m_cols != 0) {
             OPENFHE_THROW("You cannot SetSize on a non-empty matrix");
         }
 
-        this->m_rows = rows;
-        this->m_cols = cols;
+        m_rows = rows;
+        m_cols = cols;
 
         m_data.resize(rows);
         for (auto row = m_data.begin(); row != m_data.end(); ++row) {
@@ -153,7 +153,7 @@ class Matrix : public Serializable {
      * @param allocZero lambda function for zero initialization
      */
     void SetAllocator(alloc_func allocZero) {
-        this->m_allocZero = allocZero;
+        m_allocZero = allocZero;
     }
 
     /**
@@ -615,7 +615,7 @@ class Matrix : public Serializable {
      * @return the row at the index
      */
     Matrix<Element> ExtractRow(size_t row) const {
-        Matrix<Element> result(this->m_allocZero, 1, this->m_cols);
+        Matrix<Element> result(m_allocZero, 1, m_cols);
         int i = 0;
         for (auto& elem : this->GetData()[row]) {
             result(0, i) = elem;
@@ -632,8 +632,8 @@ class Matrix : public Serializable {
      * @return the col at the index
      */
     Matrix<Element> ExtractCol(size_t col) const {
-        Matrix<Element> result(this->m_allocZero, this->m_rows, 1);
-        for (size_t i = 0; i < this->m_rows; i++) {
+        Matrix<Element> result(m_allocZero, m_rows, 1);
+        for (size_t i = 0; i < m_rows; i++) {
             result(i, 0) = m_data[i][col];
         }
         return result;
@@ -648,7 +648,7 @@ class Matrix : public Serializable {
      * @return the rows in the range delimited by indices inclusive
      */
     inline Matrix<Element> ExtractRows(size_t row_start, size_t row_end) const {
-        Matrix<Element> result(this->m_allocZero, row_end - row_start + 1, this->m_cols);
+        Matrix<Element> result(m_allocZero, row_end - row_start + 1, m_cols);
 
         for (uint32_t row = row_start; row < row_end + 1; row++) {
             int i = 0;

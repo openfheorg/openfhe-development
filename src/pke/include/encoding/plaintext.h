@@ -167,7 +167,7 @@ class PlaintextImpl {
      * @param encoding encoding type
      * @param schemeTag scheme the plaintext is created for
      */
-    // TODO: eliminate use of encodedVector in coefpackedencoding to remove encodedVector init here
+    // TODO: eliminate use of m_encodedVector in coefpackedencoding to remove m_encodedVector init here
     PlaintextImpl(const std::shared_ptr<DCRTPoly::Params>& vp, EncodingParams ep, PlaintextEncodings encoding,
                   SCHEME schemeTag = SCHEME::INVALID_SCHEME)
         : m_typeFlag(IsDCRTPoly),
@@ -661,7 +661,7 @@ inline DCRTPoly PlaintextImpl::GetCoefficientElement<DCRTPoly>() const {
     first.SetFormat(Format::COEFFICIENT);
     const auto& towers = m_encodedVectorDCRT.GetParams()->GetParams();
     DCRTPoly element(m_encodedVectorDCRT.GetParams(), Format::COEFFICIENT);
-    const auto t = this->m_encodingParams->GetPlaintextModulus();
+    const auto t = m_encodingParams->GetPlaintextModulus();
     for (size_t i = 1; i < towers.size(); ++i) {
         const NativeInteger& qi = towers[i]->GetModulus();
         NativeVector values(first.GetValues());

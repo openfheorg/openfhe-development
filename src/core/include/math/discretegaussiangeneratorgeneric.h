@@ -327,7 +327,7 @@ class DiscreteGaussianGeneratorGeneric {
      * @return A random value within the Discrete Gaussian Distribution of the first base sampler
      */
     int64_t GenerateInteger() {
-        return m_base_samplers[0]->GenerateInteger();
+        return m_baseSamplers[0]->GenerateInteger();
     }
     /**
      * @brief Destructor
@@ -346,12 +346,11 @@ class DiscreteGaussianGeneratorGeneric {
      */
     int64_t SampleC(int64_t center);
 
-    BaseSampler* m_wide_sampler;
-    BaseSampler** m_base_samplers;
+    BaseSampler* m_wideSampler;
+    BaseSampler** m_baseSamplers;
     std::unique_ptr<SamplerCombiner> m_combiners[MAX_LEVELS - 1];
-    long double m_wide_variance, m_sampler_variance;
-    double m_x, m_c, m_ci;
-    int m_k, m_log_base;
+    long double m_wideVariance, m_samplerVariance;
+    int m_k, m_logBase;
     uint64_t m_mask;
     /**
      * @ brief Method to return the nth bit of a number

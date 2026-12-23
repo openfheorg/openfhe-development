@@ -110,7 +110,8 @@ void DiscreteFourierTransform::Reset() {
 }
 
 void DiscreteFourierTransform::Initialize(uint32_t m, uint32_t nh) {
-    // add a PrecomputedValues object to the map of precomputedValues only if it doesn't already exist for the given cyclotomic order
+    // add a PrecomputedValues object to m_precomputedValues only if it doesn't already exist for the given
+    // cyclotomic order
     std::unique_lock<std::shared_mutex> lock(PrecompMutex());
     m_precomputedValues.try_emplace(m, m, nh);
 }
@@ -197,7 +198,7 @@ std::vector<std::complex<double>> DiscreteFourierTransform::ForwardTransform(std
     for (int i = 0; i < n; i++) {
         A[n + i] = 0;
     }
-    // if (rootOfUnityTable == nullptr) {
+    // if (m_rootOfUnityTable == nullptr) {
     //   PreComputeTable(2 * n);
     // }
     std::vector<std::complex<double>> dft = FFTForwardTransform(A);

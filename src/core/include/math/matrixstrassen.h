@@ -114,12 +114,12 @@ class MatrixStrassen {  // TODO : public Serializable {
      * @param cols number of columns
      */
     void SetSize(size_t rows, size_t cols) {
-        if (this->m_rows != 0 || this->m_cols != 0) {
+        if (m_rows != 0 || m_cols != 0) {
             OPENFHE_THROW("You cannot SetSize on a non-empty matrix");
         }
 
-        this->m_rows = rows;
-        this->m_cols = cols;
+        m_rows = rows;
+        m_cols = cols;
 
         m_data.resize(rows);
         for (auto row = m_data.begin(); row != m_data.end(); ++row) {
@@ -456,7 +456,7 @@ class MatrixStrassen {  // TODO : public Serializable {
      * @return the row at the index
      */
     inline MatrixStrassen<Element> ExtractRow(size_t row) const {
-        MatrixStrassen<Element> result(this->m_allocZero, 1, this->m_cols);
+        MatrixStrassen<Element> result(m_allocZero, 1, m_cols);
         int i = 0;
         for (auto elem = this->GetData()[row].begin(); elem != this->GetData()[row].end(); ++elem) {
             result(0, i) = **elem;
@@ -525,7 +525,7 @@ class MatrixStrassen {  // TODO : public Serializable {
     mutable int m_numSub = 0;
     mutable MatDescriptor m_desc;
     mutable Element m_zeroUniquePtr = m_allocZero();
-    mutable int m_NUM_THREADS = 1;
+    mutable int m_numThreads = 1;
 
     void multiplyInternalCAPS(it_lineardata_t A, it_lineardata_t B, it_lineardata_t C, MatDescriptor desc,
                               it_lineardata_t work) const;

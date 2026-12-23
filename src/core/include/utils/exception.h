@@ -57,26 +57,26 @@ namespace lbcrypto {
  * wrap the body in Run()), and call Rethrow() after the region; see the usage example below the class.
  */
 class ThreadException {
-    std::exception_ptr m_Ptr;
-    std::mutex m_Lock;
+    std::exception_ptr m_ptr;
+    std::mutex m_lock;
 
   public:
-    ThreadException() : m_Ptr(nullptr) {}
+    ThreadException() : m_ptr(nullptr) {}
     ~ThreadException() {}
     /**
      * @brief Rethrows the captured exception, if any, in the calling thread; does nothing when none was captured.
      */
     void Rethrow() {
-        if (this->m_Ptr)
-            std::rethrow_exception(this->m_Ptr);
+        if (m_ptr)
+            std::rethrow_exception(m_ptr);
     }
     /**
      * @brief Stores the exception currently being handled (call from inside a catch block); thread-safe, the last
      * captured exception wins.
      */
     void CaptureException() {
-        std::unique_lock<std::mutex> guard(this->m_Lock);
-        this->m_Ptr = std::current_exception();
+        std::unique_lock<std::mutex> guard(m_lock);
+        m_ptr = std::current_exception();
     }
 
     /**

@@ -272,32 +272,32 @@ DiscreteGaussianGeneratorGeneric::DiscreteGaussianGeneratorGeneric(BaseSampler**
                                                                    const int b, double N) {
     // Precomputations for sigma bar
     int x1, x2;
-    m_base_samplers = samplers;
-    m_log_base = b;
+    m_baseSamplers = samplers;
+    m_logBase = b;
     double base_variance = std * std;
     // SampleI Non-base case
-    m_wide_sampler = samplers[0];
-    m_wide_variance = base_variance;
+    m_wideSampler = samplers[0];
+    m_wideVariance = base_variance;
     for (int i = 1; i < MAX_LEVELS; ++i) {
-        x1 = static_cast<int>(std::floor(std::sqrt(m_wide_variance / (2 * N * N))));
+        x1 = static_cast<int>(std::floor(std::sqrt(m_wideVariance / (2 * N * N))));
         x2 = std::max(x1 - 1, 1);
-        m_combiners[i - 1] = std::make_unique<SamplerCombiner>(m_wide_sampler, m_wide_sampler, x1, x2);
-        m_wide_sampler = m_combiners[i - 1].get();
-        m_wide_variance = (x1 * x1 + x2 * x2) * m_wide_variance;
+        m_combiners[i - 1] = std::make_unique<SamplerCombiner>(m_wideSampler, m_wideSampler, x1, x2);
+        m_wideSampler = m_combiners[i - 1].get();
+        m_wideVariance = (x1 * x1 + x2 * x2) * m_wideVariance;
     }
 
-    m_k = static_cast<int>(std::ceil(static_cast<double>(PRECISION - BERNOULLI_FLIPS) / m_log_base));
-    m_mask = (1UL << m_log_base) - 1;
+    m_k = static_cast<int>(std::ceil(static_cast<double>(PRECISION - BERNOULLI_FLIPS) / m_logBase));
+    m_mask = (1UL << m_logBase) - 1;
 
     // compute rr_sigma2
-    m_sampler_variance = 1;
-    long double t = 1.0 / (1UL << (2 * m_log_base));
+    m_samplerVariance = 1;
+    long double t = 1.0 / (1UL << (2 * m_logBase));
     long double s = 1;
     for (int i = 1; i < m_k; ++i) {
         s *= t;
-        m_sampler_variance += s;
+        m_samplerVariance += s;
     }
-    m_sampler_variance *= base_variance;
+    m_samplerVariance *= base_variance;
 }
 
 DiscreteGaussianGeneratorGeneric::~DiscreteGaussianGeneratorGeneric() = default;
@@ -306,15 +306,15 @@ DiscreteGaussianGeneratorGeneric::~DiscreteGaussianGeneratorGeneric() = default;
 int64_t DiscreteGaussianGeneratorGeneric::GenerateInteger(double center, double std) {
     double variance = std * std;
     // SampleI Base Case
-    m_x = m_wide_sampler->GenerateInteger();
+    const double x = m_wideSampler->GenerateInteger();
 
     // Center perturbation
-    m_c = center + m_x * (std::sqrt((variance - m_sampler_variance) / m_wide_variance));
+    double c = center + x * (std::sqrt((variance - m_samplerVariance) / m_wideVariance));
 
-    m_ci = std::floor(m_c);
-    m_c -= m_ci;
+    const double ci = std::floor(c);
+    c -= ci;
 
-    return (int64_t)m_ci + flipAndRound(m_c);
+    return (int64_t)ci + flipAndRound(c);
 }
 // Part of SampleC
 int64_t DiscreteGaussianGeneratorGeneric::flipAndRound(double center) {
@@ -324,7 +324,7 @@ int64_t DiscreteGaussianGeneratorGeneric::flipAndRound(double center) {
 
     // Rounding the center based on the coin flip
     for (int i = BERNOULLI_FLIPS - 1; i >= 0; --i) {
-        randomBit = m_base_samplers[0]->RandomBit();
+        randomBit = m_baseSamplers[0]->RandomBit();
         if (randomBit > extractBit(c, i))
             return SampleC((int64_t)base_c);
         if (randomBit < extractBit(c, i))
@@ -339,10 +339,10 @@ int64_t DiscreteGaussianGeneratorGeneric::SampleC(int64_t center) {
     c = center;
     int64_t sample;
     for (int i = 0; i < m_k; ++i) {
-        sample = m_base_samplers[m_mask & c]->GenerateInteger();
+        sample = m_baseSamplers[m_mask & c]->GenerateInteger();
         if ((m_mask & c) > 0 && c < 0)
             sample -= 1;
-        for (int j = 0; j < m_log_base; ++j) {
+        for (int j = 0; j < m_logBase; ++j) {
             c /= 2;
         }
         c += sample;

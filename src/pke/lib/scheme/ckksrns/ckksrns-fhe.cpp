@@ -618,7 +618,7 @@ void FHECKKSRNS::EvalBootstrapPrecompute(const CryptoContextImpl<DCRTPoly>& cc, 
 
     // Only a regular-bootstrapping precomputation may be recomputed here: rebuilding an FBT or FEFBT
     // entry would fold the regular-bootstrapping K_UNIFORM into its matrices while keeping the rest of
-    // its state (BTSlotsEncoding, level budgets, no correction factor). A deserialized precomputation
+    // its state (m_BTSlotsEncoding, level budgets, no correction factor). A deserialized precomputation
     // loads with the default BOOTSTRAP tag, so the documented deserialize-then-recompute flow passes.
     auto& p = GetBootPrecom(slots, CKKSBootstrapPrecom::BOOTSTRAP);
 

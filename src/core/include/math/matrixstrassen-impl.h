@@ -372,7 +372,7 @@ void MatrixStrassen<Element>::UnlinearizeDataCAPS(lineardata_t* lineardataPtr) c
 
         counter++;
         if (counter % m_rows == 0) {
-            // Eat next colpad elements
+            // Eat next m_colpad elements
             for (int i = 0; i < m_colpad; i++) {
                 ++elem;
             }
@@ -620,7 +620,7 @@ MatrixStrassen<Element> MatrixStrassen<Element>::Mult(MatrixStrassen<Element> co
 
     int allrows = m_rows;
 
-    m_NUM_THREADS = OpenFHEParallelControls.GetNumThreads();
+    m_numThreads = OpenFHEParallelControls.GetNumThreads();
 
     if (pad == -1) {
         // int allcols = cols;
@@ -766,7 +766,7 @@ void MatrixStrassen<Element>::multiplyInternalCAPS(it_lineardata_t A, it_lineard
 template <class Element>
 void MatrixStrassen<Element>::addMatricesCAPS(int numEntries, it_lineardata_t C, it_lineardata_t A,
                                               it_lineardata_t B) const {
-#pragma omp parallel for schedule(static, (numEntries + m_NUM_THREADS - 1) / m_NUM_THREADS) \
+#pragma omp parallel for schedule(static, (numEntries + m_numThreads - 1) / m_numThreads) \
         num_threads(OpenFHEParallelControls.GetThreadLimit(numEntries))
     for (int i = 0; i < numEntries; i++) {
         smartAdditionCAPS(C + i, A + i, B + i);
@@ -776,7 +776,7 @@ void MatrixStrassen<Element>::addMatricesCAPS(int numEntries, it_lineardata_t C,
 template <class Element>
 void MatrixStrassen<Element>::subMatricesCAPS(int numEntries, it_lineardata_t C, it_lineardata_t A,
                                               it_lineardata_t B) const {
-#pragma omp parallel for schedule(static, (numEntries + m_NUM_THREADS - 1) / m_NUM_THREADS) \
+#pragma omp parallel for schedule(static, (numEntries + m_numThreads - 1) / m_numThreads) \
         num_threads(OpenFHEParallelControls.GetThreadLimit(numEntries))
     for (int i = 0; i < numEntries; i++) {
         smartSubtractionCAPS(C + i, A + i, B + i);
@@ -829,7 +829,7 @@ void MatrixStrassen<Element>::tripleSubMatricesCAPS(int numEntries, it_lineardat
                                                     it_lineardata_t S12, it_lineardata_t T2, it_lineardata_t S21,
                                                     it_lineardata_t S22, it_lineardata_t T3, it_lineardata_t S31,
                                                     it_lineardata_t S32) const {
-#pragma omp parallel for schedule(static, (numEntries + m_NUM_THREADS - 1) / m_NUM_THREADS) \
+#pragma omp parallel for schedule(static, (numEntries + m_numThreads - 1) / m_numThreads) \
         num_threads(OpenFHEParallelControls.GetThreadLimit(numEntries))
     for (int i = 0; i < numEntries; i++) {
         smartSubtractionCAPS(T1 + i, S11 + i, S12 + i);
@@ -845,7 +845,7 @@ void MatrixStrassen<Element>::tripleAddMatricesCAPS(int numEntries, it_lineardat
                                                     it_lineardata_t S12, it_lineardata_t T2, it_lineardata_t S21,
                                                     it_lineardata_t S22, it_lineardata_t T3, it_lineardata_t S31,
                                                     it_lineardata_t S32) const {
-#pragma omp parallel for schedule(static, (numEntries + m_NUM_THREADS - 1) / m_NUM_THREADS) \
+#pragma omp parallel for schedule(static, (numEntries + m_numThreads - 1) / m_numThreads) \
         num_threads(OpenFHEParallelControls.GetThreadLimit(numEntries))
     for (int i = 0; i < numEntries; i++) {
         smartAdditionCAPS(T1 + i, S11 + i, S12 + i);
@@ -860,7 +860,7 @@ template <class Element>
 void MatrixStrassen<Element>::addSubMatricesCAPS(int numEntries, it_lineardata_t T1, it_lineardata_t S11,
                                                  it_lineardata_t S12, it_lineardata_t T2, it_lineardata_t S21,
                                                  it_lineardata_t S22) const {
-#pragma omp parallel for schedule(static, (numEntries + m_NUM_THREADS - 1) / m_NUM_THREADS) \
+#pragma omp parallel for schedule(static, (numEntries + m_numThreads - 1) / m_numThreads) \
         num_threads(OpenFHEParallelControls.GetThreadLimit(numEntries))
     for (int i = 0; i < numEntries; i++) {
         smartAdditionCAPS(T1 + i, S11 + i, S12 + i);

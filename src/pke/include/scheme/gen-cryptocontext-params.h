@@ -63,7 +63,7 @@ class Params {
     // Scheme ID
     SCHEME m_scheme;
 
-    // PlaintextModulus ptModulus is used in BGV/BFV type schemes and impacts noise growth
+    // PlaintextModulus m_ptModulus is used in BGV/BFV type schemes and impacts noise growth
     PlaintextModulus m_ptModulus;
 
     // digitSize is used in BV Key Switching only (KeySwitchTechnique = BV) and impacts noise growth

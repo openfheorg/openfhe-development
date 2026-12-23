@@ -152,7 +152,7 @@ class StdLatticeParm {
     static std::map<TableKey, Table> m_byRing;
     static std::map<TableKey, Table> m_byLogQ;
 
-    static std::vector<StdLatticeParm> m_StandardLatticeParmSets;
+    static std::vector<StdLatticeParm> m_standardLatticeParmSets;
     static bool m_initialized;
 
   public:
@@ -171,8 +171,8 @@ class StdLatticeParm {
      * Called on first use by FindMaxQ and FindRingDim.
      */
     static void initializeLookups() {
-        for (size_t i = 0; i < m_StandardLatticeParmSets.size(); i++) {
-            StdLatticeParm& s = m_StandardLatticeParmSets[i];
+        for (size_t i = 0; i < m_standardLatticeParmSets.size(); i++) {
+            StdLatticeParm& s = m_standardLatticeParmSets[i];
             m_byRing[{s.m_distType, s.m_minSecLev}][s.m_ringDim] = &s;
             m_byLogQ[{s.m_distType, s.m_minSecLev}][s.m_maxLogQ] = &s;
         }

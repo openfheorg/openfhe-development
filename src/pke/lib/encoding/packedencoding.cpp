@@ -309,7 +309,7 @@ std::shared_ptr<const PackedEncodingPrecomp> PackedEncoding::GetPrecomp(uint32_t
                                                                         const PlaintextModulus& modulus) const {
     auto precomp = m_encodingParams->GetPackedEncodingPrecomp();
     if (!precomp || precomp->m != m || precomp->modulus != NativeInteger(modulus)) {
-        // the root and generator in encodingParams may belong to the order and modulus of the existing block
+        // the root and generator in m_encodingParams may belong to the order and modulus of the existing block
         auto params = precomp ? std::make_shared<EncodingParamsImpl>(modulus) :
                                 std::make_shared<EncodingParamsImpl>(*m_encodingParams);
         SetParams(m, params);

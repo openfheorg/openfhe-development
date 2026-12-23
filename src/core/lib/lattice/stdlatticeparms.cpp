@@ -181,7 +181,7 @@ DistributionType StdLatticeParm::GetDistributionType(SecretKeyDist secretKeyDist
 // this is a collection of all of the parameter sets
 // the constructor for each one saves and indexes it so that you can search for
 // it with static methods in the StdLatticeParm class
-std::vector<StdLatticeParm> StdLatticeParm::m_StandardLatticeParmSets({
+std::vector<StdLatticeParm> StdLatticeParm::m_standardLatticeParmSets({
         StdLatticeParm(HEStd_uniform, 1024, HEStd_128_classic, 29),
         StdLatticeParm(HEStd_uniform, 1024, HEStd_192_classic, 21),
         StdLatticeParm(HEStd_uniform, 1024, HEStd_256_classic, 16),

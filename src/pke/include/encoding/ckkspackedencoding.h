@@ -128,7 +128,7 @@ class CKKSPackedEncoding : public PlaintextImpl {
         : PlaintextImpl(std::shared_ptr<Poly::Params>(0), nullptr, CKKS_PACKED_ENCODING, CKKSRNS_SCHEME), m_value(v) {
         m_slots = GetDefaultSlotSize(s, v.size());
 
-        // Assumes ckksDataType = REAL
+        // Assumes m_ckksDataType = REAL
         auto* rvptr = reinterpret_cast<double*>(m_value.data()) + 1;
         auto* limit = rvptr + 2 * m_value.size();
         for (; rvptr < limit; rvptr += 2)
