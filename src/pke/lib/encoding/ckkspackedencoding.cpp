@@ -135,7 +135,7 @@ bool CKKSPackedEncoding::Encode() {
     DiscreteFourierTransform::FFTSpecialInv(inverse, ringDim * 2);
 
 #if NATIVEINT == 128
-    uint64_t pBits = encodingParams->GetPlaintextModulus();
+    uint64_t pBits = m_encodingParams->GetPlaintextModulus();
     uint32_t precision = 52;
 
     double powP = std::pow(2, precision);
@@ -146,9 +146,9 @@ bool CKKSPackedEncoding::Encode() {
     // into (input_mantissa * 2^52) * 2^(p - 52 + input_exponent)
     // to preserve 52-bit precision of doubles
     // when converting to 128-bit numbers
-    std::vector<int128_t> temp(2 * slots);
+    std::vector<int128_t> temp(2 * m_slots);
     int128_t MaxBitValue = Max128BitValue();
-    for (uint32_t i = 0; i < slots; ++i) {
+    for (uint32_t i = 0; i < m_slots; ++i) {
         // Check for possible overflow in llround function
         int32_t n1 = 0;
         // extract the mantissa of real part and multiply it by 2^52
@@ -164,9 +164,9 @@ bool CKKSPackedEncoding::Encode() {
         int128_t im = CKKSPackedEncoding::ScaleByPowerOfTwo(std::llround(dim), pCurrent + n2);
 
         temp[i] = (re < 0) ? MaxBitValue + re : re;
-        temp[i + slots] = (im < 0) ? MaxBitValue + im : im;
+        temp[i + m_slots] = (im < 0) ? MaxBitValue + im : im;
 
-        if (is128BitOverflow(temp[i]) || is128BitOverflow(temp[i + slots])) {
+        if (is128BitOverflow(temp[i]) || is128BitOverflow(temp[i + m_slots])) {
             OPENFHE_THROW("Overflow, try to decrease scaling factor");
         }
     }

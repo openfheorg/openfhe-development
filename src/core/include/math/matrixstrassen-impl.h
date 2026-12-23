@@ -660,7 +660,7 @@ MatrixStrassen<Element> MatrixStrassen<Element>::Mult(MatrixStrassen<Element> co
         allrows = m_rows + pad;
         // allrows/(2^nrec) and allcols/(2^nrec) must be integers
 #if !defined(NDEBUG)
-        int allcols = cols + pad;
+        int allcols = m_cols + pad;
         double temp = allrows / std::pow(2, nrec);
         assert(static_cast<int>(temp) == std::ceil(temp));
         temp = allcols / std::pow(2, nrec);

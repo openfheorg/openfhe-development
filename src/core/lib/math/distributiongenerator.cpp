@@ -56,7 +56,7 @@ thread_local std::shared_ptr<PRNG> m_prng = nullptr;
 #endif
 
 void PseudoRandomNumberGenerator::InitPRNGEngine(const std::string& libPath) {
-    if (m_genPRNGEngine)  // if genPRNGEngine has already been initialized
+    if (m_genPRNGEngine)  // if m_genPRNGEngine has already been initialized
         return;
 
     if (libPath.empty()) {
@@ -75,8 +75,8 @@ void PseudoRandomNumberGenerator::InitPRNGEngine(const std::string& libPath) {
             errMsg += dlsym_error;
             OPENFHE_THROW(errMsg);
         }
-        genPRNGEngine = (GenPRNGEngineFuncPtr)dlsym(libraryHandle, "createEngineInstance");
-        if (!genPRNGEngine) {
+        m_genPRNGEngine = (GenPRNGEngineFuncPtr)dlsym(libraryHandle, "createEngineInstance");
+        if (!m_genPRNGEngine) {
             std::string errMsg{std::string("Cannot load symbol createEngineInstance() from ") + libPath};
             const char* dlsym_error = dlerror();
             errMsg += ": ";
