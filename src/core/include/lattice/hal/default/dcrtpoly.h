@@ -574,7 +574,8 @@ class DCRTPolyImpl final : public DCRTPolyInterface<DCRTPolyImpl<VecType>, VecTy
      * @brief Sets the element to m scaled by Q/t (BFV plaintext encoding); see DCRTPolyInterface::TimesQovert. For
      * every coefficient of m, tower i becomes [[m*(-Q)]_t * t^{-1}]_{q_i}.
      *
-     * @param m the plaintext polynomial, with coefficients reduced modulo t.
+     * @param m one tower of the plaintext polynomial, with a modulus q above t. A coefficient above q/2 stands for
+     * the negative value m - q, which has to be at least -t; any other coefficient is taken as is.
      * @param tInvModq precomputed values for [t^{-1}]_{q_i}; throws if fewer than the number of towers.
      * @param t the plaintext modulus.
      * @param NegQModt precomputed value for [-Q]_t.

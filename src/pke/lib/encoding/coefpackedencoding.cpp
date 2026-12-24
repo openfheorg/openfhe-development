@@ -36,6 +36,7 @@
 #include "encoding/coefpackedencoding.h"
 
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "constants.h"
@@ -86,6 +87,14 @@ bool CoefPackedEncoding::Encode() {
 
         if (m_typeFlag == IsDCRTPoly) {
             m_encodedVectorDCRT = m_encodedVector;
+            if (isBFVRNS(this->GetSchemeID())) {
+                for (auto& tower : m_encodedVectorDCRT.GetAllElements()) {
+                    NativeVector values(tower.GetValues());
+                    values.SetModulus(NativeInteger(mod));
+                    values.SwitchModulus(tower.GetModulus());
+                    tower.SetValues(std::move(values), Format::COEFFICIENT);
+                }
+            }
             m_encodedVectorDCRT = m_encodedVectorDCRT.Times(m_scalingFactorInt);
             m_encodedVectorDCRT.SetFormat(Format::EVALUATION);
         }

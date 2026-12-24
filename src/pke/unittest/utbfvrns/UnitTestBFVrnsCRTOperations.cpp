@@ -1271,16 +1271,55 @@ TEST_F(UTBFVRNS_CRT, BFVrns_TimesQovert) {
         while (m.size() < n)
             m.push_back(gen() % t);
 
-        NativePoly tower(params->GetParams()[0], Format::COEFFICIENT, true);
-        for (uint32_t j = 0; j < n; ++j)
-            tower[j] = m[j];
-        DCRTPoly x(params, Format::COEFFICIENT, UninitializedTag{});
-        x.TimesQovert(tower, tInvModq, t, negQModt, negQModtPrecon);
-        const Poly scaled = x.CRTInterpolate();
+        for (bool centered : {false, true}) {
+            NativePoly tower(params->GetParams()[0], Format::COEFFICIENT, true);
+            const uint64_t q0 = tower.GetModulus().ConvertToInt<uint64_t>();
+            for (uint32_t j = 0; j < n; ++j)
+                tower[j] = (centered && m[j] > t / 2) ? q0 - (t - m[j]) : m[j];
+            DCRTPoly x(params, Format::COEFFICIENT, UninitializedTag{});
+            x.TimesQovert(tower, tInvModq, t, negQModt, negQModtPrecon);
+            const Poly scaled = x.CRTInterpolate();
 
-        uint32_t wrong = 0;
-        for (uint32_t j = 0; j < n; ++j)
-            wrong += scaled[j] != (Q * BigInteger(m[j]) + BigInteger(t - 1)) / BigInteger(t);
-        EXPECT_EQ(0u, wrong) << (extended ? "EXTENDED" : "STANDARD") << ", " << x.GetNumOfElements() << " towers";
+            uint32_t wrong = 0;
+            for (uint32_t j = 0; j < n; ++j)
+                wrong += scaled[j] != (Q * BigInteger(m[j]) + BigInteger(t - 1)) / BigInteger(t);
+            EXPECT_EQ(0u, wrong) << (extended ? "EXTENDED" : "STANDARD") << ", " << x.GetNumOfElements() << " towers, "
+                                 << (centered ? "negative values as q - |m|" : "values in [0, t)");
+        }
+    }
+}
+
+// Multiplying by a plaintext of -1 must not cost noise: 16 such products exceed what the modulus allows when -1 is
+// stored as t - 1
+TEST_F(UTBFVRNS_CRT, BFVrns_Mult_By_Negative_Plaintext) {
+    CCParams<CryptoContextBFVRNS> parameters;
+    parameters.SetPlaintextModulus(65537);
+    parameters.SetMultiplicativeDepth(1);
+    parameters.SetSecurityLevel(HEStd_NotSet);
+    parameters.SetRingDim(64);
+
+    CryptoContext<DCRTPoly> cc = GenCryptoContext(parameters);
+    cc->Enable(PKE);
+    cc->Enable(LEVELEDSHE);
+    KeyPair<DCRTPoly> keys = cc->KeyGen();
+    const uint32_t n = cc->GetRingDimension();
+
+    std::vector<int64_t> v(n);
+    for (uint32_t j = 0; j < n; ++j)
+        v[j] = static_cast<int64_t>(j) - n / 2;
+
+    for (bool packed : {true, false}) {
+        Plaintext input = packed ? cc->MakePackedPlaintext(v) : cc->MakeCoefPackedPlaintext(v);
+        Plaintext minusOne = packed ? cc->MakePackedPlaintext(std::vector<int64_t>(n, -1)) :
+                                      cc->MakeCoefPackedPlaintext(std::vector<int64_t>{-1});
+        Ciphertext<DCRTPoly> ct = cc->Encrypt(keys.publicKey, input);
+        for (uint32_t k = 0; k < 16; ++k)
+            ct = cc->EvalMult(ct, minusOne);
+
+        Plaintext result;
+        cc->Decrypt(keys.secretKey, ct, &result);
+        result->SetLength(n);
+        EXPECT_EQ(v, packed ? result->GetPackedValue() : result->GetCoefPackedValue())
+                << (packed ? "packed" : "coefficient-packed");
     }
 }

@@ -1024,10 +1024,11 @@ class DCRTPolyInterface : public ILElement<DerivedType, BigVecType> {
      * @brief Sets the element to the polynomial m scaled by Q/t, as used to encode a BFV plaintext into a
      * ciphertext: for each coefficient of m, tower i becomes [[m*(-Q)]_t * t^{-1}]_{q_i}, which equals ceil(Q*m/t)
      * mod q_i, where Q is the product of the current tower moduli and t the plaintext modulus. The towers of a BFV
-     * plaintext all hold the same coefficients, so one of them is passed as m. The element and m are in
+     * plaintext all hold the same signed coefficients, so one of them is passed as m. The element and m are in
      * COEFFICIENT format; the previous values of the element are not read.
      *
-     * @param m the plaintext polynomial, with coefficients reduced modulo t.
+     * @param m one tower of the plaintext polynomial, with a modulus q above t. A coefficient above q/2 stands for
+     * the negative value m - q, which has to be at least -t; any other coefficient is taken as is.
      * @param tInvModq precomputed values for [t^{-1}]_{q_i}.
      * @param t the plaintext modulus.
      * @param NegQModt precomputed value for [-Q]_t.

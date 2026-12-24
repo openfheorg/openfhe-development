@@ -1098,9 +1098,28 @@ void DCRTPolyImpl<VecType>::TimesQovert(const PolyType& m, const std::vector<Nat
         OPENFHE_THROW("Sizes of vectors do not match.");
     uint32_t size(m_vectors.size());
     uint32_t ringDim(m_params->GetRingDimension());
+    using NInt = NativeInteger::Integer;
+    constexpr uint32_t top{NativeInteger::MaxBits() - 1};
+    const NInt halfq{m.GetModulus().ConvertToInt() >> 1};
     NativeVector r(ringDim, t, lbcrypto::UninitializedTag{});
-    for (uint32_t ri = 0; ri < ringDim; ++ri)
-        r[ri] = m[ri].ModMulFastConst(NegQModt, t, NegQModtPrecon);
+#if defined(__clang__) && defined(__x86_64__) && defined(__AVX2__)
+    // clang with AVX2 takes the high half of the product in general registers, straight from memory; centring the
+    // operand first would move it into a vector and back, so the product of the stored value is corrected instead
+    const NInt tv{t.ConvertToInt()};
+    const NInt qNegQModt{m.GetModulus().Mod(t).ModMul(NegQModt, t).ConvertToInt()};
+    for (uint32_t ri = 0; ri < ringDim; ++ri) {
+        const NInt neg{static_cast<NInt>(0) - ((halfq - m[ri].ConvertToInt()) >> top)};
+        const NInt x{m[ri].ModMulFastConst(NegQModt, t, NegQModtPrecon).ConvertToInt() - (qNegQModt & neg)};
+        r[ri] = NativeInteger(x + (tv & (static_cast<NInt>(0) - (x >> top))));
+    }
+#else
+    const NInt diff{(m.GetModulus() - t).ConvertToInt()};
+    for (uint32_t ri = 0; ri < ringDim; ++ri) {
+        const NInt v{m[ri].ConvertToInt()};
+        const NInt neg{static_cast<NInt>(0) - ((halfq - v) >> top)};
+        r[ri] = NativeInteger(v - (diff & neg)).ModMulFastConst(NegQModt, t, NegQModtPrecon);
+    }
+#endif
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(size))
     for (uint32_t i = 0; i < size; ++i) {
         const NativeInteger q{m_vectors[i].GetModulus()};
