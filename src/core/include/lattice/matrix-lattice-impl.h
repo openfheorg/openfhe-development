@@ -38,9 +38,11 @@
 
 #include <cstdint>
 #include <memory>
+#include <type_traits>
 
 #include "math/matrix-impl.h"
 #include "math/matrix-utils.h"
+#include "utils/exception.h"
 #include "utils/parallel.h"
 
 // this is the implementation of matrixes of things that are in core
@@ -119,20 +121,24 @@ void Matrix<Element>::SetFormat(Format format) {
 
 template <typename Element>
 void Matrix<Element>::SwitchFormat() {
-    if (m_rows == 1) {
-        // TODO: figure out why this is causing a segfault with GCC10
-        // #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(cols))
+    const size_t entries = m_rows * m_cols;
+    size_t towers = 1;
+    if constexpr (std::is_same_v<Element, DCRTPoly>) {
+        if (entries > 0)
+            towers = m_data[0][0].GetNumOfElements();
+    }
+    ThreadException e;
+#pragma omp parallel for collapse(2) if (entries >= towers) num_threads(OpenFHEParallelControls.GetThreadLimit(entries))
+    for (size_t row = 0; row < m_rows; ++row) {
         for (size_t col = 0; col < m_cols; ++col) {
-            m_data[0][col].SwitchFormat();
-        }
-    } else {
-        // #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(rows))
-        for (size_t row = 0; row < m_rows; ++row) {
-            for (size_t col = 0; col < m_cols; ++col) {
+            try {
                 m_data[row][col].SwitchFormat();
+            } catch (...) {
+                e.CaptureException();
             }
         }
     }
+    e.Rethrow();
 }
 
 /**
