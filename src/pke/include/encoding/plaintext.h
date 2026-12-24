@@ -71,7 +71,6 @@ class PlaintextImpl {
     enum PtxtPolyType { IsPoly, IsDCRTPoly, IsNativePoly };
 
     bool m_isEncoded{false};          ///< whether the values have been encoded into the polynomial
-    bool m_towersFromFirst{false};    ///< the DCRT towers are the first tower reduced modulo each modulus, as encoded
     PtxtPolyType m_typeFlag;          ///< which of the three polynomial members is in use
     EncodingParams m_encodingParams;  ///< encoding parameters (plaintext modulus, batch size, ...)
 
@@ -341,17 +340,6 @@ class PlaintextImpl {
     template <typename Element>
     const Element& GetElement() const {
         OPENFHE_THROW("Not implemented");
-    }
-
-    /**
-     * GetCoefficientElement
-     * @return a copy of the encoded polynomial in COEFFICIENT format
-     */
-    template <typename Element>
-    Element GetCoefficientElement() const {
-        Element element{GetElement<Element>()};
-        element.SetFormat(Format::COEFFICIENT);
-        return element;
     }
 
     /**
@@ -641,41 +629,7 @@ inline const DCRTPoly& PlaintextImpl::GetElement<DCRTPoly>() const {
  */
 template <>
 inline DCRTPoly& PlaintextImpl::GetElement<DCRTPoly>() {
-    m_towersFromFirst = false;
     return m_encodedVectorDCRT;
-}
-
-/**
- * GetCoefficientElement
- * @return a copy of the encoded DCRTPolynomial in COEFFICIENT format; when the encoding built every tower from the
- * first, only the first is transformed and the others are rebuilt from it
- */
-template <>
-inline DCRTPoly PlaintextImpl::GetCoefficientElement<DCRTPoly>() const {
-    if (!m_towersFromFirst || m_encodedVectorDCRT.GetFormat() != Format::EVALUATION) {
-        DCRTPoly element{m_encodedVectorDCRT};
-        element.SetFormat(Format::COEFFICIENT);
-        return element;
-    }
-    NativePoly first{m_encodedVectorDCRT.GetElementAtIndex(0)};
-    first.SetFormat(Format::COEFFICIENT);
-    const auto& towers = m_encodedVectorDCRT.GetParams()->GetParams();
-    DCRTPoly element(m_encodedVectorDCRT.GetParams(), Format::COEFFICIENT);
-    const auto t = m_encodingParams->GetPlaintextModulus();
-    for (size_t i = 1; i < towers.size(); ++i) {
-        const NativeInteger& qi = towers[i]->GetModulus();
-        NativeVector values(first.GetValues());
-        values.SetModulus(qi);
-        if (qi < NativeInteger(t)) {
-            for (uint32_t j = 0; j < values.GetLength(); ++j)
-                values[j].ModEq(qi);
-        }
-        NativePoly tower(towers[i], Format::COEFFICIENT);
-        tower.SetValues(std::move(values), Format::COEFFICIENT);
-        element.SetElementAtIndex(i, std::move(tower));
-    }
-    element.SetElementAtIndex(0, std::move(first));
-    return element;
 }
 
 }  // namespace lbcrypto

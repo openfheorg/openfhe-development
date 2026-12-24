@@ -155,7 +155,6 @@ bool PackedEncoding::Encode() {
             // Setting the first limb at the end make sure firstElement is available during the main loop
             m_encodedVectorDCRT.SetElementAtIndex(0, std::move(firstElement));
             m_encodedVectorDCRT.SetFormat(Format::EVALUATION);
-            m_towersFromFirst = true;
         }
     } else {
         BigVector temp(this->GetElementRingDimension(), BigInteger(this->GetElementModulus()));

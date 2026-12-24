@@ -1091,22 +1091,22 @@ std::shared_ptr<typename DCRTPolyImpl<VecType>::Params> DCRTPolyImpl<VecType>::G
 }
 
 template <typename VecType>
-void DCRTPolyImpl<VecType>::TimesQovert(const std::shared_ptr<Params>& paramsQ,
-                                        const std::vector<NativeInteger>& tInvModq, const NativeInteger& t,
-                                        const NativeInteger& NegQModt, const NativeInteger& NegQModtPrecon) {
+void DCRTPolyImpl<VecType>::TimesQovert(const PolyType& m, const std::vector<NativeInteger>& tInvModq,
+                                        const NativeInteger& t, const NativeInteger& NegQModt,
+                                        const NativeInteger& NegQModtPrecon) {
     if (tInvModq.size() < m_vectors.size())
         OPENFHE_THROW("Sizes of vectors do not match.");
     uint32_t size(m_vectors.size());
     uint32_t ringDim(m_params->GetRingDimension());
+    NativeVector r(ringDim, t, lbcrypto::UninitializedTag{});
+    for (uint32_t ri = 0; ri < ringDim; ++ri)
+        r[ri] = m[ri].ModMulFastConst(NegQModt, t, NegQModtPrecon);
 #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(size))
     for (uint32_t i = 0; i < size; ++i) {
-        auto q{m_vectors[i].GetModulus()};
-        auto mu{q.ComputeMu()};
-        for (uint32_t ri = 0; ri < ringDim; ++ri) {
-            NativeInteger& xi = m_vectors[i][ri];
-            xi.ModMulFastConstEq(NegQModt, t, NegQModtPrecon);
-            xi.ModMulFastEq(tInvModq[i], q, mu);
-        }
+        const NativeInteger q{m_vectors[i].GetModulus()};
+        const NativeInteger tInvPrecon{tInvModq[i].PrepModMulConst(q)};
+        for (uint32_t ri = 0; ri < ringDim; ++ri)
+            m_vectors[i][ri] = r[ri].ModMulFastConst(tInvModq[i], q, tInvPrecon);
     }
 }
 

@@ -1242,3 +1242,45 @@ TEST_F(UTBFVRNS_CRT, BFVrns_RelinearizationAfterLevelDropBVDefaultSecurity) {
         EXPECT_EQ(0u, wrong) << "squaring " << k;
     }
 }
+
+// DCRTPoly::TimesQovert has to return ceil(Q*m/t) for every coefficient m of a plaintext tower, over the basis Q and
+// over the basis Q*r of the EXTENDED encryption.
+TEST_F(UTBFVRNS_CRT, BFVrns_TimesQovert) {
+    for (EncryptionTechnique encTech : {STANDARD, EXTENDED}) {
+        CCParams<CryptoContextBFVRNS> parameters;
+        parameters.SetPlaintextModulus(65537);
+        parameters.SetMultiplicativeDepth(3);
+        parameters.SetEncryptionTechnique(encTech);
+        parameters.SetSecurityLevel(HEStd_NotSet);
+        parameters.SetRingDim(64);
+
+        CryptoContext<DCRTPoly> cc = GenCryptoContext(parameters);
+        const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersBFVRNS>(cc->GetCryptoParameters());
+        const bool extended = encTech == EXTENDED;
+        const auto params = extended ? cryptoParams->GetParamsQr() : cryptoParams->GetElementParams();
+        const auto& tInvModq = extended ? cryptoParams->GettInvModqr() : cryptoParams->GettInvModq();
+        const NativeInteger negQModt = extended ? cryptoParams->GetNegQrModt() : cryptoParams->GetNegQModt();
+        const NativeInteger negQModtPrecon =
+                extended ? cryptoParams->GetNegQrModtPrecon() : cryptoParams->GetNegQModtPrecon();
+        const uint64_t t = cryptoParams->GetPlaintextModulus();
+        const BigInteger Q = params->GetModulus();
+        const uint32_t n = cc->GetRingDimension();
+
+        std::mt19937_64 gen(89);
+        std::vector<uint64_t> m{0, 1, 2, t / 2, t / 2 + 1, t - 2, t - 1};
+        while (m.size() < n)
+            m.push_back(gen() % t);
+
+        NativePoly tower(params->GetParams()[0], Format::COEFFICIENT, true);
+        for (uint32_t j = 0; j < n; ++j)
+            tower[j] = m[j];
+        DCRTPoly x(params, Format::COEFFICIENT, UninitializedTag{});
+        x.TimesQovert(tower, tInvModq, t, negQModt, negQModtPrecon);
+        const Poly scaled = x.CRTInterpolate();
+
+        uint32_t wrong = 0;
+        for (uint32_t j = 0; j < n; ++j)
+            wrong += scaled[j] != (Q * BigInteger(m[j]) + BigInteger(t - 1)) / BigInteger(t);
+        EXPECT_EQ(0u, wrong) << (extended ? "EXTENDED" : "STANDARD") << ", " << x.GetNumOfElements() << " towers";
+    }
+}

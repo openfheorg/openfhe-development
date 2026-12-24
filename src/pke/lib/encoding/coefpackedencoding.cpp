@@ -56,7 +56,6 @@ static inline void encodeVec(P& poly, const PlaintextModulus& mod, int64_t lb, i
 
         if (value[i] < 0) {
             if (isBFVRNS(schemeID)) {
-                // TODO: Investigate why this doesn't work with q instead of t.
                 uint64_t adjustedVal{mod - static_cast<uint64_t>(llabs(value[i]))};
                 poly[i] = typename P::Integer(adjustedVal);
             } else {
