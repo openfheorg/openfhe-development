@@ -520,9 +520,6 @@ class MatrixStrassen {  // TODO : public Serializable {
     mutable int m_colpad = 0;
     alloc_func m_allocZero;
     mutable char* m_pattern = nullptr;
-    mutable int m_numAdd = 0;
-    mutable int m_numMult = 0;
-    mutable int m_numSub = 0;
     mutable MatDescriptor m_desc;
     mutable Element m_zeroUniquePtr = m_allocZero();
     mutable int m_numThreads = 1;

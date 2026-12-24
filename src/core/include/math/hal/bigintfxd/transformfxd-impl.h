@@ -40,6 +40,8 @@
 #include <cmath>
 #include <cstdint>
 #include <map>
+#include <memory>
+#include <utility>
 #include <vector>
 
 #include "math/nbtheory.h"
@@ -496,21 +498,9 @@ void ChineseRemainderTransformFTTFxd<VecType>::ForwardTransformToBitReverseInPla
         OPENFHE_THROW("element size must be equal to CyclotomicOrder / 2");
     }
 
-    IntType modulus = element->GetModulus();
+    const auto tables = GetTables(rootOfUnity, CycloOrder, element->GetModulus());
 
-    auto mapSearch = m_rootOfUnityReverseTableByModulus.find(modulus);
-    if (mapSearch == m_rootOfUnityReverseTableByModulus.end() || mapSearch->second.GetLength() != CycloOrderHf) {
-        PreCompute(rootOfUnity, CycloOrder, modulus);
-    }
-
-    // if (typeid(IntType) == typeid(NativeInteger)) {
-    //    NumberTheoreticTransformFxd<VecType>().ForwardTransformToBitReverseInPlace(
-    //           m_rootOfUnityReverseTableByModulus[modulus],
-    //           m_rootOfUnityPreconReverseTableByModulus[modulus], element);
-    // } else {
-    NumberTheoreticTransformFxd<VecType>().ForwardTransformToBitReverseInPlace(
-            m_rootOfUnityReverseTableByModulus[modulus], element);
-    // }
+    NumberTheoreticTransformFxd<VecType>().ForwardTransformToBitReverseInPlace(tables->rootReverse, element);
 }
 
 template <typename VecType>
@@ -532,21 +522,9 @@ void ChineseRemainderTransformFTTFxd<VecType>::ForwardTransformToBitReverse(cons
         OPENFHE_THROW("result size must be equal to CyclotomicOrder / 2");
     }
 
-    IntType modulus = element.GetModulus();
+    const auto tables = GetTables(rootOfUnity, CycloOrder, element.GetModulus());
 
-    auto mapSearch = m_rootOfUnityReverseTableByModulus.find(modulus);
-    if (mapSearch == m_rootOfUnityReverseTableByModulus.end() || mapSearch->second.GetLength() != CycloOrderHf) {
-        PreCompute(rootOfUnity, CycloOrder, modulus);
-    }
-
-    // if (typeid(IntType) == typeid(NativeInteger)) {
-    //   NumberTheoreticTransformFxd<VecType>().ForwardTransformToBitReverse(
-    //           element, m_rootOfUnityReverseTableByModulus[modulus],
-    //           m_rootOfUnityPreconReverseTableByModulus[modulus], result);
-    // } else {
-    NumberTheoreticTransformFxd<VecType>().ForwardTransformToBitReverse(
-            element, m_rootOfUnityReverseTableByModulus[modulus], result);
-    // }
+    NumberTheoreticTransformFxd<VecType>().ForwardTransformToBitReverse(element, tables->rootReverse, result);
 
     return;
 }
@@ -568,25 +546,11 @@ void ChineseRemainderTransformFTTFxd<VecType>::InverseTransformFromBitReverseInP
         OPENFHE_THROW("element size must be equal to CyclotomicOrder / 2");
     }
 
-    IntType modulus = element->GetModulus();
-
-    auto mapSearch = m_rootOfUnityReverseTableByModulus.find(modulus);
-    if (mapSearch == m_rootOfUnityReverseTableByModulus.end() || mapSearch->second.GetLength() != CycloOrderHf) {
-        PreCompute(rootOfUnity, CycloOrder, modulus);
-    }
+    const auto tables = GetTables(rootOfUnity, CycloOrder, element->GetModulus());
 
     uint32_t msb = GetMSB64(CycloOrderHf - 1);
-    // if (typeid(IntType) == typeid(NativeInteger)) {
-    //   NumberTheoreticTransformFxd<VecType>().InverseTransformFromBitReverseInPlace(
-    //           m_rootOfUnityInverseReverseTableByModulus[modulus],
-    //           m_rootOfUnityInversePreconReverseTableByModulus[modulus],
-    //           m_cycloOrderInverseTableByModulus[modulus][msb],
-    //           m_cycloOrderInversePreconTableByModulus[modulus][msb], element);
-    // } else {
     NumberTheoreticTransformFxd<VecType>().InverseTransformFromBitReverseInPlace(
-            m_rootOfUnityInverseReverseTableByModulus[modulus], m_cycloOrderInverseTableByModulus[modulus][msb],
-            element);
-    // }
+            tables->rootInverseReverse, tables->cycloOrderInverse[msb], element);
 }
 
 template <typename VecType>
@@ -608,12 +572,7 @@ void ChineseRemainderTransformFTTFxd<VecType>::InverseTransformFromBitReverse(co
         OPENFHE_THROW("result size must be equal to CyclotomicOrder / 2");
     }
 
-    IntType modulus = element.GetModulus();
-
-    auto mapSearch = m_rootOfUnityReverseTableByModulus.find(modulus);
-    if (mapSearch == m_rootOfUnityReverseTableByModulus.end() || mapSearch->second.GetLength() != CycloOrderHf) {
-        PreCompute(rootOfUnity, CycloOrder, modulus);
-    }
+    const auto tables = GetTables(rootOfUnity, CycloOrder, element.GetModulus());
 
     uint32_t n = element.GetLength();
     result->SetModulus(element.GetModulus());
@@ -622,86 +581,60 @@ void ChineseRemainderTransformFTTFxd<VecType>::InverseTransformFromBitReverse(co
     }
 
     uint32_t msb = lbcrypto::GetMSB64(CycloOrderHf - 1);
-    // if (typeid(IntType) == typeid(NativeInteger)) {
-    //   NumberTheoreticTransformFxd<VecType>().InverseTransformFromBitReverseInPlace(
-    //           m_rootOfUnityInverseReverseTableByModulus[modulus],
-    //           m_rootOfUnityInversePreconReverseTableByModulus[modulus],
-    //           m_cycloOrderInverseTableByModulus[modulus][msb],
-    //           m_cycloOrderInversePreconTableByModulus[modulus][msb], result);
-    // } else {
     NumberTheoreticTransformFxd<VecType>().InverseTransformFromBitReverseInPlace(
-            m_rootOfUnityInverseReverseTableByModulus[modulus], m_cycloOrderInverseTableByModulus[modulus][msb],
-            result);
-    // }
+            tables->rootInverseReverse, tables->cycloOrderInverse[msb], result);
 
     return;
 }
 
 template <typename VecType>
+std::shared_ptr<const typename ChineseRemainderTransformFTTFxd<VecType>::Tables>
+ChineseRemainderTransformFTTFxd<VecType>::GetTables(const IntType& rootOfUnity, const uint32_t CycloOrder,
+                                                    const IntType& modulus) {
+    const uint32_t CycloOrderHf = (CycloOrder >> 1);
+    {
+        std::shared_lock<std::shared_mutex> rlk(TablesMutex());
+        auto it = m_tablesByModulus.find(modulus);
+        if (it != m_tablesByModulus.end() && it->second->rootReverse.GetLength() == CycloOrderHf)
+            return it->second;
+    }
+    std::unique_lock<std::shared_mutex> wlk(TablesMutex());
+    auto it = m_tablesByModulus.find(modulus);
+    if (it != m_tablesByModulus.end() && it->second->rootReverse.GetLength() == CycloOrderHf)
+        return it->second;
+
+    IntType x(1), xinv(1);
+    uint32_t msb = lbcrypto::GetMSB64(CycloOrderHf - 1);
+    IntType mu = modulus.ComputeMu();
+    VecType Table(CycloOrderHf, modulus);
+    VecType TableI(CycloOrderHf, modulus);
+    IntType rootOfUnityInverse = rootOfUnity.ModInverse(modulus);
+    for (uint32_t i = 0; i < CycloOrderHf; i++) {
+        uint32_t iinv = lbcrypto::ReverseBits(i, msb);
+        Table[iinv] = x;
+        TableI[iinv] = xinv;
+        x.ModMulEq(rootOfUnity, modulus, mu);
+        xinv.ModMulEq(rootOfUnityInverse, modulus, mu);
+    }
+
+    VecType TableCOI(msb + 1, modulus);
+    for (uint32_t i = 0; i < msb + 1; i++)
+        TableCOI[i] = IntType(1 << i).ModInverse(modulus);
+
+    auto t = std::make_shared<Tables>();
+    t->rootReverse = std::move(Table);
+    t->rootInverseReverse = std::move(TableI);
+    t->cycloOrderInverse = std::move(TableCOI);
+
+    std::shared_ptr<const Tables> ct(std::move(t));
+    m_tablesByModulus[modulus] = ct;
+    return ct;
+}
+
+template <typename VecType>
 void ChineseRemainderTransformFTTFxd<VecType>::PreCompute(const IntType& rootOfUnity, const uint32_t CycloOrder,
                                                           const IntType& modulus) {
-    // Half of cyclo order
-    uint32_t CycloOrderHf = (CycloOrder >> 1);
-
-    auto mapSearch = m_rootOfUnityReverseTableByModulus.find(modulus);
-    if (mapSearch == m_rootOfUnityReverseTableByModulus.end() || mapSearch->second.GetLength() != CycloOrderHf) {
-#pragma omp critical
-        {
-            IntType x(1), xinv(1);
-            uint32_t msb = lbcrypto::GetMSB64(CycloOrderHf - 1);
-            IntType mu = modulus.ComputeMu();
-            VecType Table(CycloOrderHf, modulus);
-            VecType TableI(CycloOrderHf, modulus);
-            IntType rootOfUnityInverse = rootOfUnity.ModInverse(modulus);
-            uint32_t iinv;
-            for (uint32_t i = 0; i < CycloOrderHf; i++) {
-                iinv = lbcrypto::ReverseBits(i, msb);
-                Table[iinv] = x;
-                TableI[iinv] = xinv;
-                x.ModMulEq(rootOfUnity, modulus, mu);
-                xinv.ModMulEq(rootOfUnityInverse, modulus, mu);
-            }
-            m_rootOfUnityReverseTableByModulus[modulus] = Table;
-            m_rootOfUnityInverseReverseTableByModulus[modulus] = TableI;
-
-            VecType TableCOI(msb + 1, modulus);
-            for (uint32_t i = 0; i < msb + 1; i++) {
-                IntType coInv(IntType(1 << i).ModInverse(modulus));
-                TableCOI[i] = coInv;
-            }
-            m_cycloOrderInverseTableByModulus[modulus] = TableCOI;
-
-            // if (typeid(IntType) == typeid(NativeInteger)) {
-            //   NativeInteger nativeModulus = modulus.ConvertToInt();
-            //   VecType preconTable(CycloOrderHf, nativeModulus);
-            //   VecType preconTableI(CycloOrderHf, nativeModulus);
-
-            //   for (uint32_t i = 0; i < CycloOrderHf; i++) {
-            //     preconTable[i] =
-            //         NativeInteger(
-            //             m_rootOfUnityReverseTableByModulus[modulus][i].ConvertToInt())
-            //             .PrepModMulConst(nativeModulus);
-            //     preconTableI[i] =
-            //         NativeInteger(
-            //             m_rootOfUnityInverseReverseTableByModulus[modulus][i]
-            //                 .ConvertToInt())
-            //             .PrepModMulConst(nativeModulus);
-            //   }
-
-            //   VecType preconTableCOI(msb + 1, nativeModulus);
-            //   for (uint32_t i = 0; i < msb + 1; i++) {
-            //     preconTableCOI[i] =
-            //         NativeInteger(
-            //             m_cycloOrderInverseTableByModulus[modulus][i].ConvertToInt())
-            //             .PrepModMulConst(nativeModulus);
-            //   }
-
-            //   m_rootOfUnityPreconReverseTableByModulus[modulus] = preconTable;
-            //   m_rootOfUnityInversePreconReverseTableByModulus[modulus] = preconTableI;
-            //   m_cycloOrderInversePreconTableByModulus[modulus] = preconTableCOI;
-            // }
-        }
-    }
+    GetTables(rootOfUnity, CycloOrder, modulus);
 }
 
 template <typename VecType>
@@ -723,16 +656,13 @@ void ChineseRemainderTransformFTTFxd<VecType>::PreCompute(std::vector<IntType>& 
 
 template <typename VecType>
 void ChineseRemainderTransformFTTFxd<VecType>::Reset() {
-    m_cycloOrderInverseTableByModulus.clear();
-    m_cycloOrderInversePreconTableByModulus.clear();
-    m_rootOfUnityReverseTableByModulus.clear();
-    m_rootOfUnityInverseReverseTableByModulus.clear();
-    m_rootOfUnityPreconReverseTableByModulus.clear();
-    m_rootOfUnityInversePreconReverseTableByModulus.clear();
+    std::unique_lock<std::shared_mutex> lk(TablesMutex());
+    m_tablesByModulus.clear();
 }
 
 template <typename VecType>
 void BluesteinFFTFxd<VecType>::PreComputeDefaultNTTModulusRoot(uint32_t cycloOrder, const IntType& modulus) {
+    std::lock_guard<std::recursive_mutex> lk(CacheMutex());
     uint32_t nttDim = std::pow(2, std::ceil(std::log2(2 * cycloOrder - 1)));
     const auto nttModulus = LastPrime<IntType>(std::log2(nttDim) + 2 * modulus.GetMSB(), nttDim);
     const auto nttRoot = RootOfUnity(nttDim, nttModulus);
@@ -745,6 +675,7 @@ void BluesteinFFTFxd<VecType>::PreComputeDefaultNTTModulusRoot(uint32_t cycloOrd
 template <typename VecType>
 void BluesteinFFTFxd<VecType>::PreComputeRootTableForNTT(uint32_t cyclotoOrder,
                                                          const ModulusRoot<IntType>& nttModulusRoot) {
+    std::lock_guard<std::recursive_mutex> lk(CacheMutex());
     uint32_t nttDim = std::pow(2, std::ceil(std::log2(2 * cyclotoOrder - 1)));
     const auto& nttModulus = nttModulusRoot.first;
     const auto& nttRoot = nttModulusRoot.second;
@@ -775,6 +706,7 @@ void BluesteinFFTFxd<VecType>::PreComputeRootTableForNTT(uint32_t cyclotoOrder,
 
 template <typename VecType>
 void BluesteinFFTFxd<VecType>::PreComputePowers(uint32_t cycloOrder, const ModulusRoot<IntType>& modulusRoot) {
+    std::lock_guard<std::recursive_mutex> lk(CacheMutex());
     const auto& modulus = modulusRoot.first;
     const auto& root = modulusRoot.second;
 
@@ -790,6 +722,7 @@ void BluesteinFFTFxd<VecType>::PreComputePowers(uint32_t cycloOrder, const Modul
 
 template <typename VecType>
 void BluesteinFFTFxd<VecType>::PreComputeRBTable(uint32_t cycloOrder, const ModulusRootPair<IntType>& modulusRootPair) {
+    std::lock_guard<std::recursive_mutex> lk(CacheMutex());
     const auto& modulusRoot = modulusRootPair.first;
     const auto& modulus = modulusRoot.first;
     const auto& root = modulusRoot.second;
@@ -823,8 +756,9 @@ template <typename VecType>
 VecType BluesteinFFTFxd<VecType>::ForwardTransform(const VecType& element, const IntType& root,
                                                    const uint32_t cycloOrder) {
     const auto& modulus = element.GetModulus();
-    const auto& nttModulusRoot = m_defaultNTTModulusRoot[modulus];
-
+    std::unique_lock<std::recursive_mutex> lk(CacheMutex());
+    const auto nttModulusRoot = m_defaultNTTModulusRoot[modulus];
+    lk.unlock();
     return ForwardTransform(element, root, cycloOrder, nttModulusRoot);
 }
 
@@ -838,13 +772,16 @@ VecType BluesteinFFTFxd<VecType>::ForwardTransform(const VecType& element, const
 
     const auto& modulus = element.GetModulus();
     const ModulusRoot<IntType> modulusRoot = {modulus, root};
-    const VecType& powers = m_powersTableByModulusRoot[modulusRoot];
+    const ModulusRootPair<IntType> modulusRootPair = {modulusRoot, nttModulusRoot};
+
+    std::unique_lock<std::recursive_mutex> lk(CacheMutex());
+    const VecType& powers = m_powersTableByModulusRoot.at(modulusRoot);
+    const VecType& rootTable = m_rootOfUnityTableByModulusRoot.at(nttModulusRoot);
+    const VecType& rootTableInverse = m_rootOfUnityInverseTableByModulusRoot.at(nttModulusRoot);
+    const VecType& RB = m_RBTableByModulusRootPair.at(modulusRootPair);
+    lk.unlock();
 
     const auto& nttModulus = nttModulusRoot.first;
-    // assumes rootTable is precomputed
-    const auto& rootTable = m_rootOfUnityTableByModulusRoot[nttModulusRoot];
-    const auto& rootTableInverse =
-            m_rootOfUnityInverseTableByModulusRoot[nttModulusRoot];  // assumes rootTableInverse is precomputed
     VecType x = element.ModMul(powers);
 
     uint32_t nttDim = std::pow(2, std::ceil(std::log2(2 * cycloOrder - 1)));
@@ -852,9 +789,6 @@ VecType BluesteinFFTFxd<VecType>::ForwardTransform(const VecType& element, const
     Ra.SetModulus(nttModulus);
     VecType RA(nttDim);
     NumberTheoreticTransformFxd<VecType>().ForwardTransformIterative(Ra, rootTable, &RA);
-
-    const ModulusRootPair<IntType> modulusRootPair = {modulusRoot, nttModulusRoot};
-    const auto& RB = m_RBTableByModulusRootPair[modulusRootPair];
 
     auto RC = RA.ModMul(RB);
     VecType Rc(nttDim);
@@ -896,6 +830,7 @@ VecType BluesteinFFTFxd<VecType>::Resize(const VecType& a, uint32_t lo, uint32_t
 
 template <typename VecType>
 void BluesteinFFTFxd<VecType>::Reset() {
+    std::lock_guard<std::recursive_mutex> lk(CacheMutex());
     m_rootOfUnityTableByModulusRoot.clear();
     m_rootOfUnityInverseTableByModulusRoot.clear();
     m_powersTableByModulusRoot.clear();
@@ -905,6 +840,7 @@ void BluesteinFFTFxd<VecType>::Reset() {
 
 template <typename VecType>
 void ChineseRemainderTransformArbFxd<VecType>::SetCylotomicPolynomial(const VecType& poly, const IntType& mod) {
+    std::lock_guard<std::recursive_mutex> lk(BluesteinFFTFxd<VecType>::CacheMutex());
     m_cyclotomicPolyMap[mod] = poly;
 }
 
@@ -926,6 +862,7 @@ void ChineseRemainderTransformArbFxd<VecType>::SetPreComputedNTTDivisionModulus(
                                                                                 const IntType& modulus,
                                                                                 const IntType& nttMod,
                                                                                 const IntType& nttRootBig) {
+    std::lock_guard<std::recursive_mutex> lk(BluesteinFFTFxd<VecType>::CacheMutex());
     uint32_t n = GetTotient(cyclotoOrder);
     uint32_t power = cyclotoOrder - n;
     m_nttDivisionDim[cyclotoOrder] = 2 * std::pow(2, std::ceil(std::log2(power)));
@@ -1038,8 +975,8 @@ VecType ChineseRemainderTransformArbFxd<VecType>::ForwardTransform(const VecType
     const ModulusRoot<IntType> nttModulusRoot = {nttModulus, nttRoot};
     const ModulusRootPair<IntType> modulusRootPair = {modulusRoot, nttModulusRoot};
 
-#pragma omp critical
     {
+        std::lock_guard<std::recursive_mutex> lk(BluesteinFFTFxd<VecType>::CacheMutex());
         if (BluesteinFFTFxd<VecType>::m_rootOfUnityTableByModulusRoot[nttModulusRoot].GetLength() == 0) {
             BluesteinFFTFxd<VecType>().PreComputeRootTableForNTT(cycloOrder, nttModulusRoot);
         }
@@ -1078,8 +1015,8 @@ VecType ChineseRemainderTransformArbFxd<VecType>::InverseTransform(const VecType
     const ModulusRoot<IntType> nttModulusRoot = {nttModulus, nttRoot};
     const ModulusRootPair<IntType> modulusRootPair = {modulusRootInverse, nttModulusRoot};
 
-#pragma omp critical
     {
+        std::lock_guard<std::recursive_mutex> lk(BluesteinFFTFxd<VecType>::CacheMutex());
         if (BluesteinFFTFxd<VecType>::m_rootOfUnityTableByModulusRoot[nttModulusRoot].GetLength() == 0) {
             BluesteinFFTFxd<VecType>().PreComputeRootTableForNTT(cycloOrder, nttModulusRoot);
         }
@@ -1168,6 +1105,7 @@ VecType ChineseRemainderTransformArbFxd<VecType>::Drop(const VecType& element, c
             }
         } else {
             // precompute root of unity tables for division NTT
+            std::unique_lock<std::recursive_mutex> lk(BluesteinFFTFxd<VecType>::CacheMutex());
             if ((m_rootOfUnityDivisionTableByModulus[bigMod].GetLength() == 0) ||
                 (m_DivisionNTTModulus[modulus] != bigMod)) {
                 SetPreComputedNTTDivisionModulus(cycloOrder, modulus, bigMod, bigRoot);
@@ -1177,33 +1115,38 @@ VecType ChineseRemainderTransformArbFxd<VecType>::Drop(const VecType& element, c
             // auto output = PolyMod(element, this->m_cyclotomicPolyMap[modulus],
             // modulus);
 
-            const auto& nttMod = m_DivisionNTTModulus[modulus];
-            const auto& rootTable = m_rootOfUnityDivisionTableByModulus[nttMod];
-            VecType aPadded2(m_nttDivisionDim[cycloOrder], nttMod);
+            const auto nttMod = m_DivisionNTTModulus.at(modulus);
+            const VecType& rootTable = m_rootOfUnityDivisionTableByModulus.at(nttMod);
+            const VecType& rootTableInverse = m_rootOfUnityDivisionInverseTableByModulus.at(nttMod);
+            const VecType& cycloReverseNTT = m_cyclotomicPolyReverseNTTMap.at(modulus);
+            const VecType& cycloNTT = m_cyclotomicPolyNTTMap.at(modulus);
+            const uint32_t nttDivDim = m_nttDivisionDim.at(cycloOrder);
+            lk.unlock();
+
+            VecType aPadded2(nttDivDim, nttMod);
             // perform mod operation
             uint32_t power = cycloOrder - n;
             for (uint32_t i = n; i < element.GetLength(); i++) {
                 aPadded2[power - (i - n) - 1] = element[i];
             }
-            VecType A(m_nttDivisionDim[cycloOrder]);
+            VecType A(nttDivDim);
             NumberTheoreticTransformFxd<VecType>().ForwardTransformIterative(aPadded2, rootTable, &A);
-            auto AB = A * m_cyclotomicPolyReverseNTTMap[modulus];
-            const auto& rootTableInverse = m_rootOfUnityDivisionInverseTableByModulus[nttMod];
-            VecType a(m_nttDivisionDim[cycloOrder]);
+            auto AB = A * cycloReverseNTT;
+            VecType a(nttDivDim);
             NumberTheoreticTransformFxd<VecType>().InverseTransformIterative(AB, rootTableInverse, &a);
 
-            VecType quotient(m_nttDivisionDim[cycloOrder], modulus);
+            VecType quotient(nttDivDim, modulus);
             for (uint32_t i = 0; i < power; i++) {
                 quotient[i] = a[i];
             }
             quotient.ModEq(modulus);
             quotient.SetModulus(nttMod);
 
-            VecType newQuotient(m_nttDivisionDim[cycloOrder]);
+            VecType newQuotient(nttDivDim);
             NumberTheoreticTransformFxd<VecType>().ForwardTransformIterative(quotient, rootTable, &newQuotient);
-            newQuotient *= m_cyclotomicPolyNTTMap[modulus];
+            newQuotient *= cycloNTT;
 
-            VecType newQuotient2(m_nttDivisionDim[cycloOrder]);
+            VecType newQuotient2(nttDivDim);
             NumberTheoreticTransformFxd<VecType>().InverseTransformIterative(newQuotient, rootTableInverse,
                                                                              &newQuotient2);
             newQuotient2.SetModulus(modulus);
@@ -1221,6 +1164,7 @@ VecType ChineseRemainderTransformArbFxd<VecType>::Drop(const VecType& element, c
 
 template <typename VecType>
 void ChineseRemainderTransformArbFxd<VecType>::Reset() {
+    std::lock_guard<std::recursive_mutex> lk(BluesteinFFTFxd<VecType>::CacheMutex());
     m_cyclotomicPolyMap.clear();
     m_cyclotomicPolyReverseNTTMap.clear();
     m_cyclotomicPolyNTTMap.clear();

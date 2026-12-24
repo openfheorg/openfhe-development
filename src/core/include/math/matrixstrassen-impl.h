@@ -668,10 +668,6 @@ MatrixStrassen<Element> MatrixStrassen<Element>::Mult(MatrixStrassen<Element> co
 #endif
     }
 
-    m_numAdd = 0;
-    m_numSub = 0;
-    m_numMult = 0;
-
     size_t len = (allrows * allrows);
     m_desc.lda = static_cast<int>(allrows);
     m_desc.nrec = nrec;
@@ -789,10 +785,8 @@ void MatrixStrassen<Element>::smartSubtractionCAPS(it_lineardata_t result, it_li
 
     if (*A != m_zeroUniquePtr && *B != m_zeroUniquePtr) {
         temp = *A - *B;
-        m_numSub++;
     } else if (*A == m_zeroUniquePtr && *B != m_zeroUniquePtr) {
         temp = m_zeroUniquePtr - *B;
-        m_numSub++;
     } else if (*A != m_zeroUniquePtr && *B == m_zeroUniquePtr) {
         temp = *A;
     } else {
@@ -809,7 +803,6 @@ void MatrixStrassen<Element>::smartAdditionCAPS(it_lineardata_t result, it_linea
 
     if (*A != m_zeroUniquePtr && *B != m_zeroUniquePtr) {
         temp = *A + *B;
-        m_numAdd++;
     } else if (*A == m_zeroUniquePtr && *B != m_zeroUniquePtr) {
         temp = *B;
     } else if (*A != m_zeroUniquePtr && *B == m_zeroUniquePtr) {
@@ -979,12 +972,10 @@ void MatrixStrassen<Element>::block_multiplyCAPS(it_lineardata_t A, it_lineardat
                 }
                 Aval = *(A + row + i * d.lda);  // **(A + d.lda * row + i);
                 Bval = *(B + i + d.lda * col);  //  **(B + i * d.lda + col);
-                m_numMult++;
                 if (uninitializedTemp == 1) {
                     uninitializedTemp = 0;
                     temp = (Aval * Bval);
                 } else {
-                    m_numAdd++;
                     temp += (Aval * Bval);
                 }
             }
