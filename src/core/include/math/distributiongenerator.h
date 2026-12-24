@@ -37,6 +37,9 @@
 #ifndef SRC_CORE_INCLUDE_MATH_DISTRIBUTIONGENERATOR_H_
 #define SRC_CORE_INCLUDE_MATH_DISTRIBUTIONGENERATOR_H_
 
+#include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 
@@ -83,6 +86,46 @@ class PseudoRandomNumberGenerator {
     // pointer to the function generating PRNG
     static inline GenPRNGEngineFuncPtr m_genPRNGEngine{nullptr};
 };
+
+static_assert(PRNG::min() == 0 && PRNG::max() == std::numeric_limits<uint32_t>::max(),
+              "PRNG words must be uniform over all 32-bit values");
+
+/**
+ * @brief Draws one PRNG word and builds a single-precision uniform value in [0, 1) from it, as
+ * std::uniform_real_distribution<float> builds it in libstdc++.
+ *
+ * @param g The pseudorandom generator to draw from.
+ * @return the uniform value.
+ */
+inline float UniformFloat(PRNG& g) {
+    constexpr float largestBelowOne{1.0f - std::numeric_limits<float>::epsilon() / 2};
+    return std::min(static_cast<float>(g()) * 0x1p-32f, largestBelowOne);
+}
+
+/**
+ * @brief Builds a double-precision uniform value in [0, 1) from two PRNG words, as
+ * std::uniform_real_distribution<double> builds it in libstdc++.
+ *
+ * @param w0 the first PRNG word.
+ * @param w1 the second PRNG word.
+ * @return the uniform value.
+ */
+inline double UniformDouble(uint32_t w0, uint32_t w1) {
+    constexpr double largestBelowOne{1.0 - std::numeric_limits<double>::epsilon() / 2};
+    return std::min((static_cast<double>(w1) * 0x1p32 + static_cast<double>(w0)) * 0x1p-64, largestBelowOne);
+}
+
+/**
+ * @brief Draws two PRNG words and builds a double-precision uniform value in [0, 1) from them.
+ *
+ * @param g The pseudorandom generator to draw from.
+ * @return the uniform value.
+ */
+inline double UniformDouble(PRNG& g) {
+    const uint32_t w0{g()};
+    const uint32_t w1{g()};
+    return UniformDouble(w0, w1);
+}
 
 }  // namespace lbcrypto
 

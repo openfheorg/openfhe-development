@@ -38,7 +38,6 @@
 #define SRC_CORE_INCLUDE_MATH_BINARYUNIFORMGENERATOR_H_
 
 #include <cstdint>
-#include <random>
 
 #include "math/distributiongenerator.h"
 #include "math/math-hal.h"
@@ -72,9 +71,6 @@ class BinaryUniformGeneratorImpl {
      * @return A vector of random values within this Binary Uniform Distribution.
      */
     VecType GenerateVector(const uint32_t size, const typename VecType::Integer& modulus) const;
-
-  private:
-    static inline std::bernoulli_distribution m_distribution{0.5};
 };
 
 }  // namespace lbcrypto
