@@ -137,17 +137,17 @@ std::ostream& operator<<(std::ostream& s, SecurityLevel sl) {
     return s;
 }
 
-std::map<StdLatticeParm::TableKey, StdLatticeParm::Table> StdLatticeParm::byRing;
-std::map<StdLatticeParm::TableKey, StdLatticeParm::Table> StdLatticeParm::byLogQ;
+std::map<StdLatticeParm::TableKey, StdLatticeParm::Table> StdLatticeParm::m_byRing;
+std::map<StdLatticeParm::TableKey, StdLatticeParm::Table> StdLatticeParm::m_byLogQ;
 
-bool StdLatticeParm::initialized = false;
+bool StdLatticeParm::m_initialized = false;
 
 uint32_t StdLatticeParm::FindRingDim(DistributionType distType, SecurityLevel minSecLev, uint32_t curLogQ) {
-    if (!initialized)
+    if (!m_initialized)
         initializeLookups();
 
-    auto found = byLogQ.find({distType, minSecLev});
-    if (found == byLogQ.end()) {
+    auto found = m_byLogQ.find({distType, minSecLev});
+    if (found == m_byLogQ.end()) {
         std::ostringstream os;
         os << "No security table for distribution type " << static_cast<int>(distType) << " and security level "
            << minSecLev << " (HE_SPARSE_H192_128 is for sparse secrets only, the other levels for non-sparse ones)";
@@ -181,7 +181,7 @@ DistributionType StdLatticeParm::GetDistributionType(SecretKeyDist secretKeyDist
 // this is a collection of all of the parameter sets
 // the constructor for each one saves and indexes it so that you can search for
 // it with static methods in the StdLatticeParm class
-std::vector<StdLatticeParm> StdLatticeParm::StandardLatticeParmSets({
+std::vector<StdLatticeParm> StdLatticeParm::m_standardLatticeParmSets({
         StdLatticeParm(HEStd_uniform, 1024, HEStd_128_classic, 29),
         StdLatticeParm(HEStd_uniform, 1024, HEStd_192_classic, 21),
         StdLatticeParm(HEStd_uniform, 1024, HEStd_256_classic, 16),

@@ -56,7 +56,7 @@ namespace lbcrypto {
 class Field2n : public std::vector<std::complex<double>>, public Serializable {
   private:
     // Format of the field element
-    Format format{Format::COEFFICIENT};
+    Format m_format{Format::COEFFICIENT};
 
   public:
     /**
@@ -68,7 +68,7 @@ class Field2n : public std::vector<std::complex<double>>, public Serializable {
      * @brief Constructor for an empty field element (no values) in the given format.
      * @param f format/representation of the element.
      */
-    explicit Field2n(Format f) : format(f) {}
+    explicit Field2n(Format f) : m_format(f) {}
 
     /**
      * @brief Constructor for field element
@@ -80,7 +80,7 @@ class Field2n : public std::vector<std::complex<double>>, public Serializable {
      */
     Field2n(uint32_t size, Format f = Format::EVALUATION, bool initializeElementToZero = false)  // NOLINT
         : std::vector<std::complex<double>>(size, initializeElementToZero ? 0 : -std::numeric_limits<double>::max()),
-          format(f) {}
+          m_format(f) {}
 
     /**
      * @brief Constructor from ring element
@@ -112,7 +112,7 @@ class Field2n : public std::vector<std::complex<double>>, public Serializable {
      * @return format/representation of the field element
      */
     Format GetFormat() const {
-        return format;
+        return m_format;
     }
 
     /**
@@ -227,7 +227,7 @@ class Field2n : public std::vector<std::complex<double>>, public Serializable {
      * representation
      */
     inline void SetFormat(Format f) {
-        if (format != f)
+        if (m_format != f)
             SwitchFormat();
     }
 
@@ -335,7 +335,7 @@ class Field2n : public std::vector<std::complex<double>>, public Serializable {
     template <class Archive>
     void save(Archive& ar, std::uint32_t const version) const {
         ar(::cereal::base_class<std::vector<std::complex<double>>>(this));
-        ar(::cereal::make_nvp("f", format));
+        ar(::cereal::make_nvp("f", m_format));
     }
 
     template <class Archive>
@@ -345,7 +345,7 @@ class Field2n : public std::vector<std::complex<double>>, public Serializable {
                           " is from a later version of the library");
         }
         ar(::cereal::base_class<std::vector<std::complex<double>>>(this));
-        ar(::cereal::make_nvp("f", format));
+        ar(::cereal::make_nvp("f", m_format));
     }
 
     std::string SerializedObjectName() const override {

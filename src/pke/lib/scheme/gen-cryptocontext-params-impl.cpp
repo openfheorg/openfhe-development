@@ -45,7 +45,7 @@
 namespace lbcrypto {
 
 //====================================================================================================================
-#define SET_TO_SCHEME_DEFAULT(SCHEME, var) this->var = SCHEME##_DEFAULTS::var  // see cryptocontextparams-defaults.h
+#define SET_TO_SCHEME_DEFAULT(SCHEME, var) this->m_##var = SCHEME##_DEFAULTS::var  // see cryptocontextparams-defaults.h
 #define SET_TO_SCHEME_DEFAULTS(SCHEME)                                  \
     {                                                                   \
         SET_TO_SCHEME_DEFAULT(SCHEME, scheme);                          \
@@ -111,106 +111,106 @@ Params::Params(const std::vector<std::string>& vals) {
     SetToDefaults(convertToSCHEME(*it));
 
     if (!(++it)->empty())
-        ptModulus = static_cast<PlaintextModulus>(std::stoul(*it));
+        m_ptModulus = static_cast<PlaintextModulus>(std::stoul(*it));
     if (!(++it)->empty())
-        digitSize = static_cast<uint32_t>(std::stoul(*it));
+        m_digitSize = static_cast<uint32_t>(std::stoul(*it));
     if (!(++it)->empty())
-        standardDeviation = static_cast<float>(std::stof(*it));
+        m_standardDeviation = static_cast<float>(std::stof(*it));
     if (!(++it)->empty())
-        secretKeyDist = convertToSecretKeyDist(*it);
+        m_secretKeyDist = convertToSecretKeyDist(*it);
     if (!(++it)->empty())
-        maxRelinSkDeg = static_cast<uint32_t>(std::stoul(*it));
+        m_maxRelinSkDeg = static_cast<uint32_t>(std::stoul(*it));
     if (!(++it)->empty())
-        ksTech = convertToKeySwitchTechnique(*it);
+        m_ksTech = convertToKeySwitchTechnique(*it);
     if (!(++it)->empty())
-        scalTech = convertToScalingTechnique(*it);
+        m_scalTech = convertToScalingTechnique(*it);
     if (!(++it)->empty())
-        firstModSize = static_cast<uint32_t>(std::stoul(*it));
+        m_firstModSize = static_cast<uint32_t>(std::stoul(*it));
     if (!(++it)->empty())
-        batchSize = static_cast<uint32_t>(std::stoul(*it));
+        m_batchSize = static_cast<uint32_t>(std::stoul(*it));
     if (!(++it)->empty())
-        numLargeDigits = static_cast<uint32_t>(std::stoul(*it));
+        m_numLargeDigits = static_cast<uint32_t>(std::stoul(*it));
     if (!(++it)->empty())
-        multiplicativeDepth = static_cast<uint32_t>(std::stoul(*it));
+        m_multiplicativeDepth = static_cast<uint32_t>(std::stoul(*it));
     if (!(++it)->empty())
-        scalingModSize = static_cast<uint32_t>(std::stoul(*it));
+        m_scalingModSize = static_cast<uint32_t>(std::stoul(*it));
     if (!(++it)->empty())
-        securityLevel = convertToSecurityLevel(*it);
+        m_securityLevel = convertToSecurityLevel(*it);
     if (!(++it)->empty())
-        ringDim = static_cast<uint32_t>(std::stoul(*it));
+        m_ringDim = static_cast<uint32_t>(std::stoul(*it));
     if (!(++it)->empty())
-        evalAddCount = static_cast<uint32_t>(std::stoul(*it));
+        m_evalAddCount = static_cast<uint32_t>(std::stoul(*it));
     if (!(++it)->empty())
-        keySwitchCount = static_cast<uint32_t>(std::stoul(*it));
+        m_keySwitchCount = static_cast<uint32_t>(std::stoul(*it));
     if (!(++it)->empty())
-        encryptionTechnique = convertToEncryptionTechnique(*it);
+        m_encryptionTechnique = convertToEncryptionTechnique(*it);
     if (!(++it)->empty())
-        multiplicationTechnique = convertToMultiplicationTechnique(*it);
+        m_multiplicationTechnique = convertToMultiplicationTechnique(*it);
     if (!(++it)->empty())
-        PRENumHops = static_cast<uint32_t>(std::stoul(*it));
+        m_PRENumHops = static_cast<uint32_t>(std::stoul(*it));
     if (!(++it)->empty())
-        PREMode = convertToProxyReEncryptionMode(*it);
+        m_PREMode = convertToProxyReEncryptionMode(*it);
     if (!(++it)->empty())
-        multipartyMode = convertToMultipartyMode(*it);
+        m_multipartyMode = convertToMultipartyMode(*it);
     if (!(++it)->empty())
-        executionMode = convertToExecutionMode(*it);
+        m_executionMode = convertToExecutionMode(*it);
     if (!(++it)->empty())
-        decryptionNoiseMode = convertToDecryptionNoiseMode(*it);
+        m_decryptionNoiseMode = convertToDecryptionNoiseMode(*it);
     if (!(++it)->empty())
-        noiseEstimate = std::stod(*it);
+        m_noiseEstimate = std::stod(*it);
     if (!(++it)->empty())
-        desiredPrecision = std::stod(*it);
+        m_desiredPrecision = std::stod(*it);
     if (!(++it)->empty())
-        statisticalSecurity = static_cast<uint32_t>(std::stoul(*it));
+        m_statisticalSecurity = static_cast<uint32_t>(std::stoul(*it));
     if (!(++it)->empty())
-        numAdversarialQueries = static_cast<uint32_t>(std::stoul(*it));
+        m_numAdversarialQueries = static_cast<uint32_t>(std::stoul(*it));
     if (!(++it)->empty())
-        thresholdNumOfParties = static_cast<uint32_t>(std::stoul(*it));
+        m_thresholdNumOfParties = static_cast<uint32_t>(std::stoul(*it));
     if (!(++it)->empty())
-        interactiveBootCompressionLevel = convertToCompressionLevel(*it);
+        m_interactiveBootCompressionLevel = convertToCompressionLevel(*it);
     if (!(++it)->empty())
-        compositeDegree = static_cast<uint32_t>(std::stoul(*it));
+        m_compositeDegree = static_cast<uint32_t>(std::stoul(*it));
     if (!(++it)->empty())
-        registerWordSize = static_cast<uint32_t>(std::stoul(*it));
+        m_registerWordSize = static_cast<uint32_t>(std::stoul(*it));
     if (!(++it)->empty())
-        ckksDataType = convertToCKKSDataType(*it);
+        m_ckksDataType = convertToCKKSDataType(*it);
 }
 //====================================================================================================================
 // clang-format off
 std::ostream& operator<<(std::ostream& os, const Params& obj) {
-    os  << "scheme: " << obj.scheme
-        << "; ptModulus: " << obj.ptModulus
-        << "; digitSize: " << obj.digitSize
-        << "; standardDeviation: " << obj.standardDeviation
-        << "; secretKeyDist: " << obj.secretKeyDist
-        << "; maxRelinSkDeg: " << obj.maxRelinSkDeg
-        << "; ksTech: " << obj.ksTech
-        << "; scalTech: " << obj.scalTech
-        << "; batchSize: " << obj.batchSize
-        << "; firstModSize: " << obj.firstModSize
-        << "; numLargeDigits: " << obj.numLargeDigits
-        << "; multiplicativeDepth:" << obj.multiplicativeDepth
-        << "; scalingModSize: " << obj.scalingModSize
-        << "; securityLevel: " << obj.securityLevel
-        << "; ringDim: " << obj.ringDim
-        << "; evalAddCount: " << obj.evalAddCount
-        << "; keySwitchCount: " << obj.keySwitchCount
-        << "; encryptionTechnique: " << obj.encryptionTechnique
-        << "; multiplicationTechnique: " << obj.multiplicationTechnique
-        << "; PRENumHops: " << obj.PRENumHops
-        << "; PREMode: " << obj.PREMode
-        << "; multipartyMode: " << obj.multipartyMode
-        << "; executionMode: " << obj.executionMode
-        << "; decryptionNoiseMode: " << obj.decryptionNoiseMode
-        << "; noiseEstimate: " << obj.noiseEstimate
-        << "; desiredPrecision: " << obj.desiredPrecision
-        << "; statisticalSecurity: " << obj.statisticalSecurity
-        << "; numAdversarialQueries: " << obj.numAdversarialQueries
-        << "; thresholdNumOfParties: " << obj.thresholdNumOfParties
-        << "; interactiveBootCompressionLevel: " << obj.interactiveBootCompressionLevel
-        << "; compositeDegree: " << obj.compositeDegree
-        << "; registerWordSize: " << obj.registerWordSize
-        << "; ckksDataType: " << obj.ckksDataType;
+    os  << "scheme: " << obj.m_scheme
+        << "; ptModulus: " << obj.m_ptModulus
+        << "; digitSize: " << obj.m_digitSize
+        << "; standardDeviation: " << obj.m_standardDeviation
+        << "; secretKeyDist: " << obj.m_secretKeyDist
+        << "; maxRelinSkDeg: " << obj.m_maxRelinSkDeg
+        << "; ksTech: " << obj.m_ksTech
+        << "; scalTech: " << obj.m_scalTech
+        << "; batchSize: " << obj.m_batchSize
+        << "; firstModSize: " << obj.m_firstModSize
+        << "; numLargeDigits: " << obj.m_numLargeDigits
+        << "; multiplicativeDepth:" << obj.m_multiplicativeDepth
+        << "; scalingModSize: " << obj.m_scalingModSize
+        << "; securityLevel: " << obj.m_securityLevel
+        << "; ringDim: " << obj.m_ringDim
+        << "; evalAddCount: " << obj.m_evalAddCount
+        << "; keySwitchCount: " << obj.m_keySwitchCount
+        << "; encryptionTechnique: " << obj.m_encryptionTechnique
+        << "; multiplicationTechnique: " << obj.m_multiplicationTechnique
+        << "; PRENumHops: " << obj.m_PRENumHops
+        << "; PREMode: " << obj.m_PREMode
+        << "; multipartyMode: " << obj.m_multipartyMode
+        << "; executionMode: " << obj.m_executionMode
+        << "; decryptionNoiseMode: " << obj.m_decryptionNoiseMode
+        << "; noiseEstimate: " << obj.m_noiseEstimate
+        << "; desiredPrecision: " << obj.m_desiredPrecision
+        << "; statisticalSecurity: " << obj.m_statisticalSecurity
+        << "; numAdversarialQueries: " << obj.m_numAdversarialQueries
+        << "; thresholdNumOfParties: " << obj.m_thresholdNumOfParties
+        << "; interactiveBootCompressionLevel: " << obj.m_interactiveBootCompressionLevel
+        << "; compositeDegree: " << obj.m_compositeDegree
+        << "; registerWordSize: " << obj.m_registerWordSize
+        << "; ckksDataType: " << obj.m_ckksDataType;
 
     return os;
 }

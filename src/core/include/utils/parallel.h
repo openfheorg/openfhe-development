@@ -61,9 +61,9 @@ class ParallelControls {
      */
     ParallelControls() {
 #ifdef PARALLEL
-        machineThreads = omp_get_max_threads();
-        defaultThreads = DefaultThreads(machineThreads);
-        threadLimit.store(defaultThreads, std::memory_order_relaxed);
+        m_machineThreads = omp_get_max_threads();
+        m_defaultThreads = DefaultThreads(m_machineThreads);
+        m_threadLimit.store(m_defaultThreads, std::memory_order_relaxed);
 #endif
     }
 
@@ -73,8 +73,8 @@ class ParallelControls {
      */
     void Enable() {
 #ifdef PARALLEL
-        threadLimit.store(defaultThreads, std::memory_order_relaxed);
-        omp_set_num_threads(machineThreads);
+        m_threadLimit.store(m_defaultThreads, std::memory_order_relaxed);
+        omp_set_num_threads(m_machineThreads);
 #endif
     }
 
@@ -90,7 +90,7 @@ class ParallelControls {
      * @return number of machine threads (1 without PARALLEL)
      */
     int GetMachineThreads() const {
-        return machineThreads;
+        return m_machineThreads;
     }
 
     /**
@@ -110,7 +110,7 @@ class ParallelControls {
      * @return the default thread count (1 without PARALLEL)
      */
     int GetDefaultThreads() const {
-        return defaultThreads;
+        return m_defaultThreads;
     }
 
 #ifdef PARALLEL
@@ -130,7 +130,7 @@ class ParallelControls {
      */
     int GetNumThreads() const {
 #ifdef PARALLEL
-        return threadLimit.load(std::memory_order_relaxed);
+        return m_threadLimit.load(std::memory_order_relaxed);
 #else
         return 1;
 #endif
@@ -170,7 +170,7 @@ class ParallelControls {
      */
     int ClampToThreadLimit(int n) const {
 #ifdef PARALLEL
-        int lim = threadLimit.load(std::memory_order_relaxed);
+        int lim = m_threadLimit.load(std::memory_order_relaxed);
         return n > lim ? lim : (n < 1 ? 1 : n);
 #else
         return 1;
@@ -185,9 +185,9 @@ class ParallelControls {
 #ifdef PARALLEL
         if (nthreads < 1)
             nthreads = 1;
-        else if (nthreads > machineThreads)
-            nthreads = machineThreads;
-        threadLimit.store(nthreads, std::memory_order_relaxed);
+        else if (nthreads > m_machineThreads)
+            nthreads = m_machineThreads;
+        m_threadLimit.store(nthreads, std::memory_order_relaxed);
         omp_set_num_threads(nthreads);
 #endif
     }
@@ -198,7 +198,7 @@ class ParallelControls {
      */
     void UnitTestStart() {
 #ifdef PARALLEL
-        savedLimit = threadLimit.load(std::memory_order_relaxed);
+        m_savedLimit = m_threadLimit.load(std::memory_order_relaxed);
         SetNumThreads(GetNumProcs() / 2);
 #endif
     }
@@ -208,17 +208,17 @@ class ParallelControls {
      */
     void UnitTestStop() {
 #ifdef PARALLEL
-        SetNumThreads(savedLimit);
+        SetNumThreads(m_savedLimit);
 #endif
     }
 
   private:
 #ifdef PARALLEL
-    std::atomic<int> threadLimit{1};
-    int savedLimit{1};
+    std::atomic<int> m_threadLimit{1};
+    int m_savedLimit{1};
 #endif
-    int machineThreads{1};
-    int defaultThreads{1};
+    int m_machineThreads{1};
+    int m_defaultThreads{1};
 };
 
 /** the global instance consulted by all parallel regions in the library */

@@ -129,7 +129,7 @@ class DiscreteFourierTransform {
     static void Initialize(uint32_t m, uint32_t nh);
 
   private:
-    static inline std::complex<double>* rootOfUnityTable{nullptr};
+    static inline std::complex<double>* m_rootOfUnityTable{nullptr};
 
     // structure to keep values precomputed by Initialize() for every cyclotomic order value
     struct PrecomputedValues {
@@ -147,10 +147,10 @@ class DiscreteFourierTransform {
 
         PrecomputedValues(uint32_t m, uint32_t nh);
     };
-    // precomputedValues: key - cyclotomic order, data - values precomputed for the given cyclotomic order
-    static inline std::unordered_map<uint32_t, PrecomputedValues> precomputedValues;
+    // m_precomputedValues: key - cyclotomic order, data - values precomputed for the given cyclotomic order
+    static inline std::unordered_map<uint32_t, PrecomputedValues> m_precomputedValues;
 
-    // guards precomputedValues; map nodes are reference-stable, so readers may use the
+    // guards m_precomputedValues; map nodes are reference-stable, so readers may use the
     // returned reference after the shared lock is released
     static std::shared_mutex& PrecompMutex();
     static const PrecomputedValues& GetPrecomp(uint32_t cyclOrder);

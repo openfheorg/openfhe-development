@@ -50,15 +50,15 @@
 
 namespace lbcrypto {
 
-#define MODEQ_FOR_TYPE(T)                             \
-    template <>                                       \
-    Matrix<T>& Matrix<T>::ModEq(const T& element) {   \
-        for (size_t row = 0; row < rows; ++row) {     \
-            for (size_t col = 0; col < cols; ++col) { \
-                data[row][col].ModEq(element);        \
-            }                                         \
-        }                                             \
-        return *this;                                 \
+#define MODEQ_FOR_TYPE(T)                               \
+    template <>                                         \
+    Matrix<T>& Matrix<T>::ModEq(const T& element) {     \
+        for (size_t row = 0; row < m_rows; ++row) {     \
+            for (size_t col = 0; col < m_cols; ++col) { \
+                m_data[row][col].ModEq(element);        \
+            }                                           \
+        }                                               \
+        return *this;                                   \
     }
 
 MODEQ_FOR_TYPE(NativeInteger)
@@ -67,9 +67,9 @@ MODEQ_FOR_TYPE(BigInteger)
 #define MODSUBEQ_FOR_TYPE(T)                                               \
     template <>                                                            \
     Matrix<T>& Matrix<T>::ModSubEq(Matrix<T> const& b, const T& element) { \
-        for (size_t row = 0; row < rows; ++row) {                          \
-            for (size_t col = 0; col < cols; ++col) {                      \
-                data[row][col].ModSubEq(b.data[row][col], element);        \
+        for (size_t row = 0; row < m_rows; ++row) {                        \
+            for (size_t col = 0; col < m_cols; ++col) {                    \
+                m_data[row][col].ModSubEq(b.m_data[row][col], element);    \
             }                                                              \
         }                                                                  \
         return *this;                                                      \

@@ -70,23 +70,23 @@ class PlaintextImpl {
      */
     enum PtxtPolyType { IsPoly, IsDCRTPoly, IsNativePoly };
 
-    bool isEncoded{false};          ///< whether the values have been encoded into the polynomial
-    bool towersFromFirst{false};    ///< the DCRT towers are the first tower reduced modulo each modulus, as encoded
-    PtxtPolyType typeFlag;          ///< which of the three polynomial members is in use
-    EncodingParams encodingParams;  ///< encoding parameters (plaintext modulus, batch size, ...)
+    bool m_isEncoded{false};          ///< whether the values have been encoded into the polynomial
+    bool m_towersFromFirst{false};    ///< the DCRT towers are the first tower reduced modulo each modulus, as encoded
+    PtxtPolyType m_typeFlag;          ///< which of the three polynomial members is in use
+    EncodingParams m_encodingParams;  ///< encoding parameters (plaintext modulus, batch size, ...)
 
-    Poly encodedVector;              ///< encoded polynomial (multiprecision)
-    NativePoly encodedNativeVector;  ///< encoded polynomial (native integers)
-    DCRTPoly encodedVectorDCRT;      ///< encoded polynomial (RNS/CRT representation)
+    Poly m_encodedVector;              ///< encoded polynomial (multiprecision)
+    NativePoly m_encodedNativeVector;  ///< encoded polynomial (native integers)
+    DCRTPoly m_encodedVectorDCRT;      ///< encoded polynomial (RNS/CRT representation)
 
-    PlaintextEncodings ptxtEncoding{INVALID_ENCODING};  ///< encoding type
-    SCHEME schemeID{SCHEME::INVALID_SCHEME};            ///< scheme the plaintext was created for
-    CKKSDataType ckksDataType{REAL};                    ///< CKKS data type (real or complex slots)
-    double scalingFactor{1.0};                          ///< CKKS scaling factor
-    NativeInteger scalingFactorInt{1};                  ///< BGV scaling factor
-    size_t level{0};                                    ///< level (number of dropped RNS limbs) of the plaintext
-    size_t noiseScaleDeg{1};                            ///< noise scale degree (power of the scaling factor)
-    uint32_t slots{0};                                  ///< number of slots (CKKS)
+    PlaintextEncodings m_ptxtEncoding{INVALID_ENCODING};  ///< encoding type
+    SCHEME m_schemeID{SCHEME::INVALID_SCHEME};            ///< scheme the plaintext was created for
+    CKKSDataType m_ckksDataType{REAL};                    ///< CKKS data type (real or complex slots)
+    double m_scalingFactor{1.0};                          ///< CKKS scaling factor
+    NativeInteger m_scalingFactorInt{1};                  ///< BGV scaling factor
+    size_t m_level{0};                                    ///< level (number of dropped RNS limbs) of the plaintext
+    size_t m_noiseScaleDeg{1};                            ///< noise scale degree (power of the scaling factor)
+    uint32_t m_slots{0};                                  ///< number of slots (CKKS)
 
     /**
      * Converts polynomial coefficients reduced modulo the plaintext modulus
@@ -136,11 +136,11 @@ class PlaintextImpl {
      */
     PlaintextImpl(const std::shared_ptr<Poly::Params>& vp, EncodingParams ep, PlaintextEncodings encoding,
                   SCHEME schemeTag = SCHEME::INVALID_SCHEME)
-        : typeFlag(IsPoly),
-          encodingParams(std::move(ep)),
-          encodedVector(vp, Format::COEFFICIENT),
-          ptxtEncoding(encoding),
-          schemeID(schemeTag) {}
+        : m_typeFlag(IsPoly),
+          m_encodingParams(std::move(ep)),
+          m_encodedVector(vp, Format::COEFFICIENT),
+          m_ptxtEncoding(encoding),
+          m_schemeID(schemeTag) {}
 
     /**
      * Constructs an empty plaintext encoded into a native polynomial (NativePoly) in COEFFICIENT format.
@@ -152,11 +152,11 @@ class PlaintextImpl {
      */
     PlaintextImpl(const std::shared_ptr<NativePoly::Params>& vp, EncodingParams ep, PlaintextEncodings encoding,
                   SCHEME schemeTag = SCHEME::INVALID_SCHEME)
-        : typeFlag(IsNativePoly),
-          encodingParams(std::move(ep)),
-          encodedNativeVector(vp, Format::COEFFICIENT),
-          ptxtEncoding(encoding),
-          schemeID(schemeTag) {}
+        : m_typeFlag(IsNativePoly),
+          m_encodingParams(std::move(ep)),
+          m_encodedNativeVector(vp, Format::COEFFICIENT),
+          m_ptxtEncoding(encoding),
+          m_schemeID(schemeTag) {}
 
     /**
      * Constructs an empty plaintext encoded into an RNS polynomial (DCRTPoly) in COEFFICIENT format; the
@@ -167,15 +167,15 @@ class PlaintextImpl {
      * @param encoding encoding type
      * @param schemeTag scheme the plaintext is created for
      */
-    // TODO: eliminate use of encodedVector in coefpackedencoding to remove encodedVector init here
+    // TODO: eliminate use of m_encodedVector in coefpackedencoding to remove m_encodedVector init here
     PlaintextImpl(const std::shared_ptr<DCRTPoly::Params>& vp, EncodingParams ep, PlaintextEncodings encoding,
                   SCHEME schemeTag = SCHEME::INVALID_SCHEME)
-        : typeFlag(IsDCRTPoly),
-          encodingParams(std::move(ep)),
-          encodedVector(vp, Format::COEFFICIENT),
-          encodedVectorDCRT(vp, Format::COEFFICIENT),
-          ptxtEncoding(encoding),
-          schemeID(schemeTag) {}
+        : m_typeFlag(IsDCRTPoly),
+          m_encodingParams(std::move(ep)),
+          m_encodedVector(vp, Format::COEFFICIENT),
+          m_encodedVectorDCRT(vp, Format::COEFFICIENT),
+          m_ptxtEncoding(encoding),
+          m_schemeID(schemeTag) {}
 
     PlaintextImpl(const PlaintextImpl& rhs) = default;
 
@@ -188,7 +188,7 @@ class PlaintextImpl {
      * @return Encoding type used by this plaintext
      */
     PlaintextEncodings GetEncodingType() const {
-        return ptxtEncoding;
+        return m_ptxtEncoding;
     }
 
     /**
@@ -196,7 +196,7 @@ class PlaintextImpl {
      * @return the scaling factor
      */
     double GetScalingFactor() const {
-        return scalingFactor;
+        return m_scalingFactor;
     }
 
     /**
@@ -204,7 +204,7 @@ class PlaintextImpl {
      * @param sf the scaling factor
      */
     void SetScalingFactor(double sf) {
-        scalingFactor = sf;
+        m_scalingFactor = sf;
     }
 
     /**
@@ -212,7 +212,7 @@ class PlaintextImpl {
      * @return the integer scaling factor
      */
     NativeInteger GetScalingFactorInt() const {
-        return scalingFactorInt;
+        return m_scalingFactorInt;
     }
 
     /**
@@ -220,7 +220,7 @@ class PlaintextImpl {
      * @param sf the integer scaling factor
      */
     void SetScalingFactorInt(NativeInteger sf) {
-        scalingFactorInt = sf;
+        m_scalingFactorInt = sf;
     }
 
     /**
@@ -228,7 +228,7 @@ class PlaintextImpl {
      * @return the scheme ID
      */
     SCHEME GetSchemeID() const {
-        return schemeID;
+        return m_schemeID;
     }
 
     /**
@@ -236,7 +236,7 @@ class PlaintextImpl {
      * @return true when encoding is done
      */
     bool IsEncoded() const {
-        return isEncoded;
+        return m_isEncoded;
     }
 
     /**
@@ -244,7 +244,7 @@ class PlaintextImpl {
      * @return Encoding params used with this plaintext
      */
     EncodingParams GetEncodingParams() const {
-        return encodingParams;
+        return m_encodingParams;
     }
 
     /**
@@ -252,7 +252,7 @@ class PlaintextImpl {
      * @return CKKS data type with this plaintext
      */
     CKKSDataType GetCKKSDataType() const {
-        return ckksDataType;
+        return m_ckksDataType;
     }
 
     /**
@@ -260,7 +260,7 @@ class PlaintextImpl {
      * @param cdt CKKS data type to be used with this plaintext
      */
     void SetCKKSDataType(CKKSDataType cdt) {
-        ckksDataType = cdt;
+        m_ckksDataType = cdt;
     }
 
     /**
@@ -317,12 +317,12 @@ class PlaintextImpl {
      * @param fmt the format (COEFFICIENT or EVALUATION) to switch the encoded element to
      */
     void SetFormat(Format fmt) {
-        if (typeFlag == IsPoly)
-            encodedVector.SetFormat(fmt);
-        else if (typeFlag == IsNativePoly)
-            encodedNativeVector.SetFormat(fmt);
+        if (m_typeFlag == IsPoly)
+            m_encodedVector.SetFormat(fmt);
+        else if (m_typeFlag == IsNativePoly)
+            m_encodedNativeVector.SetFormat(fmt);
         else
-            encodedVectorDCRT.SetFormat(fmt);
+            m_encodedVectorDCRT.SetFormat(fmt);
     }
 
     /**
@@ -359,9 +359,9 @@ class PlaintextImpl {
      * @return ring dimension on the underlying element
      */
     uint32_t GetElementRingDimension() const {
-        return typeFlag == IsPoly ? encodedVector.GetRingDimension() :
-                                    (typeFlag == IsNativePoly ? encodedNativeVector.GetRingDimension() :
-                                                                encodedVectorDCRT.GetRingDimension());
+        return m_typeFlag == IsPoly ? m_encodedVector.GetRingDimension() :
+                                      (m_typeFlag == IsNativePoly ? m_encodedNativeVector.GetRingDimension() :
+                                                                    m_encodedVectorDCRT.GetRingDimension());
     }
 
     /**
@@ -369,9 +369,9 @@ class PlaintextImpl {
      * @return modulus on the underlying element
      */
     BigInteger GetElementModulus() const {
-        return typeFlag == IsPoly ? encodedVector.GetModulus() :
-                                    (typeFlag == IsNativePoly ? BigInteger(encodedNativeVector.GetModulus()) :
-                                                                encodedVectorDCRT.GetModulus());
+        return m_typeFlag == IsPoly ? m_encodedVector.GetModulus() :
+                                      (m_typeFlag == IsNativePoly ? BigInteger(m_encodedNativeVector.GetModulus()) :
+                                                                    m_encodedVectorDCRT.GetModulus());
     }
 
     /**
@@ -396,7 +396,7 @@ class PlaintextImpl {
      * @return the degree of the scaling factor of the plaintext
      */
     size_t GetNoiseScaleDeg() const {
-        return noiseScaleDeg;
+        return m_noiseScaleDeg;
     }
 
     /**
@@ -405,7 +405,7 @@ class PlaintextImpl {
      * @param d the degree of the scaling factor
      */
     void SetNoiseScaleDeg(size_t d) {
-        noiseScaleDeg = d;
+        m_noiseScaleDeg = d;
     }
 
     /**
@@ -414,7 +414,7 @@ class PlaintextImpl {
      * @return the level of the plaintext
      */
     size_t GetLevel() const {
-        return level;
+        return m_level;
     }
 
     /**
@@ -423,7 +423,7 @@ class PlaintextImpl {
      * @param l the level
      */
     void SetLevel(size_t l) {
-        level = l;
+        m_level = l;
     }
 
     /**
@@ -432,7 +432,7 @@ class PlaintextImpl {
      * @return the number of slots of the plaintext
      */
     uint32_t GetSlots() const {
-        return slots;
+        return m_slots;
     }
 
     /**
@@ -441,7 +441,7 @@ class PlaintextImpl {
      * @param l the number of slots
      */
     void SetSlots(uint32_t l) {
-        slots = l;
+        m_slots = l;
     }
 
     /**
@@ -596,7 +596,7 @@ inline bool operator!=(const Plaintext& p1, const Plaintext& p2) {
  */
 template <>
 inline const Poly& PlaintextImpl::GetElement<Poly>() const {
-    return encodedVector;
+    return m_encodedVector;
 }
 
 /**
@@ -605,7 +605,7 @@ inline const Poly& PlaintextImpl::GetElement<Poly>() const {
  */
 template <>
 inline Poly& PlaintextImpl::GetElement<Poly>() {
-    return encodedVector;
+    return m_encodedVector;
 }
 
 /**
@@ -614,7 +614,7 @@ inline Poly& PlaintextImpl::GetElement<Poly>() {
  */
 template <>
 inline const NativePoly& PlaintextImpl::GetElement<NativePoly>() const {
-    return encodedNativeVector;
+    return m_encodedNativeVector;
 }
 
 /**
@@ -623,7 +623,7 @@ inline const NativePoly& PlaintextImpl::GetElement<NativePoly>() const {
  */
 template <>
 inline NativePoly& PlaintextImpl::GetElement<NativePoly>() {
-    return encodedNativeVector;
+    return m_encodedNativeVector;
 }
 
 /**
@@ -632,7 +632,7 @@ inline NativePoly& PlaintextImpl::GetElement<NativePoly>() {
  */
 template <>
 inline const DCRTPoly& PlaintextImpl::GetElement<DCRTPoly>() const {
-    return encodedVectorDCRT;
+    return m_encodedVectorDCRT;
 }
 
 /**
@@ -641,8 +641,8 @@ inline const DCRTPoly& PlaintextImpl::GetElement<DCRTPoly>() const {
  */
 template <>
 inline DCRTPoly& PlaintextImpl::GetElement<DCRTPoly>() {
-    towersFromFirst = false;
-    return encodedVectorDCRT;
+    m_towersFromFirst = false;
+    return m_encodedVectorDCRT;
 }
 
 /**
@@ -652,16 +652,16 @@ inline DCRTPoly& PlaintextImpl::GetElement<DCRTPoly>() {
  */
 template <>
 inline DCRTPoly PlaintextImpl::GetCoefficientElement<DCRTPoly>() const {
-    if (!towersFromFirst || encodedVectorDCRT.GetFormat() != Format::EVALUATION) {
-        DCRTPoly element{encodedVectorDCRT};
+    if (!m_towersFromFirst || m_encodedVectorDCRT.GetFormat() != Format::EVALUATION) {
+        DCRTPoly element{m_encodedVectorDCRT};
         element.SetFormat(Format::COEFFICIENT);
         return element;
     }
-    NativePoly first{encodedVectorDCRT.GetElementAtIndex(0)};
+    NativePoly first{m_encodedVectorDCRT.GetElementAtIndex(0)};
     first.SetFormat(Format::COEFFICIENT);
-    const auto& towers = encodedVectorDCRT.GetParams()->GetParams();
-    DCRTPoly element(encodedVectorDCRT.GetParams(), Format::COEFFICIENT);
-    const auto t = this->encodingParams->GetPlaintextModulus();
+    const auto& towers = m_encodedVectorDCRT.GetParams()->GetParams();
+    DCRTPoly element(m_encodedVectorDCRT.GetParams(), Format::COEFFICIENT);
+    const auto t = m_encodingParams->GetPlaintextModulus();
     for (size_t i = 1; i < towers.size(); ++i) {
         const NativeInteger& qi = towers[i]->GetModulus();
         NativeVector values(first.GetValues());

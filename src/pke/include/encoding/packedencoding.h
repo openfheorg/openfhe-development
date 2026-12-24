@@ -77,7 +77,7 @@ struct PackedEncodingPrecomp {
  */
 
 class PackedEncoding : public PlaintextImpl {
-    std::vector<int64_t> value;
+    std::vector<int64_t> m_value;
 
   public:
     // these two constructors are used inside of Decrypt
@@ -103,7 +103,7 @@ class PackedEncoding : public PlaintextImpl {
                                                           std::is_same<T, DCRTPoly::Params>::value,
                                                   bool>::type = true>
     PackedEncoding(std::shared_ptr<T> vp, EncodingParams ep, const std::vector<int64_t>& coeffs)
-        : PlaintextImpl(vp, ep, PACKED_ENCODING), value(coeffs) {}
+        : PlaintextImpl(vp, ep, PACKED_ENCODING), m_value(coeffs) {}
 
     /**
      * @brief Constructs a packed plaintext holding the given slot values (not encoded yet; call Encode).
@@ -116,7 +116,7 @@ class PackedEncoding : public PlaintextImpl {
                                                           std::is_same<T, DCRTPoly::Params>::value,
                                                   bool>::type = true>
     PackedEncoding(std::shared_ptr<T> vp, EncodingParams ep, std::initializer_list<int64_t> coeffs)
-        : PlaintextImpl(vp, ep, PACKED_ENCODING), value(coeffs) {}
+        : PlaintextImpl(vp, ep, PACKED_ENCODING), m_value(coeffs) {}
 
     /**
      * @brief Constructs a container with a copy of each of the elements in rhs,
@@ -124,7 +124,7 @@ class PackedEncoding : public PlaintextImpl {
      * @param rhs - The input object to copy.
      */
     explicit PackedEncoding(const std::vector<int64_t>& rhs)
-        : PlaintextImpl(std::shared_ptr<Poly::Params>(0), nullptr, PACKED_ENCODING), value(rhs) {}
+        : PlaintextImpl(std::shared_ptr<Poly::Params>(0), nullptr, PACKED_ENCODING), m_value(rhs) {}
 
     /**
      * @brief Constructs a container with a copy of each of the elements in arr, in
@@ -132,12 +132,12 @@ class PackedEncoding : public PlaintextImpl {
      * @param arr the list to copy.
      */
     PackedEncoding(std::initializer_list<int64_t> arr)
-        : PlaintextImpl(std::shared_ptr<Poly::Params>(0), nullptr, PACKED_ENCODING), value(arr) {}
+        : PlaintextImpl(std::shared_ptr<Poly::Params>(0), nullptr, PACKED_ENCODING), m_value(arr) {}
 
     /**
      * @brief Default empty constructor with empty uninitialized data elements.
      */
-    PackedEncoding() : PlaintextImpl(std::shared_ptr<Poly::Params>(0), nullptr, PACKED_ENCODING), value() {}
+    PackedEncoding() : PlaintextImpl(std::shared_ptr<Poly::Params>(0), nullptr, PACKED_ENCODING), m_value() {}
 
     /**
      * @brief Encodes the slot values into the polynomial (inverse number-theoretic transform modulo the plaintext
@@ -158,7 +158,7 @@ class PackedEncoding : public PlaintextImpl {
      * @return the integer vector
      */
     const std::vector<int64_t>& GetPackedValue() const override {
-        return value;
+        return m_value;
     }
 
     /**
@@ -166,7 +166,7 @@ class PackedEncoding : public PlaintextImpl {
      * @param val integer vector to initialize the plaintext
      */
     void SetIntVectorValue(const std::vector<int64_t>& val) override {
-        value = val;
+        m_value = val;
     }
 
     /**
@@ -175,7 +175,7 @@ class PackedEncoding : public PlaintextImpl {
      * @return the length of the plaintext in terms of the number of elements.
      */
     size_t GetLength() const override {
-        return value.size();
+        return m_value.size();
     }
 
     /**
@@ -191,7 +191,7 @@ class PackedEncoding : public PlaintextImpl {
      * @param siz the new number of elements
      */
     void SetLength(size_t siz) override {
-        value.resize(siz);
+        m_value.resize(siz);
     }
 
   protected:
@@ -202,11 +202,11 @@ class PackedEncoding : public PlaintextImpl {
     void PrintValue(std::ostream& out) const override {
         out << "(";
         // for sanity's sake: get rid of all trailing zeroes and print "..." instead
-        size_t i = value.size();
+        size_t i = m_value.size();
         bool allZeroes = true;
         while (i > 0) {
             --i;
-            if (value[i] != 0) {
+            if (m_value[i] != 0) {
                 allZeroes = false;
                 break;
             }
@@ -214,7 +214,7 @@ class PackedEncoding : public PlaintextImpl {
 
         if (allZeroes == false) {
             for (size_t j = 0; j <= i; ++j)
-                out << value[j] << ", ";
+                out << m_value[j] << ", ";
         }
         out << "... )";
     }
@@ -231,7 +231,7 @@ class PackedEncoding : public PlaintextImpl {
             return false;
 
         const auto& el = static_cast<const PackedEncoding&>(rhs);
-        return value == el.value;
+        return m_value == el.m_value;
     }
 
   private:

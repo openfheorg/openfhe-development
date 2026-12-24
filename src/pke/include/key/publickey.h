@@ -93,7 +93,7 @@ class PublicKeyImpl : public Key<Element> {
      * @return true if the key has a crypto context and at least one public element
      */
     operator bool() const {
-        return static_cast<bool>(this->context) && m_h.size() != 0;
+        return static_cast<bool>(this->m_context) && m_h.size() != 0;
     }
 
     /**

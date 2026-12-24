@@ -93,8 +93,8 @@ std::shared_mutex& DiscreteFourierTransform::PrecompMutex() {
 
 const DiscreteFourierTransform::PrecomputedValues& DiscreteFourierTransform::GetPrecomp(uint32_t cyclOrder) {
     std::shared_lock<std::shared_mutex> lock(PrecompMutex());
-    const auto it = precomputedValues.find(cyclOrder);
-    if (it == precomputedValues.end()) {
+    const auto it = m_precomputedValues.find(cyclOrder);
+    if (it == m_precomputedValues.end()) {
         std::string errMsg("DiscreteFourierTransform::Initialize() must be called for cyclOrder = ");
         errMsg += std::to_string(cyclOrder);
         OPENFHE_THROW(errMsg);
@@ -103,24 +103,25 @@ const DiscreteFourierTransform::PrecomputedValues& DiscreteFourierTransform::Get
 }
 
 void DiscreteFourierTransform::Reset() {
-    if (rootOfUnityTable) {
-        delete[] rootOfUnityTable;
-        rootOfUnityTable = nullptr;
+    if (m_rootOfUnityTable) {
+        delete[] m_rootOfUnityTable;
+        m_rootOfUnityTable = nullptr;
     }
 }
 
 void DiscreteFourierTransform::Initialize(uint32_t m, uint32_t nh) {
-    // add a PrecomputedValues object to the map of precomputedValues only if it doesn't already exist for the given cyclotomic order
+    // add a PrecomputedValues object to m_precomputedValues only if it doesn't already exist for the given
+    // cyclotomic order
     std::unique_lock<std::shared_mutex> lock(PrecompMutex());
-    precomputedValues.try_emplace(m, m, nh);
+    m_precomputedValues.try_emplace(m, m, nh);
 }
 
 void DiscreteFourierTransform::PreComputeTable(uint32_t s) {
     Reset();
 
-    rootOfUnityTable = new std::complex<double>[s];
+    m_rootOfUnityTable = new std::complex<double>[s];
     for (size_t j = 0; j < s; j++) {
-        rootOfUnityTable[j] = std::polar(1.0, -2 * M_PI * j / s);
+        m_rootOfUnityTable[j] = std::polar(1.0, -2 * M_PI * j / s);
     }
 }
 
@@ -197,7 +198,7 @@ std::vector<std::complex<double>> DiscreteFourierTransform::ForwardTransform(std
     for (int i = 0; i < n; i++) {
         A[n + i] = 0;
     }
-    // if (rootOfUnityTable == nullptr) {
+    // if (m_rootOfUnityTable == nullptr) {
     //   PreComputeTable(2 * n);
     // }
     std::vector<std::complex<double>> dft = FFTForwardTransform(A);

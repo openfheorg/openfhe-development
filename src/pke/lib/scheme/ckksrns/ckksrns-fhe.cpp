@@ -341,7 +341,7 @@ void FHECKKSRNS::EvalBootstrapSetup(const CryptoContextImpl<DCRTPoly>& cc, std::
     m_bootPrecomMap[slots] = std::make_shared<CKKSBootstrapPrecom>();
     auto& precom = m_bootPrecomMap[slots];
     precom->m_slots = slots;
-    precom->BTSlotsEncoding = BTSlotsEncoding;
+    precom->m_BTSlotsEncoding = BTSlotsEncoding;
     precom->m_variant = CKKSBootstrapPrecom::BOOTSTRAP;
     precom->m_paramsEnc = paramsEnc;
     precom->m_paramsDec = paramsDec;
@@ -400,13 +400,13 @@ void FHECKKSRNS::EvalBootstrapSetup(const CryptoContextImpl<DCRTPoly>& cc, std::
         double scaleDec = 1.0 / pre;
         // ModRaise-first: the message reaches the raise at the scaling factor of the bottom level (see
         // ModRaiseRealignment); StC-first lands on the raised scaling factor through its own SlotsToCoeffs fold
-        if (!precom->BTSlotsEncoding)
+        if (!precom->m_BTSlotsEncoding)
             scaleDec /= ModRaiseRealignment(cryptoParams);
 
         // CoeffsToSlots starts right after the modulus raise, at the raised level
         uint32_t lEnc = L0 - compositeDegree * precom->m_paramsEnc.lvlb;
         uint32_t lDec;
-        if (precom->BTSlotsEncoding) {
+        if (precom->m_BTSlotsEncoding) {
             // SlotsToCoeffs ends on the towers the modulus raise starts from, with the correction folded in (see
             // GetStCFirstDecodingScale)
             lDec = compositeDegree;
@@ -434,7 +434,7 @@ void FHECKKSRNS::EvalBootstrapSetup(const CryptoContextImpl<DCRTPoly>& cc, std::
                         U1hatT[j][i] = std::conj(U1[i][j]);
                     }
                 }
-                if (cc.GetCKKSDataType() == REAL || !precom->BTSlotsEncoding) {
+                if (cc.GetCKKSDataType() == REAL || !precom->m_BTSlotsEncoding) {
                     precom->m_U0Pre = EvalLinearTransformPrecompute(cc, U0, U1, 1, scaleDec, lDec);
                     precom->m_U0hatTPre = EvalLinearTransformPrecompute(cc, U0hatT, U1hatT, 0, scaleEnc, lEnc);
                 } else {
@@ -454,7 +454,7 @@ void FHECKKSRNS::EvalBootstrapSetup(const CryptoContextImpl<DCRTPoly>& cc, std::
                 precom->m_U0hatTPre = EvalLinearTransformPrecompute(cc, U0hatT, scaleEnc, lEnc);
             }
         } else {
-            bool flagPack = !(cc.GetCKKSDataType() == REAL || !precom->BTSlotsEncoding);
+            bool flagPack = !(cc.GetCKKSDataType() == REAL || !precom->m_BTSlotsEncoding);
             precom->m_U0PreFFT = EvalSlotsToCoeffsPrecompute(cc, ksiPows, rotGroup, false, scaleDec, lDec, flagPack);
             precom->m_U0hatTPreFFT =
                     EvalCoeffsToSlotsPrecompute(cc, ksiPows, rotGroup, false, scaleEnc, lEnc, flagPack);
@@ -618,7 +618,7 @@ void FHECKKSRNS::EvalBootstrapPrecompute(const CryptoContextImpl<DCRTPoly>& cc, 
 
     // Only a regular-bootstrapping precomputation may be recomputed here: rebuilding an FBT or FEFBT
     // entry would fold the regular-bootstrapping K_UNIFORM into its matrices while keeping the rest of
-    // its state (BTSlotsEncoding, level budgets, no correction factor). A deserialized precomputation
+    // its state (m_BTSlotsEncoding, level budgets, no correction factor). A deserialized precomputation
     // loads with the default BOOTSTRAP tag, so the documented deserialize-then-recompute flow passes.
     auto& p = GetBootPrecom(slots, CKKSBootstrapPrecom::BOOTSTRAP);
 
@@ -674,7 +674,7 @@ void FHECKKSRNS::EvalBootstrapPrecompute(const CryptoContextImpl<DCRTPoly>& cc, 
     double scaleEnc = ((compositeDegree > 1) ? pre / post : pre) / k;
     double scaleDec = 1.0 / pre;
     // ModRaise-first: the message reaches the raise at the scaling factor of the bottom level (see ModRaiseRealignment)
-    if (!p.BTSlotsEncoding)
+    if (!p.m_BTSlotsEncoding)
         scaleDec /= ModRaiseRealignment(cryptoParams);
 
     // compute # of levels to remain when encoding the coefficients
@@ -683,12 +683,13 @@ void FHECKKSRNS::EvalBootstrapPrecompute(const CryptoContextImpl<DCRTPoly>& cc, 
     uint32_t L0 = cryptoParams->GetElementParams()->GetParams().size() - (st == FLEXIBLEAUTOEXT);
 
     uint32_t depthBT = GetBootstrapDepth({p.m_paramsEnc.lvlb, p.m_paramsDec.lvlb}, cryptoParams->GetSecretKeyDist());
-    CheckBootstrapChainLength(L0, compositeDegree, p.m_paramsEnc.lvlb, p.m_paramsDec.lvlb, p.BTSlotsEncoding, depthBT);
+    CheckBootstrapChainLength(L0, compositeDegree, p.m_paramsEnc.lvlb, p.m_paramsDec.lvlb, p.m_BTSlotsEncoding,
+                              depthBT);
 
     // CoeffsToSlots starts right after the modulus raise, at the raised level
     uint32_t lEnc = L0 - compositeDegree * p.m_paramsEnc.lvlb;
     uint32_t lDec;
-    if (p.BTSlotsEncoding) {
+    if (p.m_BTSlotsEncoding) {
         // SlotsToCoeffs ends on the towers the modulus raise starts from, with the correction folded in (see
         // GetStCFirstDecodingScale)
         lDec = compositeDegree;
@@ -716,7 +717,7 @@ void FHECKKSRNS::EvalBootstrapPrecompute(const CryptoContextImpl<DCRTPoly>& cc, 
                     U1hatT[j][i] = std::conj(U1[i][j]);
                 }
             }
-            if (cc.GetCKKSDataType() == REAL || !p.BTSlotsEncoding) {
+            if (cc.GetCKKSDataType() == REAL || !p.m_BTSlotsEncoding) {
                 p.m_U0Pre = EvalLinearTransformPrecompute(cc, U0, U1, 1, scaleDec, lDec);
                 p.m_U0hatTPre = EvalLinearTransformPrecompute(cc, U0hatT, U1hatT, 0, scaleEnc, lEnc);
             } else {
@@ -736,7 +737,7 @@ void FHECKKSRNS::EvalBootstrapPrecompute(const CryptoContextImpl<DCRTPoly>& cc, 
             p.m_U0hatTPre = EvalLinearTransformPrecompute(cc, U0hatT, scaleEnc, lEnc);
         }
     } else {
-        bool flagPack = !(cc.GetCKKSDataType() == REAL || !p.BTSlotsEncoding);
+        bool flagPack = !(cc.GetCKKSDataType() == REAL || !p.m_BTSlotsEncoding);
         p.m_U0PreFFT = EvalSlotsToCoeffsPrecompute(cc, ksiPows, rotGroup, false, scaleDec, lDec, flagPack);
         p.m_U0hatTPreFFT = EvalCoeffsToSlotsPrecompute(cc, ksiPows, rotGroup, false, scaleEnc, lEnc, flagPack);
     }
@@ -928,7 +929,7 @@ Ciphertext<DCRTPoly> FHECKKSRNS::EvalBootstrap(ConstCiphertext<DCRTPoly>& cipher
     uint32_t slots = ciphertext->GetSlots();
     auto& p = GetBootPrecom(slots, CKKSBootstrapPrecom::BOOTSTRAP);
 
-    if (p.BTSlotsEncoding) {
+    if (p.m_BTSlotsEncoding) {
         if (correctionApplied)
             OPENFHE_THROW(
                     "StC-first bootstrapping folds the correction into SlotsToCoeffs; a correction applied by "
@@ -1723,7 +1724,7 @@ void FHECKKSRNS::EvalFEFuncBootstrapSetup(const CryptoContextImpl<DCRTPoly>& cc,
     m_bootPrecomMap[slots] = std::make_shared<CKKSBootstrapPrecom>();
     auto& precom = m_bootPrecomMap[slots];
     precom->m_slots = slots;
-    precom->BTSlotsEncoding = true;
+    precom->m_BTSlotsEncoding = true;
     precom->m_variant = CKKSBootstrapPrecom::FEFBT;
     precom->m_paramsEnc = paramsEnc;
     precom->m_paramsDec = paramsDec;

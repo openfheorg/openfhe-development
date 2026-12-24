@@ -59,10 +59,10 @@ template <typename Element>
 class CryptoObject {
   protected:
     /** crypto context the object belongs to */
-    CryptoContext<Element> context;  // crypto context belongs to the tag used to find the evaluation key needed
-                                     // for SHE/FHE operations
+    CryptoContext<Element> m_context;  // crypto context belongs to the tag used to find the evaluation key needed
+                                       // for SHE/FHE operations
     /** identifier of the secret key the object is associated with; selects the evaluation keys used on it */
-    std::string keyTag;
+    std::string m_keyTag;
 
   public:
     CryptoObject() = default;
@@ -73,7 +73,8 @@ class CryptoObject {
      * @param cc the crypto context the object belongs to
      * @param tag the key tag identifying the associated secret key (empty by default)
      */
-    explicit CryptoObject(const CryptoContext<Element>& cc, const std::string& tag = "") : context(cc), keyTag(tag) {}
+    explicit CryptoObject(const CryptoContext<Element>& cc, const std::string& tag = "")
+        : m_context(cc), m_keyTag(tag) {}
 
     CryptoObject(const CryptoObject& rhs) = default;
 
@@ -82,14 +83,14 @@ class CryptoObject {
     virtual ~CryptoObject() = default;
 
     CryptoObject& operator=(const CryptoObject& rhs) {
-        context = rhs.context;
-        keyTag = rhs.keyTag;
+        m_context = rhs.m_context;
+        m_keyTag = rhs.m_keyTag;
         return *this;
     }
 
     CryptoObject& operator=(CryptoObject&& rhs) noexcept {
-        context = std::move(rhs.context);
-        keyTag = std::move(rhs.keyTag);
+        m_context = std::move(rhs.m_context);
+        m_keyTag = std::move(rhs.m_keyTag);
         return *this;
     }
 
@@ -101,7 +102,7 @@ class CryptoObject {
      * @return true if both the context pointer and the key tag match
      */
     bool operator==(const CryptoObject& rhs) const {
-        return context.get() == rhs.context.get() && keyTag == rhs.keyTag;
+        return m_context.get() == rhs.m_context.get() && m_keyTag == rhs.m_keyTag;
     }
 
     /**
@@ -110,7 +111,7 @@ class CryptoObject {
      * @return the crypto context (may be null for a default-constructed object)
      */
     CryptoContext<Element> GetCryptoContext() const {
-        return context;
+        return m_context;
     }
 
     /**
@@ -128,17 +129,17 @@ class CryptoObject {
     const EncodingParams GetEncodingParameters() const;
 
     const std::string& GetKeyTag() const {
-        return keyTag;
+        return m_keyTag;
     }
 
     void SetKeyTag(const std::string& tag) {
-        keyTag = tag;
+        m_keyTag = tag;
     }
 
     template <class Archive>
     void save(Archive& ar, std::uint32_t const version) const {
-        ar(::cereal::make_nvp("cc", context));
-        ar(::cereal::make_nvp("kt", keyTag));
+        ar(::cereal::make_nvp("cc", m_context));
+        ar(::cereal::make_nvp("kt", m_keyTag));
     }
 
     /**
@@ -153,9 +154,9 @@ class CryptoObject {
         if (version > SerializedVersion())
             OPENFHE_THROW("serialized object version " + std::to_string(version) +
                           " is from a later version of the library");
-        ar(::cereal::make_nvp("cc", context));
-        ar(::cereal::make_nvp("kt", keyTag));
-        context = CryptoContextFactory<Element>::GetFullContextByDeserializedContext(context);
+        ar(::cereal::make_nvp("cc", m_context));
+        ar(::cereal::make_nvp("kt", m_keyTag));
+        m_context = CryptoContextFactory<Element>::GetFullContextByDeserializedContext(m_context);
     }
 
     std::string SerializedObjectName() const {

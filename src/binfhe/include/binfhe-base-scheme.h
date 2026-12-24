@@ -133,11 +133,11 @@ class BinFHEScheme {
      */
     explicit BinFHEScheme(BINFHE_METHOD method) {
         if (method == AP)
-            ACCscheme = std::make_shared<RingGSWAccumulatorDM>();
+            m_ACCscheme = std::make_shared<RingGSWAccumulatorDM>();
         else if (method == GINX)
-            ACCscheme = std::make_shared<RingGSWAccumulatorCGGI>();
+            m_ACCscheme = std::make_shared<RingGSWAccumulatorCGGI>();
         else if (method == LMKCDEY)
-            ACCscheme = std::make_shared<RingGSWAccumulatorLMKCDEY>();
+            m_ACCscheme = std::make_shared<RingGSWAccumulatorLMKCDEY>();
         else
             OPENFHE_THROW("method is invalid");
     }
@@ -319,8 +319,8 @@ class BinFHEScheme {
                             ConstLWECiphertext& ct) const;
 
   protected:
-    std::shared_ptr<LWEEncryptionScheme> LWEscheme{std::make_shared<LWEEncryptionScheme>()};  ///< the LWE scheme
-    std::shared_ptr<RingGSWAccumulator> ACCscheme{nullptr};  ///< the accumulator selected by the bootstrapping method
+    std::shared_ptr<LWEEncryptionScheme> m_LWEscheme{std::make_shared<LWEEncryptionScheme>()};  ///< the LWE scheme
+    std::shared_ptr<RingGSWAccumulator> m_ACCscheme{nullptr};  ///< the accumulator selected by the bootstrapping method
 
     /**
      * Checks type of input function
