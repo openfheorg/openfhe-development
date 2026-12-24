@@ -29,10 +29,13 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //==================================================================================
 
+#include <unistd.h>
+
 #include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <iostream>
 #include <iterator>
@@ -801,7 +804,11 @@ class UTCKKSRNS_SCHEMESWITCH : public ::testing::TestWithParam<TEST_CASE_UTCKKSR
             auto c1 = ccInit->Encrypt(keyPairInit.publicKey, p1);
 
             // Serialize all necessary objects
+            const auto dataDir =
+                    std::filesystem::path(testing::TempDir()) / ("openfhe-scheme-switch-" + std::to_string(getpid()));
+            std::filesystem::create_directories(dataDir);
             SchemeSwitchingDataSerializer serializer(ccInit, keyPairInit.publicKey, c1);
+            serializer.SetDataDirectory(dataDir.string());
             serializer.Serialize();
 
             // Serialize secret key to verify correctness
@@ -817,7 +824,9 @@ class UTCKKSRNS_SCHEMESWITCH : public ::testing::TestWithParam<TEST_CASE_UTCKKSR
             //====================================================================================================
             // Deserialize all necessary objects
             SchemeSwitchingDataDeserializer deserializer;
+            deserializer.SetDataDirectory(dataDir.string());
             deserializer.Deserialize();
+            std::filesystem::remove_all(dataDir);
 
             CryptoContext<DCRTPoly> cc{deserializer.getCryptoContext()};
             PublicKey<DCRTPoly> clientPublicKey{deserializer.getPublicKey()};

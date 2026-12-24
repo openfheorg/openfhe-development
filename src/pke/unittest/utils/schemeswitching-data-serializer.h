@@ -40,8 +40,6 @@
 namespace lbcrypto {
 
 class DataAndLocation {
-    std::string getDataDir();
-
   protected:
     CryptoContext<DCRTPoly> cryptoContext{nullptr};
     PublicKey<DCRTPoly> publicKey{nullptr};
