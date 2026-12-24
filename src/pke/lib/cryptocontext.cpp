@@ -476,9 +476,7 @@ Ciphertext<Element> CryptoContextImpl<Element>::EvalInnerProduct(ConstCiphertext
 template <typename Element>
 Ciphertext<Element> CryptoContextImpl<Element>::EvalInnerProduct(ConstCiphertext<Element>& ct1, ConstPlaintext& ct2,
                                                                  uint32_t batchSize) const {
-    ValidateCiphertext(ct1);
-    if (ct2 == nullptr)
-        OPENFHE_THROW("Information was not generated with this crypto context");
+    TypeCheck(ct1, ct2);
     auto& evalSumKeys = CryptoContextImpl<Element>::GetEvalAutomorphismKeyMap(ct1->GetKeyTag());
     return m_scheme->EvalInnerProduct(ct1, ct2, batchSize, evalSumKeys);
 }

@@ -313,6 +313,7 @@ class CryptoContextImpl : public Serializable {
             ss << CALLER_INFO;
             OPENFHE_THROW(ss.str());
         }
+        ValidatePlaintext(b, *(a->GetElements()[0].GetParams()), callerFile, callerFunc, callerLine);
     }
 
     /**
@@ -356,6 +357,53 @@ class CryptoContextImpl : public Serializable {
             std::string errorMsg(std::string("Ciphertext was not generated with the same crypto context") +
                                  CALLER_INFO);
             OPENFHE_THROW(errorMsg);
+        }
+    }
+
+    /**
+     * @brief Throws if a plaintext is null or its parameters are not compatible with this crypto context.
+     *
+     * @param plaintext the plaintext to validate
+     * @param params element parameters the towers of the plaintext are compared with
+     */
+    void ValidatePlaintext(ConstPlaintext& plaintext, const ParmType& params, CALLER_INFO_ARGS_HDR) const {
+        if (plaintext == nullptr) {
+            std::string errorMsg(std::string("Plaintext is nullptr") + CALLER_INFO);
+            OPENFHE_THROW(errorMsg);
+        }
+        if (!isCKKS(m_schemeId)) {
+            const auto expected = GetEncodingParams()->GetPlaintextModulus();
+            const auto actual = plaintext->GetEncodingParams()->GetPlaintextModulus();
+            if (actual != expected) {
+                std::string errorMsg(std::string("Plaintext modulus of the Plaintext [") + std::to_string(actual) +
+                                     "] does not match the expected one [" + std::to_string(expected) + "]" +
+                                     CALLER_INFO);
+                OPENFHE_THROW(errorMsg);
+            }
+        }
+        const auto& expectedTowers = params.GetParams();
+        const auto& towers = plaintext->GetElement<Element>().GetAllElements();
+        const size_t maxTowers = std::max(expectedTowers.size(), GetElementParams()->GetParams().size());
+        if (towers.size() > maxTowers) {
+            std::string errorMsg(std::string("Number of towers of the Plaintext [") + std::to_string(towers.size()) +
+                                 "] is larger than the maximum [" + std::to_string(maxTowers) + "]" + CALLER_INFO);
+            OPENFHE_THROW(errorMsg);
+        }
+        const size_t numTowers = std::min(expectedTowers.size(), towers.size());
+        for (size_t i = 0; i < numTowers; ++i) {
+            if (towers[i].GetRingDimension() != expectedTowers[i]->GetRingDimension()) {
+                std::string errorMsg(std::string("Ring dimension of the Plaintext [") +
+                                     std::to_string(towers[i].GetRingDimension()) +
+                                     "] does not match the expected one [" +
+                                     std::to_string(expectedTowers[i]->GetRingDimension()) + "]" + CALLER_INFO);
+                OPENFHE_THROW(errorMsg);
+            }
+            if (towers[i].GetModulus() != expectedTowers[i]->GetModulus()) {
+                std::string errorMsg(std::string("RNS modulus of the Plaintext does not match the expected one at "
+                                                 "tower [") +
+                                     std::to_string(i) + "]" + CALLER_INFO);
+                OPENFHE_THROW(errorMsg);
+            }
         }
     }
 
@@ -1375,8 +1423,7 @@ class CryptoContextImpl : public Serializable {
      * @return Encrypted ciphertext (or null on failure).
      */
     Ciphertext<Element> Encrypt(ConstPlaintext& plaintext, const PublicKey<Element>& publicKey) const {
-        if (plaintext == nullptr)
-            OPENFHE_THROW("Input plaintext is nullptr");
+        ValidatePlaintext(plaintext, *GetElementParams());
         ValidateKey(publicKey);
 
         Ciphertext<Element> ciphertext = m_scheme->Encrypt(
@@ -1414,8 +1461,7 @@ class CryptoContextImpl : public Serializable {
      * @return Encrypted ciphertext (or null on failure).
      */
     Ciphertext<Element> Encrypt(ConstPlaintext& plaintext, const PrivateKey<Element>& privateKey) const {
-        //    if (plaintext == nullptr)
-        //      OPENFHE_THROW( "Input plaintext is nullptr");
+        ValidatePlaintext(plaintext, *GetElementParams());
         ValidateKey(privateKey);
 
         Ciphertext<Element> ciphertext = m_scheme->Encrypt(
