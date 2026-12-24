@@ -61,7 +61,7 @@ void LeveledSHEBGVRNS::ModReduceInternalInPlace(Ciphertext<DCRTPoly>& ciphertext
             }
         }
     } else {
-        OPENFHE_THROW("Too few towers to support ModReduce.");
+        OPENFHE_THROW("Not enough levels left for Rescale/ModReduce.");
     }
 
     ciphertext->SetLevel(ciphertext->GetLevel() + levels);

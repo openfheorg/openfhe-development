@@ -37,6 +37,7 @@
 */
 
 #include <cstdint>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -207,5 +208,36 @@ TEST(UTCKKSRNS_FUSED_KS_MODREDUCE, FusedEqualsUnfused) {
             std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
             EXPECT_TRUE(0 == 1) << tc.name;
         }
+    }
+}
+
+TEST(UTCKKSRNS_FUSED_KS_MODREDUCE, NoLevelsLeft) {
+    try {
+        auto cc = BuildContext({FIXEDMANUAL, 50, 60, 0, "FIXEDMANUAL"});
+        auto keys = cc->KeyGen();
+        cc->EvalMultKeyGen(keys.secretKey);
+        cc->EvalRotateKeyGen(keys.secretKey, {1});
+
+        auto ct = cc->Encrypt(keys.publicKey, cc->MakeCKKSPackedPlaintext(std::vector<double>{0.25, -0.5, 1.0}));
+        ct = cc->LevelReduce(ct, nullptr, ct->GetElements()[0].GetNumOfElements() - 1);
+        ASSERT_EQ(ct->GetElements()[0].GetNumOfElements(), 1u);
+        auto ext = cc->EvalFastRotationExt(ct, 1, cc->EvalFastRotationPrecompute(ct), true);
+
+        auto expectNoLevelsLeft = [](const std::function<void()>& op, const std::string& name) {
+            try {
+                op();
+                ADD_FAILURE() << name << " did not throw";
+            } catch (const std::exception& e) {
+                EXPECT_NE(std::string(e.what()).find("Not enough levels left"), std::string::npos)
+                        << name << " threw an unexpected exception: " << e.what();
+            }
+        };
+
+        expectNoLevelsLeft([&]() { cc->Rescale(ct); }, "Rescale");
+        expectNoLevelsLeft([&]() { cc->RescaleInPlace(ct); }, "RescaleInPlace");
+        expectNoLevelsLeft([&]() { cc->ComposedEvalMult(ct, ct); }, "ComposedEvalMult");
+        expectNoLevelsLeft([&]() { cc->KeySwitchDownAndModReduce(ext, 1); }, "KeySwitchDownAndModReduce");
+    } catch (std::exception& e) {
+        ADD_FAILURE() << "unexpected exception: " << e.what();
     }
 }
