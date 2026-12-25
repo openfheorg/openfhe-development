@@ -211,6 +211,14 @@ TEST_F(UTGENERAL_CRYPTOCONTEXTS, concurrent_first_packed_encodings) {
 
 namespace {
 
+#if NATIVEINT == 128
+constexpr ScalingTechnique AUTO_SCALTECH = FIXEDAUTO;
+constexpr uint32_t SCALE = 78;
+#else
+constexpr ScalingTechnique AUTO_SCALTECH = FLEXIBLEAUTO;
+constexpr uint32_t SCALE = 50;
+#endif
+
 CryptoContext<DCRTPoly> GenerateCKKSContext(uint32_t depth, uint32_t scalingModSize, uint32_t ringDim,
                                             ScalingTechnique scalTech) {
     CCParams<CryptoContextCKKSRNS> parameters;
@@ -283,24 +291,24 @@ Plaintext MakeTestPackedPlaintext(const CryptoContext<DCRTPoly>& cc) {
 }  // namespace
 
 TEST_F(UTGENERAL_CRYPTOCONTEXTS, plaintext_from_mismatched_ckks_context) {
-    for (auto scalTech : {FIXEDMANUAL, FLEXIBLEAUTO}) {
+    for (auto scalTech : {FIXEDMANUAL, AUTO_SCALTECH}) {
         SCOPED_TRACE(scalTech);
-        auto cc = GenerateCKKSContext(2, 50, 1 << 10, scalTech);
+        auto cc = GenerateCKKSContext(2, SCALE, 1 << 10, scalTech);
         {
             SCOPED_TRACE("larger depth");
-            ExpectPlaintextRejected(cc, MakeTestCKKSPlaintext, GenerateCKKSContext(3, 50, 1 << 10, scalTech));
+            ExpectPlaintextRejected(cc, MakeTestCKKSPlaintext, GenerateCKKSContext(3, SCALE, 1 << 10, scalTech));
         }
         {
             SCOPED_TRACE("smaller depth");
-            ExpectPlaintextRejected(cc, MakeTestCKKSPlaintext, GenerateCKKSContext(1, 50, 1 << 10, scalTech));
+            ExpectPlaintextRejected(cc, MakeTestCKKSPlaintext, GenerateCKKSContext(1, SCALE, 1 << 10, scalTech));
         }
         {
             SCOPED_TRACE("scaling modulus size");
-            ExpectPlaintextRejected(cc, MakeTestCKKSPlaintext, GenerateCKKSContext(2, 40, 1 << 10, scalTech));
+            ExpectPlaintextRejected(cc, MakeTestCKKSPlaintext, GenerateCKKSContext(2, SCALE - 10, 1 << 10, scalTech));
         }
         {
             SCOPED_TRACE("ring dimension");
-            ExpectPlaintextRejected(cc, MakeTestCKKSPlaintext, GenerateCKKSContext(2, 50, 1 << 11, scalTech));
+            ExpectPlaintextRejected(cc, MakeTestCKKSPlaintext, GenerateCKKSContext(2, SCALE, 1 << 11, scalTech));
         }
     }
 }
@@ -329,8 +337,8 @@ TEST_F(UTGENERAL_CRYPTOCONTEXTS, plaintext_from_mismatched_bfv_context) {
 }
 
 TEST_F(UTGENERAL_CRYPTOCONTEXTS, plaintext_from_compatible_context) {
-    auto cc1 = GenerateCKKSContext(2, 50, 1 << 10, FIXEDMANUAL);
-    auto cc2 = GenerateCKKSContext(2, 50, 1 << 10, FLEXIBLEAUTO);
+    auto cc1 = GenerateCKKSContext(2, SCALE, 1 << 10, FIXEDMANUAL);
+    auto cc2 = GenerateCKKSContext(2, SCALE, 1 << 10, AUTO_SCALTECH);
     ASSERT_NE(cc1, cc2);
     ASSERT_EQ(*cc1->GetElementParams(), *cc2->GetElementParams());
 
@@ -349,9 +357,9 @@ TEST_F(UTGENERAL_CRYPTOCONTEXTS, plaintext_from_compatible_context) {
 }
 
 TEST_F(UTGENERAL_CRYPTOCONTEXTS, plaintext_at_different_level) {
-    for (auto scalTech : {FIXEDMANUAL, FLEXIBLEAUTO}) {
+    for (auto scalTech : {FIXEDMANUAL, AUTO_SCALTECH}) {
         SCOPED_TRACE(scalTech);
-        auto cc = GenerateCKKSContext(3, 50, 1 << 10, scalTech);
+        auto cc = GenerateCKKSContext(3, SCALE, 1 << 10, scalTech);
         auto keyPair = cc->KeyGen();
         auto low = cc->MakeCKKSPackedPlaintext(std::vector<double>{1, 2, 3, 4});
         auto high = cc->MakeCKKSPackedPlaintext(std::vector<double>{1, 2, 3, 4}, 1, 1);
