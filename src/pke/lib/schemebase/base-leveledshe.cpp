@@ -491,7 +491,7 @@ std::shared_ptr<std::vector<Element>> LeveledSHEBase<Element>::EvalFastRotationP
 
 template <class Element>
 Ciphertext<Element> LeveledSHEBase<Element>::EvalFastRotation(
-        ConstCiphertext<Element>& ciphertext, const uint32_t index, const uint32_t m,
+        ConstCiphertext<Element>& ciphertext, int32_t index, const uint32_t m,
         const std::shared_ptr<std::vector<Element>> digits) const {
     if (index == 0)
         return ciphertext->Clone();
@@ -513,10 +513,10 @@ template <class Element>
 std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> LeveledSHEBase<Element>::EvalAtIndexKeyGen(
         const PrivateKey<Element> privateKey, const std::vector<int32_t>& indexList, uint32_t levels) const {
     uint32_t M = privateKey->GetCryptoParameters()->GetElementParams()->GetCyclotomicOrder();
-    std::vector<uint32_t> autoIndices(indexList.size());
-    for (size_t i = 0; i < indexList.size(); i++)
-        autoIndices[i] = FindAutomorphismIndex(indexList[i], M);
-    return EvalAutomorphismKeyGen(privateKey, autoIndices, levels);
+    std::map<uint32_t, uint32_t> levelsByIndex;
+    for (auto index : indexList)
+        levelsByIndex.emplace(FindAutomorphismIndex(index, M), levels);
+    return EvalAutomorphismKeyGenAtLevels(privateKey, levelsByIndex);
 }
 
 template <class Element>

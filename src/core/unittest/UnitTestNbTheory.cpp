@@ -30,7 +30,9 @@
 //==================================================================================
 
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <set>
 #include <string>
 #include <vector>
@@ -406,4 +408,37 @@ void test_nextQ(const std::string& msg) {
 
 TEST(UTNbTheory, test_nextQ) {
     RUN_ALL_BACKENDS_INT(test_nextQ, "test_nextQ")
+}
+
+// the automorphism index of rotation i is 5^i modulo the cyclotomic order m (a power of two), where 5 has
+// order m/4; for the two rows of BGV/BFV, rotations by at least m/4 also apply the row swap m - 1
+static void automorphism_index(const std::string& msg) {
+    for (uint32_t m = 8; m <= 2048; m <<= 1) {
+        const int64_t order = m / 4;
+        std::vector<uint32_t> powers(order, 1);
+        for (int64_t k = 1; k < order; ++k)
+            powers[k] = (5 * powers[k - 1]) % m;
+        EXPECT_EQ((5 * powers[order - 1]) % m, 1U) << msg << " m=" << m;
+
+        const auto check = [&](int64_t i) {
+            const uint32_t power = powers[((i % order) + order) % order];
+            const auto index = static_cast<int32_t>(i);
+            EXPECT_EQ(FindAutomorphismIndex2n(index, m), (std::abs(i) < order) ? power : m - power)
+                    << msg << " m=" << m << " i=" << i;
+            // the complex packing reserves m - 1 for the conjugation
+            EXPECT_EQ(FindAutomorphismIndex2nComplex(index, m), (i == m - 1) ? m - 1 : power)
+                    << msg << " m=" << m << " i=" << i;
+        };
+        for (int64_t i = -2 * static_cast<int64_t>(m); i < 2 * static_cast<int64_t>(m); ++i)
+            check(i);
+        check(std::numeric_limits<int32_t>::min());
+        check(std::numeric_limits<int32_t>::max());
+    }
+
+    EXPECT_THROW(FindAutomorphismIndex2n(1, 24), OpenFHEException) << msg;
+    EXPECT_THROW(FindAutomorphismIndex2nComplex(1, 24), OpenFHEException) << msg;
+}
+
+TEST(UTNbTheory, automorphism_index) {
+    automorphism_index("automorphism_index");
 }

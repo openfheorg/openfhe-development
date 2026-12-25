@@ -2608,7 +2608,7 @@ class CryptoContextImpl : public Serializable {
      * @param idx  Vector index.
      * @return Corresponding automorphism index.
      */
-    uint32_t FindAutomorphismIndex(const uint32_t idx) const {
+    uint32_t FindAutomorphismIndex(int32_t idx) const {
         const auto cryptoParams = m_params;
         const auto elementParams = cryptoParams->GetElementParams();
         uint32_t m = elementParams->GetCyclotomicOrder();
@@ -2621,7 +2621,7 @@ class CryptoContextImpl : public Serializable {
      * @param idxList  List of vector indices.
      * @return Vector of corresponding automorphism indices.
      */
-    std::vector<uint32_t> FindAutomorphismIndices(const std::vector<uint32_t>& idxList) const {
+    std::vector<uint32_t> FindAutomorphismIndices(const std::vector<int32_t>& idxList) const {
         std::vector<uint32_t> newIndices;
         newIndices.reserve(idxList.size());
         for (const auto idx : idxList) {
@@ -2697,7 +2697,7 @@ class CryptoContextImpl : public Serializable {
      * @param digits      Precomputed rotation data (the digit decomposition created by EvalFastRotationPrecompute).
      * @return Rotated ciphertext.
      */
-    Ciphertext<Element> EvalFastRotation(ConstCiphertext<Element>& ciphertext, const uint32_t index, const uint32_t m,
+    Ciphertext<Element> EvalFastRotation(ConstCiphertext<Element>& ciphertext, int32_t index, const uint32_t m,
                                          const std::shared_ptr<std::vector<Element>> digits) const {
         return m_scheme->EvalFastRotation(ciphertext, index, m, digits);
     }
@@ -2730,7 +2730,7 @@ class CryptoContextImpl : public Serializable {
      * @param digits      Precomputed rotation data (the digit decomposition created by EvalFastRotationPrecompute).
      * @return Rotated ciphertext.
      */
-    Ciphertext<Element> EvalFastRotation(ConstCiphertext<Element>& ciphertext, const uint32_t index,
+    Ciphertext<Element> EvalFastRotation(ConstCiphertext<Element>& ciphertext, int32_t index,
                                          const std::shared_ptr<std::vector<Element>> digits) const {
         return EvalFastRotation(ciphertext, index, GetRingDimension() * 2, digits);
     }
@@ -2744,7 +2744,7 @@ class CryptoContextImpl : public Serializable {
      * @param addFirst    If true, the first element c0 is also computed.
      * @return Rotated ciphertext in extended basis.
      */
-    Ciphertext<Element> EvalFastRotationExt(ConstCiphertext<Element>& ciphertext, uint32_t index,
+    Ciphertext<Element> EvalFastRotationExt(ConstCiphertext<Element>& ciphertext, int32_t index,
                                             const std::shared_ptr<std::vector<Element>> digits, bool addFirst) const {
         auto evalKeyMap = CryptoContextImpl<Element>::GetEvalAutomorphismKeyMap(ciphertext->GetKeyTag());
         return m_scheme->EvalFastRotationExt(ciphertext, index, digits, addFirst, evalKeyMap);

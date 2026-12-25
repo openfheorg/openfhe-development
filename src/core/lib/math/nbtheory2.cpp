@@ -186,38 +186,28 @@ std::vector<int> GetCyclotomicPolynomialRecursive(uint32_t m) {
     return PolyQuotient(bigPoly, product);
 }
 
+// 5 has order m/4 modulo a power of two m, so 5^i = 5^(i mod m/4) for every (negative or out-of-range) i;
+// m divides 2^32, so the wrapping products are reduced once at the end
+static uint32_t PowerOfFiveMod2n(int32_t i, uint32_t m) {
+    uint32_t g = 5;
+    uint32_t r = 1;
+    for (uint32_t e = static_cast<uint32_t>(i) & ((m >> 2) - 1); e != 0; e >>= 1) {
+        if (e & 1)
+            r *= g;
+        g *= g;
+    }
+    return r & (m - 1);
+}
+
 uint32_t FindAutomorphismIndex2n(int32_t i, uint32_t m) {
     if (i == 0) {
         return 1;
     }
+    if (!IsPowerOfTwo(m))
+        OPENFHE_THROW("m should be a power of two.");
 
-    uint32_t n = GetTotient(m);
-    uint32_t f1, f2;
-    if (i < 0) {
-        f1 = NativeInteger(5).ModInverse(m).ConvertToInt();
-        f2 = NativeInteger(m - 1).ModInverse(m).ConvertToInt();
-    } else {
-        f1 = 5;
-        f2 = m - 1;
-    }
-
-    uint32_t i_unsigned = (uint32_t)std::abs(i);
-
-    uint32_t g0 = f1;
-    uint32_t g;
-
-    if (i_unsigned < n / 2) {
-        g = f1;
-        for (size_t j = 1; j < i_unsigned; j++) {
-            g = (g * g0) % m;
-        }
-    } else {
-        g = f2;
-        for (size_t j = n / 2; j < i_unsigned; j++) {
-            g = (g * g0) % m;
-        }
-    }
-    return g;
+    const uint32_t g = PowerOfFiveMod2n(i, m);
+    return (std::abs(static_cast<int64_t>(i)) < (m >> 2)) ? g : m - g;
 }
 
 uint32_t FindAutomorphismIndexCyclic(int32_t i, uint32_t m, uint32_t g) {
@@ -248,15 +238,7 @@ uint32_t FindAutomorphismIndex2nComplex(int32_t i, uint32_t m) {
     if (!IsPowerOfTwo(m))
         OPENFHE_THROW("m should be a power of two.");
 
-    // conjugation automorphism
-    // generator. the usage of uint64_t prevents occasional integer overflow if the result of (g*g0) is too high
-    const uint64_t g0 = (i < 0) ? NativeInteger(5).ModInverse(m).ConvertToInt() : 5;
-    uint64_t g = g0;
-    uint32_t i_unsigned = static_cast<uint32_t>(std::abs(i));
-    for (size_t j = 1; j < i_unsigned; j++) {
-        g = (g * g0) & (m - 1);  // Modulus operation [ (g*g0)%m ] using bitwise AND
-    }
-    return static_cast<uint32_t>(g);
+    return PowerOfFiveMod2n(i, m);
 }
 
 void PrecomputeAutoMap(uint32_t n, uint32_t k, std::vector<uint32_t>* precomp) {

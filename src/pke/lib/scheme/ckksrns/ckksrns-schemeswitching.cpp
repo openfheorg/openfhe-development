@@ -45,7 +45,6 @@
 #include <map>
 #include <memory>
 #include <numeric>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -798,11 +797,6 @@ std::shared_ptr<std::map<uint32_t, EvalKey<DCRTPoly>>> SWITCHCKKSRNS::EvalCKKSto
     std::vector<int32_t> indexRotationS2C = FindLTRotationIndicesSwitch(m_dim1CF, M, slots);
     indexRotationS2C.emplace_back(static_cast<int32_t>(slots));
 
-    // Remove possible duplicates and zero
-    sort(indexRotationS2C.begin(), indexRotationS2C.end());
-    indexRotationS2C.erase(unique(indexRotationS2C.begin(), indexRotationS2C.end()), indexRotationS2C.end());
-    indexRotationS2C.erase(std::remove(indexRotationS2C.begin(), indexRotationS2C.end(), 0), indexRotationS2C.end());
-
     auto algo = ccCKKS->GetScheme();
 
     // Compute multiplication key
@@ -1009,13 +1003,6 @@ std::shared_ptr<std::map<uint32_t, EvalKey<DCRTPoly>>> SWITCHCKKSRNS::EvalFHEWto
             for (uint32_t idx = slots * s; idx < slots * size && idx < radix * slots * s; idx += slots * s)
                 indexRotationHomDec.emplace_back(static_cast<int32_t>(idx));
     }
-
-    // Remove possible duplicates and zero
-    sort(indexRotationHomDec.begin(), indexRotationHomDec.end());
-    indexRotationHomDec.erase(unique(indexRotationHomDec.begin(), indexRotationHomDec.end()),
-                              indexRotationHomDec.end());
-    indexRotationHomDec.erase(std::remove(indexRotationHomDec.begin(), indexRotationHomDec.end(), 0),
-                              indexRotationHomDec.end());
 
     auto algo = ccCKKS->GetScheme();
     auto evalKeys = algo->EvalAtIndexKeyGen(privateKey, indexRotationHomDec);
@@ -1237,105 +1224,80 @@ std::shared_ptr<std::map<uint32_t, EvalKey<DCRTPoly>>> SWITCHCKKSRNS::EvalScheme
 
     // Compute automorphism keys
 
-    /* CKKS to FHEW */
-    // Compute indices for rotations for slotToCoeff transform
-    std::vector<int32_t> indexRotationS2C = FindLTRotationIndicesSwitch(m_dim1CF, M, slots);
-    indexRotationS2C.emplace_back(static_cast<int32_t>(slots));
-    // these rotations are applied to a ciphertext compressed to S2C_TOWERS towers (EvalSlotsToCoeffsSwitch); the
-    // rotations below are applied to ciphertexts at the level of the computation, so an index they share with the
-    // transform keeps a full-size key
-    const std::set<int32_t> indexRotationS2COnly(indexRotationS2C.begin(), indexRotationS2C.end());
+    auto algo = ccCKKS->GetScheme();
 
-    // Compute indices for rotations for sparse packing
-    std::vector<int32_t> indexRotationSparse;
+    // the rotations of the SlotsToCoeffs transform are applied to a ciphertext compressed to S2C_TOWERS towers
+    // (EvalSlotsToCoeffsSwitch); the other rotations are applied to ciphertexts at the level of the computation,
+    // so an automorphism they share with the transform keeps a full-size key
+    const uint32_t levelsS2C = cryptoParams->GetElementParams()->GetParams().size() - S2C_TOWERS;
+    std::map<uint32_t, uint32_t> levelsByIndex;
+    const auto addRotation = [&](int32_t index, uint32_t levels) {
+        if (index == 0)
+            return;
+        auto [it, inserted] = levelsByIndex.emplace(algo->FindAutomorphismIndex(index, M), levels);
+        if (!inserted && it->second > levels)
+            it->second = levels;
+    };
+
+    /* CKKS to FHEW */
+    // Rotations for slotToCoeff transform
+    for (auto index : FindLTRotationIndicesSwitch(m_dim1CF, M, slots))
+        addRotation(index, levelsS2C);
+    addRotation(static_cast<int32_t>(slots), levelsS2C);
+
+    // Rotations for sparse packing
     if (ringDim > 2 * slots) {  // if the encoding is full, this does not execute
-        indexRotationSparse.reserve(GetMSB(ringDim) - 2 + GetMSB(slots));
         for (uint32_t i = 1; i < ringDim / 2; i <<= 1) {
-            indexRotationSparse.emplace_back(static_cast<int32_t>(i));
+            addRotation(static_cast<int32_t>(i), 0);
             if (i <= slots)
-                indexRotationSparse.emplace_back(-static_cast<int32_t>(i));
+                addRotation(-static_cast<int32_t>(i), 0);
         }
-        indexRotationS2C.insert(indexRotationS2C.end(), indexRotationSparse.begin(), indexRotationSparse.end());
     }
 
     /* FHEW to CKKS */
-    std::vector<int32_t> indexRotationHomDec;
-    std::vector<int32_t> indexRotationArgmin;
-
     if (!m_argmin || (m_argmin && m_alt)) {
-        // Compute indices for rotations for homomorphic decryption
-        indexRotationHomDec = FindLTRotationIndicesSwitch(m_dim1FC, M, m_numCtxts);
+        // Rotations for homomorphic decryption
+        for (auto index : FindLTRotationIndicesSwitch(m_dim1FC, M, m_numCtxts))
+            addRotation(index, 0);
 
         // If the linear transform is wide instead of tall, we need extra rotations
         if (m_numCtxts < n_po2) {
             uint32_t logl = lbcrypto::GetMSB(n_po2 / m_numCtxts) - 1;  // These are powers of two, so log(l) is integer
-            indexRotationHomDec.reserve(indexRotationHomDec.size() + logl);
-            for (size_t j = 1; j <= logl; ++j) {
-                indexRotationHomDec.emplace_back(m_numCtxts * (1 << (j - 1)));
-            }
+            for (size_t j = 1; j <= logl; ++j)
+                addRotation(m_numCtxts * (1 << (j - 1)), 0);
         }
         if (m_argmin) {
             // Rotations for postprocessing after a level of the binary tree
-            indexRotationArgmin.reserve(GetMSB(m_numCtxts) - 2);
-            for (uint32_t i = 1; i < m_numCtxts; i <<= 1) {
-                indexRotationArgmin.emplace_back(static_cast<int32_t>(m_numCtxts / (2 * i)));
-            }
+            for (uint32_t i = 1; i < m_numCtxts; i <<= 1)
+                addRotation(static_cast<int32_t>(m_numCtxts / (2 * i)), 0);
         }
     } else {  // argmin not in the alternative mode
-        // Compute indices for rotations for all homomorphic decryptions for the levels of the tree
-        indexRotationHomDec = FindLTRotationIndicesSwitchArgmin(M, m_numCtxts, n_po2);
+        // Rotations for all homomorphic decryptions for the levels of the tree
+        for (auto index : FindLTRotationIndicesSwitchArgmin(M, m_numCtxts, n_po2))
+            addRotation(index, 0);
 
         // Rotations for postprocessing after a level of the binary tree
-        indexRotationArgmin.reserve(GetMSB(m_numCtxts) - 1 + 2 * (GetMSB(m_numCtxts) - 1));
         for (uint32_t i = 1; i < 2 * m_numCtxts; i <<= 1) {
-            indexRotationArgmin.emplace_back(static_cast<int32_t>(m_numCtxts / (2 * i)));
-            indexRotationArgmin.emplace_back(-static_cast<int32_t>(m_numCtxts / (2 * i)));
+            addRotation(static_cast<int32_t>(m_numCtxts / (2 * i)), 0);
+            addRotation(-static_cast<int32_t>(m_numCtxts / (2 * i)), 0);
             if (i > 1) {
                 for (uint32_t j = 2 * m_numCtxts / i; j < 2 * m_numCtxts; j <<= 1)
-                    indexRotationArgmin.emplace_back(-static_cast<int32_t>(j));
+                    addRotation(-static_cast<int32_t>(j), 0);
             }
         }
     }
 
-    // Compute indices for rotations to bring back the final CKKS ciphertext encoding to slots
+    // Rotations to bring back the final CKKS ciphertext encoding to slots
     // (the radix-configured EvalPartialSumInPlace fold)
     if (ringDim > 2 * slots) {  // if the encoding is full, this does not execute
         constexpr uint32_t radix = PARTIAL_SUM_RADIX;
         const uint32_t size = ringDim / (2 * slots);
         for (uint32_t s = 1; s < size; s *= radix)
             for (uint32_t idx = slots * s; idx < slots * size && idx < radix * slots * s; idx += slots * s)
-                indexRotationHomDec.emplace_back(static_cast<int32_t>(idx));
+                addRotation(static_cast<int32_t>(idx), 0);
     }
 
-    // Combine the indices lists
-    indexRotationS2C.reserve(indexRotationS2C.size() + indexRotationHomDec.size() + indexRotationArgmin.size());
-    indexRotationS2C.insert(indexRotationS2C.end(), indexRotationHomDec.begin(), indexRotationHomDec.end());
-    indexRotationS2C.insert(indexRotationS2C.end(), indexRotationArgmin.begin(), indexRotationArgmin.end());
-
-    // Remove possible duplicates and zero
-    sort(indexRotationS2C.begin(), indexRotationS2C.end());
-    indexRotationS2C.erase(unique(indexRotationS2C.begin(), indexRotationS2C.end()), indexRotationS2C.end());
-    indexRotationS2C.erase(std::remove(indexRotationS2C.begin(), indexRotationS2C.end(), 0), indexRotationS2C.end());
-
-    auto algo = ccCKKS->GetScheme();
-
-    // the rotations used only by the SlotsToCoeffs transform are generated over S2C_TOWERS towers, the others
-    // full-size
-    const uint32_t levelsS2C = cryptoParams->GetElementParams()->GetParams().size() - S2C_TOWERS;
-    std::set<int32_t> indexRotationFullLevel(indexRotationHomDec.begin(), indexRotationHomDec.end());
-    indexRotationFullLevel.insert(indexRotationArgmin.begin(), indexRotationArgmin.end());
-    indexRotationFullLevel.insert(indexRotationSparse.begin(), indexRotationSparse.end());
-    std::vector<int32_t> indicesS2C;
-    std::vector<int32_t> indicesFull;
-    for (const auto index : indexRotationS2C) {
-        const bool s2cOnly = (indexRotationS2COnly.count(index) != 0) && (indexRotationFullLevel.count(index) == 0);
-        (s2cOnly ? indicesS2C : indicesFull).emplace_back(index);
-    }
-    auto evalKeys = algo->EvalAtIndexKeyGen(privateKey, indicesFull);
-    if (!indicesS2C.empty()) {
-        auto evalKeysS2C = algo->EvalAtIndexKeyGen(privateKey, indicesS2C, levelsS2C);
-        evalKeys->insert(evalKeysS2C->begin(), evalKeysS2C->end());
-    }
+    auto evalKeys = algo->EvalAutomorphismKeyGenAtLevels(privateKey, levelsByIndex);
 
     // Compute conjugation key (used by the SlotsToCoeffs transform only)
     auto conjKey = FHECKKSRNS::ConjugateKeyGen(privateKey, levelsS2C);

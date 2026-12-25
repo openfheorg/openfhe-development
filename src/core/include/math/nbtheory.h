@@ -501,9 +501,11 @@ template <typename IntType>
 IntType FindGeneratorCyclic(const IntType& q);
 
 /**
- * Find an automorphism index for a power-of-two cyclotomic order
- * @param i is the plaintext array index
- * @param m is the cyclotomic order
+ * Find an automorphism index for a power-of-two cyclotomic order in the BGV/BFV layout
+ * (two rows of m/4 slots): rotation by i maps to the index 5^i mod m, multiplied by m - 1
+ * (the row swap) for |i| >= m/4. Every i is accepted: 5 has order m/4 modulo m.
+ * @param i is the rotation index (positive for left, negative for right)
+ * @param m is the cyclotomic order, which must be a power of two
  * @return the automorphism index
  */
 uint32_t FindAutomorphismIndex2n(int32_t i, uint32_t m);
