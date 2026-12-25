@@ -37,6 +37,7 @@
 #define SRC_PKE_INCLUDE_CRYPTOCONTEXT_H_
 
 #include <algorithm>
+#include <cmath>
 #include <complex>
 #include <cstdint>
 #include <functional>
@@ -289,6 +290,9 @@ class CryptoContextImpl : public Serializable {
     /**
      * @brief TypeCheck makes sure that an operation between a ciphertext and a plaintext is permitted
      *
+     * The ciphertext must belong to this crypto context. The plaintext may come from another crypto context
+     * as long as its parameters are compatible (see ValidatePlaintext).
+     *
      * @param a ciphertext
      * @param b plaintext
      */
@@ -313,6 +317,11 @@ class CryptoContextImpl : public Serializable {
             ss << CALLER_INFO;
             OPENFHE_THROW(ss.str());
         }
+        if (a->GetElements().empty()) {
+            std::string errorMsg(std::string("Ciphertext has no elements") + CALLER_INFO);
+            OPENFHE_THROW(errorMsg);
+        }
+        ValidatePlaintext(b, *(a->GetElements()[0].GetParams()), callerFile, callerFunc, callerLine);
     }
 
     /**
@@ -356,6 +365,84 @@ class CryptoContextImpl : public Serializable {
             std::string errorMsg(std::string("Ciphertext was not generated with the same crypto context") +
                                  CALLER_INFO);
             OPENFHE_THROW(errorMsg);
+        }
+    }
+
+    /**
+     * @brief Throws if a plaintext is null, has no encoded element (e.g., it is the output of Decrypt) or its
+     * parameters are not compatible with this crypto context.
+     *
+     * The plaintext modulus is compared for BFV and BGV, and the scaling factor for CKKS. The ring dimension and
+     * the RNS modulus are compared for every tower of the plaintext.
+     *
+     * @param plaintext the plaintext to validate
+     * @param params element parameters of the operand the plaintext is combined with. The towers of the plaintext
+     * are compared with them, and with the element parameters of the crypto context for the towers they do not have
+     */
+    void ValidatePlaintext(ConstPlaintext& plaintext, const ParmType& params, CALLER_INFO_ARGS_HDR) const {
+        if (plaintext == nullptr) {
+            std::string errorMsg(std::string("Plaintext is nullptr") + CALLER_INFO);
+            OPENFHE_THROW(errorMsg);
+        }
+        if (!isCKKS(m_schemeId)) {
+            const auto expected = GetEncodingParams()->GetPlaintextModulus();
+            const auto actual = plaintext->GetEncodingParams()->GetPlaintextModulus();
+            if (actual != expected) {
+                std::string errorMsg(std::string("Plaintext modulus of the Plaintext [") + std::to_string(actual) +
+                                     "] does not match the expected one [" + std::to_string(expected) + "]" +
+                                     CALLER_INFO);
+                OPENFHE_THROW(errorMsg);
+            }
+        }
+        const auto& expectedTowers = params.GetParams();
+        const auto& ccTowers = GetElementParams()->GetParams();
+        const auto& towers = plaintext->GetElement<Element>().GetAllElements();
+        if (towers.empty()) {
+            std::string errorMsg(std::string("Plaintext has no encoded element") + CALLER_INFO);
+            OPENFHE_THROW(errorMsg);
+        }
+        const size_t maxTowers = std::max(expectedTowers.size(), ccTowers.size());
+        if (towers.size() > maxTowers) {
+            std::string errorMsg(std::string("Number of towers of the Plaintext [") + std::to_string(towers.size()) +
+                                 "] is larger than the maximum [" + std::to_string(maxTowers) + "]" + CALLER_INFO);
+            OPENFHE_THROW(errorMsg);
+        }
+        for (size_t i = 0; i < towers.size(); ++i) {
+            // the towers that params does not have are compared with the towers of the crypto context
+            const auto& expectedTower = (i < expectedTowers.size()) ? expectedTowers[i] : ccTowers[i];
+            if (towers[i].GetRingDimension() != expectedTower->GetRingDimension()) {
+                std::string errorMsg(std::string("Ring dimension of the Plaintext [") +
+                                     std::to_string(towers[i].GetRingDimension()) +
+                                     "] does not match the expected one [" +
+                                     std::to_string(expectedTower->GetRingDimension()) + "]" + CALLER_INFO);
+                OPENFHE_THROW(errorMsg);
+            }
+            if (towers[i].GetModulus() != expectedTower->GetModulus()) {
+                std::string errorMsg(std::string("RNS modulus of the Plaintext does not match the expected one at "
+                                                 "tower [") +
+                                     std::to_string(i) + "]" + CALLER_INFO);
+                OPENFHE_THROW(errorMsg);
+            }
+        }
+        if (isCKKS(m_schemeId)) {
+            const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersRNS>(m_params);
+            if (cryptoParams == nullptr)
+                OPENFHE_THROW("Invalid crypto parameters: expected CryptoParametersRNS");
+            // the scaling factor this crypto context gives to a plaintext with the same level and noise scale
+            // degree, see MakeCKKSPackedPlaintextInternal()
+            const uint32_t level = plaintext->GetLevel();
+            const size_t noiseScaleDeg = plaintext->GetNoiseScaleDeg();
+            const bool extLevel0 = cryptoParams->GetScalingTechnique() == FLEXIBLEAUTOEXT && level == 0;
+            const double expected = (extLevel0 && noiseScaleDeg == 2) ?
+                                            cryptoParams->GetScalingFactorRealBig(level) :
+                                            std::pow(cryptoParams->GetScalingFactorReal(level), noiseScaleDeg);
+            const double actual = plaintext->GetScalingFactor();
+            if (actual != expected) {
+                std::string errorMsg(std::string("Scaling factor of the Plaintext [") + std::to_string(actual) +
+                                     "] does not match the expected one [" + std::to_string(expected) + "]" +
+                                     CALLER_INFO);
+                OPENFHE_THROW(errorMsg);
+            }
         }
     }
 
@@ -1373,10 +1460,10 @@ class CryptoContextImpl : public Serializable {
      * @param plaintext  Plaintext to encrypt.
      * @param publicKey  Public key to use for encryption.
      * @return Encrypted ciphertext (or null on failure).
+     * @throws OpenFHEException if the plaintext is null or its parameters do not match this crypto context.
      */
     Ciphertext<Element> Encrypt(ConstPlaintext& plaintext, const PublicKey<Element>& publicKey) const {
-        if (plaintext == nullptr)
-            OPENFHE_THROW("Input plaintext is nullptr");
+        ValidatePlaintext(plaintext, *GetElementParams());
         ValidateKey(publicKey);
 
         Ciphertext<Element> ciphertext = m_scheme->Encrypt(
@@ -1401,6 +1488,7 @@ class CryptoContextImpl : public Serializable {
      * @param publicKey  Public key to use for encryption.
      * @param plaintext  Plaintext to encrypt.
      * @return Encrypted ciphertext (or null on failure).
+     * @throws OpenFHEException if the plaintext is null or its parameters do not match this crypto context.
      */
     Ciphertext<Element> Encrypt(const PublicKey<Element>& publicKey, ConstPlaintext& plaintext) const {
         return Encrypt(plaintext, publicKey);
@@ -1412,10 +1500,10 @@ class CryptoContextImpl : public Serializable {
      * @param plaintext   Plaintext to encrypt.
      * @param privateKey  Private key to use for encryption.
      * @return Encrypted ciphertext (or null on failure).
+     * @throws OpenFHEException if the plaintext is null or its parameters do not match this crypto context.
      */
     Ciphertext<Element> Encrypt(ConstPlaintext& plaintext, const PrivateKey<Element>& privateKey) const {
-        //    if (plaintext == nullptr)
-        //      OPENFHE_THROW( "Input plaintext is nullptr");
+        ValidatePlaintext(plaintext, *GetElementParams());
         ValidateKey(privateKey);
 
         Ciphertext<Element> ciphertext = m_scheme->Encrypt(
@@ -1440,6 +1528,7 @@ class CryptoContextImpl : public Serializable {
      * @param privateKey  Private key to use for encryption.
      * @param plaintext   Plaintext to encrypt.
      * @return Encrypted ciphertext (or null on failure).
+     * @throws OpenFHEException if the plaintext is null or its parameters do not match this crypto context.
      */
     Ciphertext<Element> Encrypt(const PrivateKey<Element>& privateKey, ConstPlaintext& plaintext) const {
         return Encrypt(plaintext, privateKey);
@@ -3324,6 +3413,7 @@ class CryptoContextImpl : public Serializable {
      * @param plaintext   Plaintext input vector.
      * @param batchSize   Number of slots to sum over.
      * @return Ciphertext containing the inner product.
+     * @throws OpenFHEException if the plaintext is null or its parameters do not match this crypto context.
      */
     Ciphertext<Element> EvalInnerProduct(ConstCiphertext<Element>& ciphertext, ConstPlaintext& plaintext,
                                          uint32_t batchSize) const;

@@ -39,7 +39,7 @@ In order to make this easier for the user, there are several CryptoContextFactor
 
 Streamlining and improving the process of parameter selection and CryptoContext generation is an area that is being actively worked.
 
-Anything done in OpenFHE is done through the CryptoContext. All operations are CryptoContext methods. The code only allows operations between objects that were created in the same context, and will generate an error if it finds that this is not the case.
+Anything done in OpenFHE is done through the CryptoContext. All operations are CryptoContext methods. The code only allows operations between objects that were created in the same context, and will generate an error if it finds that this is not the case. Plaintexts are the exception: they are not tied to a context object, so a plaintext is accepted whenever its parameters (plaintext modulus for BFV and BGV, scaling factor for CKKS, ring dimension and RNS moduli) match those of the context, and rejected with an error otherwise.
 
 Saving to string or disk file
 -----------------------------
