@@ -36,7 +36,6 @@
 #include <cstdint>
 #include <map>
 #include <memory>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -205,12 +204,8 @@ std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> AdvancedSHEBase<Element>::
     if (!privateKey)
         OPENFHE_THROW("Input private key is nullptr");
 
-    // get automorphism indices and convert them to a vector
-    std::set<uint32_t> indx_set{GenerateIndexListForEvalSum(privateKey)};
-    std::vector<uint32_t> indices(indx_set.begin(), indx_set.end());
-
     auto algo = privateKey->GetCryptoContext()->GetScheme();
-    return algo->EvalAutomorphismKeyGen(privateKey, indices, levels);
+    return algo->EvalAutomorphismKeyGen(privateKey, GenerateIndexListForEvalSum(privateKey), levels);
 }
 
 template <class Element>
@@ -228,7 +223,7 @@ std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> AdvancedSHEBase<Element>::
     if (!IsPowerOfTwo(m))
         OPENFHE_THROW("Matrix summation of row-vectors is not supported for arbitrary cyclotomics.");
 
-    std::set<uint32_t> rowsIndices{GenerateIndices2nComplexRows(rowSize, m)};
+    const std::vector<uint32_t> rowsIndices = GenerateIndices2nComplexRows(rowSize, m);
     indices.reserve(indices.size() + rowsIndices.size());
     indices.insert(indices.end(), rowsIndices.begin(), rowsIndices.end());
 
@@ -252,11 +247,11 @@ std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> AdvancedSHEBase<Element>::
     uint32_t batchSize = cryptoParams->GetEncodingParams()->GetBatchSize();
 
     // get indices for EvalSumCols() and merge them with the indices for EvalSum()
-    std::set<uint32_t> evalSumColsIndices = GenerateIndices2nComplexCols(batchSize, M);
-    std::set<uint32_t> evalSumIndices = GenerateIndexListForEvalSum(privateKey);
-    evalSumColsIndices.merge(evalSumIndices);
-    indices.reserve(indices.size() + evalSumColsIndices.size());
+    const std::vector<uint32_t> evalSumColsIndices = GenerateIndices2nComplexCols(batchSize, M);
+    const std::vector<uint32_t> evalSumIndices = GenerateIndexListForEvalSum(privateKey);
+    indices.reserve(indices.size() + evalSumColsIndices.size() + evalSumIndices.size());
     indices.insert(indices.end(), evalSumColsIndices.begin(), evalSumColsIndices.end());
+    indices.insert(indices.end(), evalSumIndices.begin(), evalSumIndices.end());
 
     auto algo = cc->GetScheme();
     return algo->EvalAutomorphismKeyGen(privateKey, indices, levels);
@@ -440,15 +435,15 @@ static_assert(PARTIAL_SUM_RADIX >= 2 && (PARTIAL_SUM_RADIX & (PARTIAL_SUM_RADIX 
               "PARTIAL_SUM_RADIX must be a power of two >= 2");
 
 template <class Element>
-std::set<uint32_t> AdvancedSHEBase<Element>::GenerateEvalSumIndices(uint32_t g0, uint32_t size, uint32_t m) {
+std::vector<uint32_t> AdvancedSHEBase<Element>::GenerateEvalSumIndices(uint32_t g0, uint32_t size, uint32_t m) {
     constexpr uint32_t radix = PARTIAL_SUM_RADIX;
-    std::set<uint32_t> indices;
+    std::vector<uint32_t> indices;
     uint64_t g = g0;
     for (uint32_t s = 1; s < size; s *= radix) {
         // Level automorphisms g^i = g0^(i * s) for the level's up to radix-1 rotations.
         uint64_t gi = g;
         for (uint32_t i = 1; i < radix && i * s < size; ++i) {
-            indices.insert(static_cast<uint32_t>(gi));
+            indices.emplace_back(static_cast<uint32_t>(gi));
             gi = gi * g % m;
         }
         for (uint32_t r = radix; r > 1; r >>= 1)
@@ -459,39 +454,39 @@ std::set<uint32_t> AdvancedSHEBase<Element>::GenerateEvalSumIndices(uint32_t g0,
 }
 
 template <class Element>
-std::set<uint32_t> AdvancedSHEBase<Element>::GenerateIndices_2n(uint32_t batchSize, uint32_t m) {
-    std::set<uint32_t> indices;
+std::vector<uint32_t> AdvancedSHEBase<Element>::GenerateIndices_2n(uint32_t batchSize, uint32_t m) {
+    std::vector<uint32_t> indices;
     if (batchSize > 1) {
         if (2 * batchSize < m)
             return GenerateEvalSumIndices(5, batchSize, m);
 
         indices = GenerateEvalSumIndices(5, batchSize / 2, m);
-        indices.insert(m - 1);
+        indices.emplace_back(m - 1);
     }
 
     return indices;
 }
 
 template <class Element>
-std::set<uint32_t> AdvancedSHEBase<Element>::GenerateIndices2nComplex(uint32_t batchSize, uint32_t m) {
+std::vector<uint32_t> AdvancedSHEBase<Element>::GenerateIndices2nComplex(uint32_t batchSize, uint32_t m) {
     return GenerateEvalSumIndices(5, batchSize, m);
 }
 
 template <class Element>
-std::set<uint32_t> AdvancedSHEBase<Element>::GenerateIndices2nComplexRows(uint32_t rowSize, uint32_t m) {
+std::vector<uint32_t> AdvancedSHEBase<Element>::GenerateIndices2nComplexRows(uint32_t rowSize, uint32_t m) {
     const uint32_t colSize = m / (4 * rowSize);
     const uint32_t g0 = (NativeInteger(5).ModExp(rowSize, m)).ConvertToInt<uint32_t>();
     return GenerateEvalSumIndices(g0, colSize, m);
 }
 
 template <class Element>
-std::set<uint32_t> AdvancedSHEBase<Element>::GenerateIndices2nComplexCols(uint32_t batchSize, uint32_t m) {
+std::vector<uint32_t> AdvancedSHEBase<Element>::GenerateIndices2nComplexCols(uint32_t batchSize, uint32_t m) {
     const uint32_t g0 = NativeInteger(5).ModInverse(m).ConvertToInt<uint32_t>();
     return GenerateEvalSumIndices(g0, batchSize, m);
 }
 
 template <class Element>
-std::set<uint32_t> AdvancedSHEBase<Element>::GenerateIndexListForEvalSum(const PrivateKey<Element>& privateKey) {
+std::vector<uint32_t> AdvancedSHEBase<Element>::GenerateIndexListForEvalSum(const PrivateKey<Element>& privateKey) {
     const auto cryptoParams = privateKey->GetCryptoParameters();
     const auto encodingParams = cryptoParams->GetEncodingParams();
     const auto elementParams = cryptoParams->GetElementParams();
@@ -499,7 +494,7 @@ std::set<uint32_t> AdvancedSHEBase<Element>::GenerateIndexListForEvalSum(const P
     uint32_t batchSize = encodingParams->GetBatchSize();
     uint32_t m = elementParams->GetCyclotomicOrder();
 
-    std::set<uint32_t> indices;
+    std::vector<uint32_t> indices;
     if (IsPowerOfTwo(m)) {
         auto ccInst = privateKey->GetCryptoContext();
         // CKKS Packing
@@ -510,7 +505,7 @@ std::set<uint32_t> AdvancedSHEBase<Element>::GenerateIndexListForEvalSum(const P
         auto isize = static_cast<size_t>(std::floor(std::log2(batchSize)));
         uint32_t g = encodingParams->GetPlaintextGenerator();
         for (size_t i = 0; i < isize; i++) {
-            indices.insert(g);
+            indices.emplace_back(g);
             g = (g * g) % m;
         }
     }

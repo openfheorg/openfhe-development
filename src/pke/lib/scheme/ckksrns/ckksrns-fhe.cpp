@@ -501,8 +501,9 @@ std::shared_ptr<std::map<uint32_t, EvalKey<DCRTPoly>>> FHECKKSRNS::EvalBootstrap
         const auto& keyTag = privateKey->GetKeyTag();
         auto sparseIt = m_sparseSecrets.find(keyTag);
         if (sparseIt == m_sparseSecrets.end()) {
-            const auto existing = CryptoContextImpl<DCRTPoly>::GetExistingEvalAutomorphismKeyIndices(keyTag);
-            if (existing.count(M - 2))
+            const auto& storedKeys = CryptoContextImpl<DCRTPoly>::GetAllEvalAutomorphismKeys();
+            const auto storedIt = storedKeys.find(keyTag);
+            if (storedIt != storedKeys.end() && storedIt->second->count(M - 2))
                 OPENFHE_THROW(
                         "The bootstrapping keys of this secret key were generated with a sparse secret this "
                         "context does not hold (for instance before deserialization); clear the automorphism "
@@ -545,10 +546,8 @@ std::vector<uint32_t> FHECKKSRNS::EvalBootstrapKeyMapIndices(const CryptoContext
     auto M = cc->GetCyclotomicOrder();
     slots = (slots == 0) ? M / 4 : slots;
 
-    const auto bootstrapRotationsIndices = FindBootstrapRotationIndices(cryptoParams, slots, M);
-
     std::set<uint32_t> indexList;
-    for (const auto rotationIndex : bootstrapRotationsIndices)
+    for (const auto& [rotationIndex, towers] : FindBootstrapRotationIndexTowers(cryptoParams, slots, M))
         indexList.insert(FindAutomorphismIndex2nComplex(rotationIndex, M));
 
     indexList.insert(M - 1);
@@ -2292,19 +2291,9 @@ std::map<uint32_t, uint32_t> FHECKKSRNS::FindBootstrapRotationIndexTowers(
     return towersByIndex;
 }
 
-std::vector<int32_t> FHECKKSRNS::FindBootstrapRotationIndices(
-        const std::shared_ptr<CryptoParametersCKKSRNS>& cryptoParams, uint32_t slots, uint32_t M) {
-    const auto towersByIndex = FindBootstrapRotationIndexTowers(cryptoParams, slots, M);
-    std::vector<int32_t> indices;
-    indices.reserve(towersByIndex.size());
-    for (const auto& [index, towers] : towersByIndex)
-        indices.emplace_back(index);
-    return indices;
-}
-
-// ATTN: This function is a helper methods to be called in FindBootstrapRotationIndices() and
-// FindBootstrapRotationIndexTowers() only. so it DOES NOT remove possible duplicates and automorphisms
-// corresponding to 0 and M/4. These methods completely depend on the callers to do that.
+// ATTN: This function is a helper methods to be called in FindBootstrapRotationIndexTowers() only. so it DOES NOT
+// remove possible duplicates and automorphisms corresponding to 0 and M/4. These methods completely depend on the
+// caller to do that.
 std::vector<std::pair<uint32_t, uint32_t>> FHECKKSRNS::FindLinearTransformRotationIndices(uint32_t slots, uint32_t M) {
     const auto& p = GetBootPrecom(slots);
     const uint32_t g = (p.m_paramsEnc.g == 0) ? std::ceil(std::sqrt(slots)) : p.m_paramsEnc.g;
@@ -2330,9 +2319,9 @@ std::vector<std::pair<uint32_t, uint32_t>> FHECKKSRNS::FindLinearTransformRotati
     return indexList;
 }
 
-// ATTN: This function is a helper methods to be called in FindBootstrapRotationIndices() and
-// FindBootstrapRotationIndexTowers() only. so it DOES NOT remove possible duplicates and automorphisms
-// corresponding to 0 and M/4. These methods completely depend on the callers to do that.
+// ATTN: This function is a helper methods to be called in FindBootstrapRotationIndexTowers() only. so it DOES NOT
+// remove possible duplicates and automorphisms corresponding to 0 and M/4. These methods completely depend on the
+// caller to do that.
 std::vector<std::pair<uint32_t, uint32_t>> FHECKKSRNS::FindCoeffsToSlotsRotationIndices(uint32_t slots, uint32_t M) {
     const auto& p = GetBootPrecom(slots).m_paramsEnc;
 
@@ -2381,9 +2370,9 @@ std::vector<std::pair<uint32_t, uint32_t>> FHECKKSRNS::FindCoeffsToSlotsRotation
     return indexList;
 }
 
-// ATTN: This function is a helper methods to be called in FindBootstrapRotationIndices() and
-// FindBootstrapRotationIndexTowers() only. so it DOES NOT remove possible duplicates and automorphisms
-// corresponding to 0 and M/4. These methods completely depend on the callers to do that.
+// ATTN: This function is a helper methods to be called in FindBootstrapRotationIndexTowers() only. so it DOES NOT
+// remove possible duplicates and automorphisms corresponding to 0 and M/4. These methods completely depend on the
+// caller to do that.
 std::vector<std::pair<uint32_t, uint32_t>> FHECKKSRNS::FindSlotsToCoeffsRotationIndices(uint32_t slots, uint32_t M) {
     const auto& p = GetBootPrecom(slots).m_paramsDec;
 

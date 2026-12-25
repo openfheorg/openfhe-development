@@ -35,7 +35,6 @@
 #include <cstdint>
 #include <map>
 #include <memory>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -353,15 +352,21 @@ std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> LeveledSHEBase<Element>::E
 
     // Do not generate duplicate keys that have been already generated and added to the static storage (map).
     // An existing key is reused only if it has at least as many towers as the requested key.
-    std::map<uint32_t, std::set<uint32_t>> indicesByLevels;
-    for (const auto& [index, levels] : levelsByIndex)
-        indicesByLevels[levels].insert(index);
+    const auto& storedKeys = CryptoContextImpl<Element>::GetAllEvalAutomorphismKeys();
+    const auto storedIt = storedKeys.find(privateKey->GetKeyTag());
+    std::map<uint32_t, uint32_t> numTowersByLevels;
     std::vector<std::pair<uint32_t, uint32_t>> newIndices;
-    for (const auto& [levels, indices] : indicesByLevels) {
-        const uint32_t numTowers = cc->GetScheme()->GetNumEvalKeyTowers(privateKey->GetCryptoParameters(), levels);
-        for (auto index :
-             CryptoContextImpl<Element>::GetEvalAutomorphismNoKeyIndices(privateKey->GetKeyTag(), indices, numTowers))
-            newIndices.emplace_back(index, levels);
+    for (const auto& [index, levels] : levelsByIndex) {
+        const auto [towersIt, isNew] = numTowersByLevels.try_emplace(levels);
+        if (isNew)
+            towersIt->second = cc->GetScheme()->GetNumEvalKeyTowers(privateKey->GetCryptoParameters(), levels);
+        if (storedIt != storedKeys.end()) {
+            const auto keyIt = storedIt->second->find(index);
+            if (keyIt != storedIt->second->end() &&
+                keyIt->second->GetAVector()[0].GetNumOfElements() >= towersIt->second)
+                continue;
+        }
+        newIndices.emplace_back(index, levels);
     }
 
     // we already have checks on higher level?

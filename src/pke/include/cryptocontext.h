@@ -4693,14 +4693,6 @@ class CryptoContextImpl : public Serializable {
      */
     static std::set<uint32_t> GetExistingEvalAutomorphismKeyIndices(const std::string& keyTag);
 
-    /**
-     * @brief Compares two sets and returns unique values from the second set.
-     * @param oldValues   First set to compare against.
-     * @param newValues   Second set to extract unique values from.
-     * @return Set of values present in newValues but not in oldValues.
-     */
-    static std::set<uint32_t> GetUniqueValues(const std::set<uint32_t>& oldValues, const std::set<uint32_t>& newValues);
-
     template <class Archive>
     void save(Archive& ar, std::uint32_t const version) const {
         ar(cereal::make_nvp("cc", m_params));

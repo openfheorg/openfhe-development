@@ -256,15 +256,15 @@ std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> CryptoContextImpl<Element>
             CryptoContextImpl<Element>::GetEvalAutomorphismKeyMapPtr(keyTag);
 
     // create a return map if specific indices are provided
-    std::map<uint32_t, EvalKey<Element>> retMap;
+    auto retMap = std::make_shared<std::map<uint32_t, EvalKey<Element>>>();
     for (uint32_t indx : indexList) {
         const auto it = keyMap->find(indx);
         if (it == keyMap->end()) {
             OPENFHE_THROW("Key is not generated for index [" + std::to_string(indx) + "] and keyTag [" + keyTag + "]");
         }
-        retMap.emplace(indx, it->second);
+        retMap->emplace(indx, it->second);
     }
-    return std::make_shared<std::map<uint32_t, EvalKey<Element>>>(retMap);
+    return retMap;
 }
 
 template <typename Element>
@@ -376,15 +376,6 @@ std::set<uint32_t> CryptoContextImpl<Element>::GetEvalAutomorphismNoKeyIndices(c
             indicesToGenerate.insert(indx);
     }
     return indicesToGenerate;
-}
-
-template <typename Element>
-std::set<uint32_t> CryptoContextImpl<Element>::GetUniqueValues(const std::set<uint32_t>& oldValues,
-                                                               const std::set<uint32_t>& newValues) {
-    std::set<uint32_t> newUniqueValues;
-    std::set_difference(newValues.begin(), newValues.end(), oldValues.begin(), oldValues.end(),
-                        std::inserter(newUniqueValues, newUniqueValues.begin()));
-    return newUniqueValues;
 }
 
 template <typename Element>

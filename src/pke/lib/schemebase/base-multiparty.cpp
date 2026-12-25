@@ -222,9 +222,8 @@ template <class Element>
 std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> MultipartyBase<Element>::MultiEvalSumKeyGen(
         const PrivateKey<Element> privateKey,
         const std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> evalKeyMap) const {
-    const std::set<uint32_t> indexSet{AdvancedSHEBase<Element>::GenerateIndexListForEvalSum(privateKey)};
-    std::vector<uint32_t> indices(indexSet.begin(), indexSet.end());
-    return MultiEvalAutomorphismKeyGen(privateKey, evalKeyMap, indices);
+    return MultiEvalAutomorphismKeyGen(privateKey, evalKeyMap,
+                                       AdvancedSHEBase<Element>::GenerateIndexListForEvalSum(privateKey));
 }
 
 template <class Element>
