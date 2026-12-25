@@ -82,8 +82,6 @@ class StringEncoding : public PlaintextImpl {
     // TODO provide wide-character version (for unicode); right now this class
     // only supports strings of 7-bit ASCII characters
 
-    ~StringEncoding() override = default;
-
     /**
      * GetStringValue
      * @return the un-encoded string

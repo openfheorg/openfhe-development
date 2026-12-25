@@ -218,9 +218,9 @@ class FHECKKSRNS : public FHERNS {
      * @param BTSlotsEncoding true to select the slots-encoding variant (EvalBootstrapStCFirst), in which the
      * approximate modular reduction is applied to the message values themselves; false for the regular variant
      */
-    void EvalBootstrapSetup(const CryptoContextImpl<DCRTPoly>& cc, std::vector<uint32_t> levelBudget,
-                            std::vector<uint32_t> dim1, uint32_t slots, uint32_t correctionFactor, bool precompute,
-                            bool BTSlotsEncoding) override;
+    void EvalBootstrapSetup(const CryptoContextImpl<DCRTPoly>& cc, const std::vector<uint32_t>& levelBudget,
+                            const std::vector<uint32_t>& dim1, uint32_t slots, uint32_t correctionFactor,
+                            bool precompute, bool BTSlotsEncoding) override;
 
     std::shared_ptr<std::map<uint32_t, EvalKey<DCRTPoly>>> EvalBootstrapKeyGen(const PrivateKey<DCRTPoly> privateKey,
                                                                                uint32_t slots) override;

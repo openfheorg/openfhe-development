@@ -127,8 +127,6 @@ class CoefPackedEncoding : public PlaintextImpl {
                        SCHEME schemeId = SCHEME::INVALID_SCHEME)
         : PlaintextImpl(vp, ep, COEF_PACKED_ENCODING, schemeId), m_value(coeffs) {}
 
-    ~CoefPackedEncoding() override = default;
-
     /**
      * GetCoefPackedValue
      * @return the un-encoded integer vector

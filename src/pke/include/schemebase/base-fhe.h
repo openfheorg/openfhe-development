@@ -105,8 +105,8 @@ class FHEBase {
      * @param BTSlotsEncoding - flag specifying whether the approximate modular reduction happens over the message
      * being in slots or coefficients.
      */
-    virtual void EvalBootstrapSetup(const CryptoContextImpl<Element>& cc, std::vector<uint32_t> levelBudget,
-                                    std::vector<uint32_t> dim1, uint32_t slots, uint32_t correctionFactor,
+    virtual void EvalBootstrapSetup(const CryptoContextImpl<Element>& cc, const std::vector<uint32_t>& levelBudget,
+                                    const std::vector<uint32_t>& dim1, uint32_t slots, uint32_t correctionFactor,
                                     bool precompute, bool BTSlotsEncoding) {
         OPENFHE_THROW(NOT_SUPPORTED_SIMPLE_ERROR);
     }

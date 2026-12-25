@@ -100,6 +100,13 @@ int64_t BFVrnsInnerProduct(const std::vector<int64_t> testVec) {
     auto finalResult = cc->EvalInnerProduct(ct1, ct1, batchSize);
     lbcrypto::Plaintext res;
     cc->Decrypt(keys.secretKey, finalResult, &res);
+
+    lbcrypto::Plaintext resPlain;
+    cc->Decrypt(keys.secretKey, cc->EvalInnerProduct(ct1, plaintext1, batchSize), &resPlain);
+    EXPECT_EQ(resPlain->GetPackedValue()[0], res->GetPackedValue()[0]) << "ciphertext-plaintext";
+    cc->Decrypt(keys.secretKey, cc->EvalInnerProduct(plaintext1, ct1, batchSize), &resPlain);
+    EXPECT_EQ(resPlain->GetPackedValue()[0], res->GetPackedValue()[0]) << "plaintext-ciphertext";
+
     return res->GetPackedValue()[0];
 }
 

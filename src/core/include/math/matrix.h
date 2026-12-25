@@ -174,12 +174,38 @@ class Matrix : public Serializable {
     }
 
     /**
-     * Assignment operator
+     * Move constructor
+     *
+     * @param other the matrix object to be moved; it is left empty (0 x 0)
+     */
+    Matrix(Matrix<Element>&& other) noexcept
+        : m_data(std::move(other.m_data)),
+          m_rows(std::exchange(other.m_rows, 0)),
+          m_cols(std::exchange(other.m_cols, 0)),
+          m_allocZero(std::move(other.m_allocZero)) {}
+
+    /**
+     * Assignment operator; the zero allocator of this matrix is kept
      *
      * @param other the matrix object whose values are to be copied
      * @return the resulting matrix
      */
     Matrix<Element>& operator=(const Matrix<Element>& other);
+
+    /**
+     * Move assignment operator; the zero allocator of this matrix is kept
+     *
+     * @param other the matrix object whose values are to be moved; it is left empty (0 x 0)
+     * @return the resulting matrix
+     */
+    Matrix<Element>& operator=(Matrix<Element>&& other) noexcept {
+        if (this != &other) {
+            m_data = std::move(other.m_data);
+            m_rows = std::exchange(other.m_rows, 0);
+            m_cols = std::exchange(other.m_cols, 0);
+        }
+        return *this;
+    }
 
     /**
      * In-place change of the current matrix to a matrix of all ones
