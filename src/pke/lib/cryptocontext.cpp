@@ -457,7 +457,8 @@ Ciphertext<Element> CryptoContextImpl<Element>::EvalMerge(
     if (0 == ciphertextVector.size())
         OPENFHE_THROW("Input ciphertext vector is empty");
     ValidateCiphertext(ciphertextVector[0]);
-    auto evalAutomorphismKeys = CryptoContextImpl<Element>::GetEvalAutomorphismKeyMap(ciphertextVector[0]->GetKeyTag());
+    const auto& evalAutomorphismKeys =
+            CryptoContextImpl<Element>::GetEvalAutomorphismKeyMap(ciphertextVector[0]->GetKeyTag());
     return m_scheme->EvalMerge(ciphertextVector, evalAutomorphismKeys);
 }
 

@@ -2640,7 +2640,7 @@ class CryptoContextImpl : public Serializable {
     Ciphertext<Element> EvalRotate(ConstCiphertext<Element>& ciphertext, int32_t index) const {
         ValidateCiphertext(ciphertext);
 
-        auto evalKeyMap = CryptoContextImpl<Element>::GetEvalAutomorphismKeyMap(ciphertext->GetKeyTag());
+        const auto& evalKeyMap = CryptoContextImpl<Element>::GetEvalAutomorphismKeyMap(ciphertext->GetKeyTag());
         return m_scheme->EvalAtIndex(ciphertext, index, evalKeyMap);
     }
 
@@ -2746,7 +2746,7 @@ class CryptoContextImpl : public Serializable {
      */
     Ciphertext<Element> EvalFastRotationExt(ConstCiphertext<Element>& ciphertext, int32_t index,
                                             const std::shared_ptr<std::vector<Element>> digits, bool addFirst) const {
-        auto evalKeyMap = CryptoContextImpl<Element>::GetEvalAutomorphismKeyMap(ciphertext->GetKeyTag());
+        const auto& evalKeyMap = CryptoContextImpl<Element>::GetEvalAutomorphismKeyMap(ciphertext->GetKeyTag());
         return m_scheme->EvalFastRotationExt(ciphertext, index, digits, addFirst, evalKeyMap);
     }
 

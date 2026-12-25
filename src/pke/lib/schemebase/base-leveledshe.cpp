@@ -502,7 +502,7 @@ Ciphertext<Element> LeveledSHEBase<Element>::EvalFastRotation(
 
     uint32_t autoIndex = FindAutomorphismIndex(index, m);
     const auto cc = ciphertext->GetCryptoContext();
-    auto evalKeyMap = cc->GetEvalAutomorphismKeyMap(ciphertext->GetKeyTag());
+    const auto& evalKeyMap = cc->GetEvalAutomorphismKeyMap(ciphertext->GetKeyTag());
     auto evalKeyIterator = evalKeyMap.find(autoIndex);
     if (evalKeyIterator == evalKeyMap.end())
         OPENFHE_THROW("EvalKey for index [" + std::to_string(autoIndex) + "] is not found.");

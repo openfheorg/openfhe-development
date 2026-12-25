@@ -223,7 +223,7 @@ EvalKey<DCRTPoly> FHECKKSRNS::GetGiantStepRotation(ConstCiphertext<DCRTPoly> ct,
     const uint32_t M = cc->GetCyclotomicOrder();
     const uint32_t N = cc->GetRingDimension();
     autoIndex = FindAutomorphismIndex2nComplex(stride, M);
-    auto evalKeyMap = cc->GetEvalAutomorphismKeyMap(ct->GetKeyTag());
+    const auto& evalKeyMap = cc->GetEvalAutomorphismKeyMap(ct->GetKeyTag());
     auto evalKeyIt = evalKeyMap.find(autoIndex);
     if (evalKeyIt == evalKeyMap.end())
         OPENFHE_THROW("EvalKey for index [" + std::to_string(autoIndex) + "] is not found.");
@@ -775,7 +775,7 @@ void FHECKKSRNS::EvalPartialSumRadix2InPlaceCore(Ciphertext<DCRTPoly>& ct, uint3
         return;
     }
 
-    auto evalKeyMap = cc->GetEvalAutomorphismKeyMap(ct->GetKeyTag());
+    const auto& evalKeyMap = cc->GetEvalAutomorphismKeyMap(ct->GetKeyTag());
 
     std::vector<DCRTPoly>& cv = ct->GetElements();
     const auto paramsQl = cv[0].GetParams();
@@ -852,7 +852,7 @@ void FHECKKSRNS::EvalPartialSumInPlaceCore(Ciphertext<DCRTPoly>& ct, uint32_t st
         return;
     }
 
-    auto evalKeyMap = cc->GetEvalAutomorphismKeyMap(ct->GetKeyTag());
+    const auto& evalKeyMap = cc->GetEvalAutomorphismKeyMap(ct->GetKeyTag());
 
     std::vector<DCRTPoly>& cv = ct->GetElements();
     const auto paramsQl = cv[0].GetParams();
