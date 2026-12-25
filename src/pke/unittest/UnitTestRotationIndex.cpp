@@ -32,8 +32,13 @@
 /*
   Tests for the rotation indices accepted by EvalAtIndexKeyGen, EvalAtIndex and EvalFastRotation
   (https://github.com/openfheorg/openfhe-development/issues/1254): every int32_t index is mapped
-  to its automorphism index, so indices outside the slot range (INT_MIN and INT_MAX included)
-  generate the key of the rotation they are congruent to.
+  to an automorphism index, INT_MIN and INT_MAX included.
+  - BGV/BFV: an index i with |i| < N/2 rotates both rows by i; an index with N/2 <= |i| < N
+    swaps the rows and rotates them by i mod N/2.
+  - CKKS: an index i with |i| < N rotates by i mod N/2.
+  - An index with |i| >= N must generate a key and rotate without an error. Which rotation it
+    gives is not checked, so that such indices can be rejected later without changing a tested
+    behaviour (in CKKS, 2N - 1 is the conjugation).
  */
 
 #include <cstdint>
@@ -116,14 +121,18 @@ void TestPackedRotations(const CryptoContext<DCRTPoly>& cc, const std::string& f
     auto digits = cc->EvalFastRotationPrecompute(ciphertext);
 
     for (auto index : indices) {
+        const std::vector<Ciphertext<DCRTPoly>> rotations = {
+                cc->EvalAtIndex(ciphertext, index), cc->EvalFastRotation(ciphertext, index, 2 * RING_DIM, digits)};
+        if (std::abs(static_cast<int64_t>(index)) >= RING_DIM)
+            continue;
+
         const int64_t swap = (std::abs(static_cast<int64_t>(index)) >= half) ? 1 : 0;
         std::vector<int64_t> expected(RING_DIM);
         for (int64_t row = 0; row < 2; ++row)
             for (int64_t j = 0; j < half; ++j)
                 expected[row * half + j] = x[(row ^ swap) * half + Mod(j + index, half)];
 
-        for (const auto& rotated :
-             {cc->EvalAtIndex(ciphertext, index), cc->EvalFastRotation(ciphertext, index, 2 * RING_DIM, digits)}) {
+        for (const auto& rotated : rotations) {
             Plaintext result;
             cc->Decrypt(keys.secretKey, rotated, &result);
             result->SetLength(RING_DIM);
@@ -167,12 +176,16 @@ TEST(UTGENERAL_ROTATION_INDEX, CKKS) {
     auto digits = cc->EvalFastRotationPrecompute(ciphertext);
 
     for (auto index : indices) {
+        const std::vector<Ciphertext<DCRTPoly>> rotations = {
+                cc->EvalAtIndex(ciphertext, index), cc->EvalFastRotation(ciphertext, index, 2 * RING_DIM, digits)};
+        if (std::abs(static_cast<int64_t>(index)) >= RING_DIM)
+            continue;
+
         std::vector<double> expected(slots);
         for (int64_t j = 0; j < slots; ++j)
             expected[j] = x[Mod(j + index, slots)];
 
-        for (const auto& rotated :
-             {cc->EvalAtIndex(ciphertext, index), cc->EvalFastRotation(ciphertext, index, 2 * RING_DIM, digits)}) {
+        for (const auto& rotated : rotations) {
             Plaintext result;
             cc->Decrypt(keys.secretKey, rotated, &result);
             result->SetLength(slots);

@@ -379,6 +379,15 @@ std::set<uint32_t> CryptoContextImpl<Element>::GetEvalAutomorphismNoKeyIndices(c
 }
 
 template <typename Element>
+std::set<uint32_t> CryptoContextImpl<Element>::GetUniqueValues(const std::set<uint32_t>& oldValues,
+                                                               const std::set<uint32_t>& newValues) {
+    std::set<uint32_t> newUniqueValues;
+    std::set_difference(newValues.begin(), newValues.end(), oldValues.begin(), oldValues.end(),
+                        std::inserter(newUniqueValues, newUniqueValues.begin()));
+    return newUniqueValues;
+}
+
+template <typename Element>
 void CryptoContextImpl<Element>::InsertEvalAutomorphismKey(
         const std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> mapToInsert, const std::string& keyTag) {
     // check if the map is empty
