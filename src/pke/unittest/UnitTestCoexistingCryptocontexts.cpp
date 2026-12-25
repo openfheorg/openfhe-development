@@ -336,9 +336,10 @@ TEST_F(UTGENERAL_CRYPTOCONTEXTS, plaintext_from_mismatched_bfv_context) {
     }
 }
 
+// FIXEDMANUAL and FIXEDAUTO give the same RNS moduli and the same scaling factor
 TEST_F(UTGENERAL_CRYPTOCONTEXTS, plaintext_from_compatible_context) {
     auto cc1 = GenerateCKKSContext(2, SCALE, 1 << 10, FIXEDMANUAL);
-    auto cc2 = GenerateCKKSContext(2, SCALE, 1 << 10, AUTO_SCALTECH);
+    auto cc2 = GenerateCKKSContext(2, SCALE, 1 << 10, FIXEDAUTO);
     ASSERT_NE(cc1, cc2);
     ASSERT_EQ(*cc1->GetElementParams(), *cc2->GetElementParams());
 
@@ -354,6 +355,89 @@ TEST_F(UTGENERAL_CRYPTOCONTEXTS, plaintext_from_compatible_context) {
     cc1->Decrypt(keyPair.secretKey, cc1->EvalMult(ctxt, ptxt), &result);
     result->SetLength(4);
     EXPECT_TRUE(checkEquality(std::vector<double>{1, 4, 9, 16}, result->GetRealPackedValue(), epsilon));
+}
+
+#if NATIVEINT != 128
+// FIXEDMANUAL and FLEXIBLEAUTO give the same RNS moduli but different scaling factors
+TEST_F(UTGENERAL_CRYPTOCONTEXTS, plaintext_with_mismatched_scaling_factor) {
+    auto cc1 = GenerateCKKSContext(2, SCALE, 1 << 10, FIXEDMANUAL);
+    auto cc2 = GenerateCKKSContext(2, SCALE, 1 << 10, FLEXIBLEAUTO);
+    ASSERT_EQ(*cc1->GetElementParams(), *cc2->GetElementParams());
+    ASSERT_NE(MakeTestCKKSPlaintext(cc1)->GetScalingFactor(), MakeTestCKKSPlaintext(cc2)->GetScalingFactor());
+
+    ExpectPlaintextRejected(cc1, MakeTestCKKSPlaintext, cc2);
+    ExpectPlaintextRejected(cc2, MakeTestCKKSPlaintext, cc1);
+}
+#endif
+
+// the towers that the ciphertext has dropped are compared with the towers of the crypto context
+TEST_F(UTGENERAL_CRYPTOCONTEXTS, mismatched_plaintext_and_low_level_ciphertext) {
+    auto cc = GenerateCKKSContext(3, SCALE, 1 << 10, FIXEDMANUAL);
+    auto ccOther = GenerateCKKSContext(1, SCALE, 1 << 10, FIXEDMANUAL);
+    const auto& towers = cc->GetElementParams()->GetParams();
+    const auto& towersOther = ccOther->GetElementParams()->GetParams();
+    ASSERT_EQ(towers[0]->GetModulus(), towersOther[0]->GetModulus());
+    ASSERT_NE(towers[1]->GetModulus(), towersOther[1]->GetModulus());
+
+    auto keyPair = cc->KeyGen();
+    auto ctxt = cc->Compress(cc->Encrypt(keyPair.publicKey, MakeTestCKKSPlaintext(cc)), 1);
+    auto ptxt = MakeTestCKKSPlaintext(ccOther);
+    EXPECT_THROW(cc->EvalAdd(ctxt, ptxt), OpenFHEException);
+    EXPECT_THROW(cc->EvalMult(ctxt, ptxt), OpenFHEException);
+
+    // a plaintext of the same crypto context with more towers than the ciphertext is still accepted
+    auto ptxtSame = MakeTestCKKSPlaintext(cc);
+    Plaintext result;
+    cc->Decrypt(keyPair.secretKey, cc->EvalAdd(ctxt, ptxtSame), &result);
+    result->SetLength(4);
+    EXPECT_TRUE(checkEquality(std::vector<double>{2, 4, 6, 8}, result->GetRealPackedValue(), 0.0000001));
+}
+
+// a decrypted plaintext has no encoded element and cannot be used as an operand
+TEST_F(UTGENERAL_CRYPTOCONTEXTS, plaintext_without_encoded_element) {
+    auto expectNoElement = [](const std::string& name, auto op) {
+        try {
+            op();
+            ADD_FAILURE() << name << " did not throw";
+        } catch (const OpenFHEException& e) {
+            EXPECT_NE(std::string(e.what()).find("Plaintext has no encoded element"), std::string::npos)
+                    << name << ": " << e.what();
+        }
+    };
+    auto check = [&](const CryptoContext<DCRTPoly>& cc, const Plaintext& ptxt) {
+        auto keyPair = cc->KeyGen();
+        auto ctxt = cc->Encrypt(keyPair.publicKey, ptxt);
+        Plaintext decrypted;
+        cc->Decrypt(keyPair.secretKey, ctxt, &decrypted);
+        expectNoElement("EvalAdd", [&] { cc->EvalAdd(ctxt, decrypted); });
+        expectNoElement("EvalMult", [&] { cc->EvalMult(ctxt, decrypted); });
+        expectNoElement("Encrypt", [&] { cc->Encrypt(keyPair.publicKey, decrypted); });
+    };
+    {
+        SCOPED_TRACE("CKKS");
+        auto cc = GenerateCKKSContext(2, SCALE, 1 << 10, FIXEDMANUAL);
+        check(cc, MakeTestCKKSPlaintext(cc));
+    }
+    {
+        SCOPED_TRACE("BGV");
+        auto cc = GenerateBGVContext(65537);
+        check(cc, MakeTestPackedPlaintext(cc));
+    }
+    {
+        SCOPED_TRACE("BFV");
+        auto cc = GenerateBFVContext(1 << 10, 65537);
+        cc->Enable(LEVELEDSHE);
+        check(cc, MakeTestPackedPlaintext(cc));
+    }
+}
+
+TEST_F(UTGENERAL_CRYPTOCONTEXTS, plaintext_and_ciphertext_without_elements) {
+    auto cc = GenerateCKKSContext(2, SCALE, 1 << 10, FIXEDMANUAL);
+    auto ptxt = MakeTestCKKSPlaintext(cc);
+    Ciphertext<DCRTPoly> ctxt = std::make_shared<CiphertextImpl<DCRTPoly>>(cc);
+    ctxt->SetEncodingType(ptxt->GetEncodingType());
+    EXPECT_THROW(cc->EvalAdd(ctxt, ptxt), OpenFHEException);
+    EXPECT_THROW(cc->EvalMult(ctxt, ptxt), OpenFHEException);
 }
 
 TEST_F(UTGENERAL_CRYPTOCONTEXTS, plaintext_at_different_level) {
