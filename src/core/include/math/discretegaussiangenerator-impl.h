@@ -40,7 +40,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <memory>
 #include <random>
 #include <string>
@@ -107,12 +106,9 @@ int64_t DiscreteGaussianGeneratorImpl<VecType>::GenerateInt(PRNG& g) const {
 
 template <typename VecType>
 int64_t DiscreteGaussianGeneratorImpl<VecType>::InversionSample(uint32_t w0, uint32_t w1) const {
-    static_assert(PRNG::min() == 0 && PRNG::max() == std::numeric_limits<uint32_t>::max(),
-                  "PRNG words must be uniform over all 32-bit values");
     // we need to use the binary uniform generator rather than regular continuous
     // distribution; see DG14 for details
-    const double u{(static_cast<double>(w1) * 0x1p32 + static_cast<double>(w0)) * 0x1p-64};
-    const double seed{std::min(u, LARGEST_BELOW_ONE) - 0.5};
+    const double seed{PseudoRandomNumberGenerator::UniformDouble(w0, w1) - 0.5};
     const double tmp{std::abs(seed) - m_a / 2};
     const size_t head{std::min(m_vals.size(), HEAD_SIZE)};
     size_t below{0};
@@ -174,12 +170,12 @@ typename VecType::Integer DiscreteGaussianGeneratorImpl<VecType>::GenerateIntege
     double t = std::log2(n) * stddev;
 
     std::uniform_int_distribution<int32_t> uniform_int(std::floor(mean - t), std::ceil(mean + t));
-    std::uniform_real_distribution<double> uniform_real(0.0, 1.0);
 
     int32_t x;
     do {
         x = uniform_int(PseudoRandomNumberGenerator::GetPRNG());
-    } while (uniform_real(PseudoRandomNumberGenerator::GetPRNG()) > UnnormalizedGaussianPDF(mean, stddev, x));
+    } while (PseudoRandomNumberGenerator::UniformDouble(PseudoRandomNumberGenerator::GetPRNG()) >
+             UnnormalizedGaussianPDF(mean, stddev, x));
 
     if (x < 0)
         return modulus - typename VecType::Integer(-x);
@@ -196,7 +192,6 @@ int32_t DiscreteGaussianGeneratorImpl<VecType>::GenerateInteger(double mean, dou
     // this representation of log_2 is used for Visual Studio
     double t = std::log2(n) * stddev;
     std::uniform_int_distribution<int32_t> uniform_int(std::floor(mean - t), std::ceil(mean + t));
-    std::uniform_real_distribution<double> uniform_real(0.0, 1.0);
 
     double sigmaFactor = 1 / (-2. * stddev * stddev);
     uint32_t count = 0;
@@ -208,7 +203,7 @@ int32_t DiscreteGaussianGeneratorImpl<VecType>::GenerateInteger(double mean, dou
         //  pick random int
         x = uniform_int(PseudoRandomNumberGenerator::GetPRNG());
         //  roll the uniform dice
-        auto dice = uniform_real(PseudoRandomNumberGenerator::GetPRNG());
+        auto dice = PseudoRandomNumberGenerator::UniformDouble(PseudoRandomNumberGenerator::GetPRNG());
         //  check if dice land below pdf
         flagSuccess = (dice <= UnnormalizedGaussianPDFOptimized(mean, sigmaFactor, x));
         if (++count > limit)
@@ -283,20 +278,19 @@ int32_t DiscreteGaussianGeneratorImpl<VecType>::AlgorithmG(PRNG& g) {
 // enough precision is encountered, call the double-precision algorithm
 template <typename VecType>
 bool DiscreteGaussianGeneratorImpl<VecType>::AlgorithmH(PRNG& g) {
-    std::uniform_real_distribution<float> dist(0, 1);
     float h_a, h_b;
-    h_a = dist(g);
+    h_a = PseudoRandomNumberGenerator::UniformFloat(g);
 
     // less than the half
     if (h_a > 0.5)
         return true;
     if (h_a < 0.5) {
         for (;;) {
-            h_b = dist(g);
+            h_b = PseudoRandomNumberGenerator::UniformFloat(g);
             if (h_b > h_a)
                 return false;
             else if (h_b < h_a)
-                h_a = dist(g);
+                h_a = PseudoRandomNumberGenerator::UniformFloat(g);
             else  // numbers are equal - need higher precision
                 return AlgorithmHDouble(g);
             if (h_a > h_b)
@@ -311,18 +305,17 @@ bool DiscreteGaussianGeneratorImpl<VecType>::AlgorithmH(PRNG& g) {
 
 template <typename VecType>
 bool DiscreteGaussianGeneratorImpl<VecType>::AlgorithmHDouble(PRNG& g) {
-    std::uniform_real_distribution<double> dist(0, 1);
     double h_a, h_b;
-    h_a = dist(g);
+    h_a = PseudoRandomNumberGenerator::UniformDouble(g);
     // less than the half
     if (!(h_a < 0.5))
         return true;
     for (;;) {
-        h_b = dist(g);
+        h_b = PseudoRandomNumberGenerator::UniformDouble(g);
         if (!(h_b < h_a))
             return false;
         else
-            h_a = dist(g);
+            h_a = PseudoRandomNumberGenerator::UniformDouble(g);
         if (!(h_a < h_b))
             return true;
     }
@@ -330,19 +323,17 @@ bool DiscreteGaussianGeneratorImpl<VecType>::AlgorithmHDouble(PRNG& g) {
 
 template <typename VecType>
 bool DiscreteGaussianGeneratorImpl<VecType>::AlgorithmB(PRNG& g, int32_t k, double x) {
-    std::uniform_real_distribution<float> dist(0.0, 1.0);
-
     float y = x;
     int32_t n = 0, m = 2 * k + 2;
     float z, r;
     float rTemp;
 
     for (;; ++n) {
-        z = dist(g);
+        z = PseudoRandomNumberGenerator::UniformFloat(g);
         if (z > y) {
             break;
         } else if (z < y) {
-            r = dist(g);
+            r = PseudoRandomNumberGenerator::UniformFloat(g);
             rTemp = (2 * k + x) / m;
             if (r > rTemp)
                 break;
@@ -360,17 +351,15 @@ bool DiscreteGaussianGeneratorImpl<VecType>::AlgorithmB(PRNG& g, int32_t k, doub
 
 template <typename VecType>
 bool DiscreteGaussianGeneratorImpl<VecType>::AlgorithmBDouble(PRNG& g, int32_t k, double x) {
-    std::uniform_real_distribution<double> dist(0.0, 1.0);
-
     double y = x;
     int32_t n = 0, m = 2 * k + 2;
     double z, r;
 
     for (;; ++n) {
-        z = dist(g);
+        z = PseudoRandomNumberGenerator::UniformDouble(g);
         if (!(z < y))
             break;
-        r = dist(g);
+        r = PseudoRandomNumberGenerator::UniformDouble(g);
         if (!(r < (2 * k + x) / m))
             break;
         y = z;

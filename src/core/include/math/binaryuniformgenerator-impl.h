@@ -38,7 +38,6 @@
 #define SRC_CORE_INCLUDE_MATH_BINARYUNIFORMGENERATOR_IMPL_H_
 
 #include <cstdint>
-#include <random>
 
 #include "math/binaryuniformgenerator.h"
 #include "utils/inttypes.h"
@@ -47,7 +46,7 @@ namespace lbcrypto {
 
 template <typename VecType>
 typename VecType::Integer BinaryUniformGeneratorImpl<VecType>::GenerateInteger() const {
-    return m_distribution(PseudoRandomNumberGenerator::GetPRNG()) ? 1 : 0;
+    return PseudoRandomNumberGenerator::UniformDouble(PseudoRandomNumberGenerator::GetPRNG()) < 0.5 ? 1 : 0;
 }
 
 template <typename VecType>

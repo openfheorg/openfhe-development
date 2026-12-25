@@ -37,6 +37,9 @@
 #ifndef SRC_CORE_INCLUDE_MATH_DISTRIBUTIONGENERATOR_H_
 #define SRC_CORE_INCLUDE_MATH_DISTRIBUTIONGENERATOR_H_
 
+#include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 
@@ -69,7 +72,50 @@ class PseudoRandomNumberGenerator {
      */
     static PRNG& GetPRNG();
 
+    /**
+     * @brief Draws one PRNG word and builds a single-precision uniform value in [0, 1) from it, as
+     * std::uniform_real_distribution<float> builds it in libstdc++.
+     *
+     * @param g the pseudorandom generator to draw from.
+     * @return the uniform value.
+     */
+    static float UniformFloat(PRNG& g) {
+        return std::min(static_cast<float>(g()) * 0x1p-32f, LARGEST_FLOAT_BELOW_ONE);
+    }
+
+    /**
+     * @brief Builds a double-precision uniform value in [0, 1) from two PRNG words, as
+     * std::uniform_real_distribution<double> builds it in libstdc++.
+     *
+     * @param w0 the first PRNG word (the low 32 bits).
+     * @param w1 the second PRNG word (the high 32 bits).
+     * @return the uniform value.
+     */
+    static double UniformDouble(uint32_t w0, uint32_t w1) {
+        return std::min((static_cast<double>(w1) * 0x1p32 + static_cast<double>(w0)) * 0x1p-64,
+                        LARGEST_DOUBLE_BELOW_ONE);
+    }
+
+    /**
+     * @brief Draws two PRNG words and builds a double-precision uniform value in [0, 1) from them; the first word
+     * drawn supplies the low 32 bits.
+     *
+     * @param g the pseudorandom generator to draw from.
+     * @return the uniform value.
+     */
+    static double UniformDouble(PRNG& g) {
+        const uint32_t w0{g()};
+        const uint32_t w1{g()};
+        return UniformDouble(w0, w1);
+    }
+
   private:
+    static_assert(PRNG::min() == 0 && PRNG::max() == std::numeric_limits<uint32_t>::max(),
+                  "PRNG words must be uniform over all 32-bit values");
+
+    static constexpr float LARGEST_FLOAT_BELOW_ONE{1.0f - std::numeric_limits<float>::epsilon() / 2};
+    static constexpr double LARGEST_DOUBLE_BELOW_ONE{1.0 - std::numeric_limits<double>::epsilon() / 2};
+
     using GenPRNGEngineFuncPtr = PRNG* (*)();
 
 #if defined(WITH_OPENMP)

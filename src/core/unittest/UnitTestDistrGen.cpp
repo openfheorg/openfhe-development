@@ -34,6 +34,7 @@
 #include <iostream>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -689,6 +690,61 @@ void Karney_Variance(const std::string& msg) {
 
 TEST(UTDistrGen, Karney_Variance) {
     RUN_ALL_BACKENDS(Karney_Variance, "Karney_Variance")
+}
+
+// a PRNG that replays a fixed sequence of words and counts the draws
+class ReplayPRNG : public PRNG {
+  public:
+    explicit ReplayPRNG(std::vector<uint32_t> words) : m_words(std::move(words)) {}
+
+    result_type operator()() override {
+        return m_words[m_draws++ % m_words.size()];
+    }
+
+    size_t Draws() const {
+        return m_draws;
+    }
+
+  private:
+    std::vector<uint32_t> m_words;
+    size_t m_draws{0};
+};
+
+// The uniform values built from PRNG words stay in [0, 1): without the clamp, words close to 2^32 round up to 1
+TEST(UTDistrGen, UniformFromPRNGWords) {
+    constexpr uint32_t ONES{0xffffffffu};
+    const float floatBelowOne{std::nextafter(1.0f, 0.0f)};
+    const double doubleBelowOne{std::nextafter(1.0, 0.0)};
+
+    ReplayPRNG zeros({0});
+    EXPECT_EQ(PseudoRandomNumberGenerator::UniformFloat(zeros), 0.0f);
+    EXPECT_EQ(zeros.Draws(), 1u);
+    EXPECT_EQ(PseudoRandomNumberGenerator::UniformDouble(zeros), 0.0);
+    EXPECT_EQ(zeros.Draws(), 3u);
+
+    ReplayPRNG ones({ONES});
+    EXPECT_EQ(PseudoRandomNumberGenerator::UniformFloat(ones), floatBelowOne);
+    EXPECT_EQ(PseudoRandomNumberGenerator::UniformDouble(ones), doubleBelowOne);
+
+    // the largest word that converts to float without rounding up to 2^32, and the first one that does not
+    ReplayPRNG belowClamp({0xffffff00u});
+    EXPECT_EQ(PseudoRandomNumberGenerator::UniformFloat(belowClamp), floatBelowOne);
+    ReplayPRNG half({0x80000000u});
+    EXPECT_EQ(PseudoRandomNumberGenerator::UniformFloat(half), 0.5f);
+
+    EXPECT_EQ(PseudoRandomNumberGenerator::UniformDouble(0, 0x80000000u), 0.5);
+    EXPECT_EQ(PseudoRandomNumberGenerator::UniformDouble(1, 0), 0x1p-64);
+    EXPECT_EQ(PseudoRandomNumberGenerator::UniformDouble(0, 1), 0x1p-32);
+    // 2^64 - 2^10 is exactly the largest double below 2^64; one more in the low word rounds up and is clamped
+    EXPECT_EQ(PseudoRandomNumberGenerator::UniformDouble(0xfffffc00u, ONES), doubleBelowOne);
+    EXPECT_EQ(PseudoRandomNumberGenerator::UniformDouble(ONES, ONES), doubleBelowOne);
+
+    // the first word drawn supplies the low 32 bits
+    ReplayPRNG lowFirst({1, 0});
+    EXPECT_EQ(PseudoRandomNumberGenerator::UniformDouble(lowFirst), 0x1p-64);
+    EXPECT_EQ(lowFirst.Draws(), 2u);
+    ReplayPRNG highSecond({0, 1});
+    EXPECT_EQ(PseudoRandomNumberGenerator::UniformDouble(highSecond), 0x1p-32);
 }
 
 #ifdef PARALLEL

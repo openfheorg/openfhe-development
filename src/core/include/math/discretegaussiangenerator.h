@@ -70,7 +70,6 @@
 
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <memory>
 #include <random>
 #include <type_traits>
@@ -224,13 +223,11 @@ class DiscreteGaussianGeneratorImpl {
     bool m_peikert{false};
 
     static constexpr size_t HEAD_SIZE{16};
-    static constexpr double LARGEST_BELOW_ONE{1.0 - std::numeric_limits<double>::epsilon() / 2};
     static constexpr bool NATIVE_VECTOR{std::is_same_v<VecType, intnat::NativeVectorT<typename VecType::Integer>>};
 
     /**
-     * @brief Inversion sampling at the uniform value in [0, 1) built from two PRNG words, as
-     * std::uniform_real_distribution builds it in libstdc++; the first HEAD_SIZE entries of m_vals are compared
-     * without branches.
+     * @brief Inversion sampling at the uniform value in [0, 1) built from two PRNG words by UniformDouble; the first
+     * HEAD_SIZE entries of m_vals are compared without branches.
      *
      * @param w0 the first PRNG word.
      * @param w1 the second PRNG word.
