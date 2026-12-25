@@ -774,6 +774,8 @@ VecType BluesteinFFTNtl<VecType>::ForwardTransform(const VecType& element, const
     const ModulusRoot<IntType> modulusRoot = {modulus, root};
     const ModulusRootPair<IntType> modulusRootPair = {modulusRoot, nttModulusRoot};
 
+    // all tables are precomputed by the callers; take stable references under the cache
+    // lock (map nodes never move), then compute without it
     std::unique_lock<std::recursive_mutex> lk(CacheMutex());
     const VecType& powers = m_powersTableByModulusRoot.at(modulusRoot);
     const VecType& rootTable = m_rootOfUnityTableByModulusRoot.at(nttModulusRoot);

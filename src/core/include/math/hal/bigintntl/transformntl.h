@@ -455,7 +455,13 @@ class BluesteinFFTNtl {
   private:
     friend class ChineseRemainderTransformArbNtl<VecType>;
 
-    /// Guards the static caches of this class and of the arbitrary-cyclotomic transform.
+    /**
+     * Mutex guarding every Bluestein/arbitrary-cyclotomic static cache: fills are lazy, so lookups must lock as
+     * well. References into a std::map stay valid after the lock is released, but Reset() or recomputing a table
+     * that is in use is not safe while transforms are running.
+     *
+     * @return the shared recursive mutex.
+     */
     static std::recursive_mutex& CacheMutex() {
         static std::recursive_mutex m;
         return m;

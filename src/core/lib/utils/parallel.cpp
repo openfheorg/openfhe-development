@@ -122,4 +122,19 @@ int ParallelControls::GetThreadLimit([[maybe_unused]] int n) const {
 #endif
 }
 
+bool ParallelControls::UseOuterLoop([[maybe_unused]] size_t count, [[maybe_unused]] size_t towers,
+                                    [[maybe_unused]] size_t minGain) const {
+#ifdef PARALLEL
+    const size_t threads = m_threadLimit.load(std::memory_order_relaxed);
+    if (count < 2 || threads < 2 || InParallelRegion())
+        return false;
+    auto rounds = [threads](size_t n) {
+        return (n + threads - 1) / threads;
+    };
+    return rounds(count) * towers < minGain * count * rounds(towers);
+#else
+    return false;
+#endif
+}
+
 }  // namespace lbcrypto

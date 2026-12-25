@@ -171,6 +171,35 @@ TEST(UTParallel, clamp_to_thread_limit) {
     EXPECT_EQ(OpenFHEParallelControls.GetNumThreads(), machine);
 }
 
+TEST(UTParallel, use_outer_loop) {
+    if (OpenFHEParallelControls.GetMachineThreads() < 4)
+        GTEST_SKIP() << "needs 4 machine threads";
+    ThreadLimitGuard guard;
+    OpenFHEParallelControls.SetNumThreads(4);
+    EXPECT_FALSE(OpenFHEParallelControls.UseOuterLoop(0, 1, 2));
+    EXPECT_FALSE(OpenFHEParallelControls.UseOuterLoop(1, 1, 2));
+    EXPECT_TRUE(OpenFHEParallelControls.UseOuterLoop(2, 1, 1));
+    // 4 steps against 2, 4 against 3 and 8 against 5
+    EXPECT_FALSE(OpenFHEParallelControls.UseOuterLoop(2, 4, 1));
+    EXPECT_FALSE(OpenFHEParallelControls.UseOuterLoop(2, 4, 2));
+    EXPECT_FALSE(OpenFHEParallelControls.UseOuterLoop(3, 4, 1));
+    EXPECT_TRUE(OpenFHEParallelControls.UseOuterLoop(3, 4, 2));
+    EXPECT_FALSE(OpenFHEParallelControls.UseOuterLoop(5, 4, 1));
+    EXPECT_TRUE(OpenFHEParallelControls.UseOuterLoop(5, 4, 2));
+    // 6 steps against 8
+    EXPECT_TRUE(OpenFHEParallelControls.UseOuterLoop(8, 3, 1));
+    EXPECT_TRUE(OpenFHEParallelControls.UseOuterLoop(4, 6, 1));
+#ifdef PARALLEL
+    int inside = 0;
+    #pragma omp parallel for reduction(+ : inside) num_threads(2)
+    for (int i = 0; i < 2; ++i)
+        inside += OpenFHEParallelControls.UseOuterLoop(30, 1, 1);
+    EXPECT_EQ(inside, 0);
+#endif
+    OpenFHEParallelControls.SetNumThreads(1);
+    EXPECT_FALSE(OpenFHEParallelControls.UseOuterLoop(30, 1, 2));
+}
+
 TEST(UTParallel, enable_restores_start_state) {
     ThreadLimitGuard guard;
     OpenFHEParallelControls.Disable();

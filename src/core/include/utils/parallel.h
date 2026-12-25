@@ -41,6 +41,7 @@
 
     #include <atomic>
 #endif
+#include <cstddef>
 
 namespace lbcrypto {
 
@@ -161,6 +162,19 @@ class ParallelControls {
      * @return the team width (1 without PARALLEL)
      */
     int GetThreadLimit(int n) const;
+
+    /**
+     * @brief Chooses between two nested levels of parallelism: an outer loop over count items, or the loop that each
+     * item runs in parallel over its towers. With t threads the first takes ceil(count / t) * towers steps and the
+     * second count * ceil(towers / t). Defined in the library because templates compiled in applications, which do
+     * not define PARALLEL, call it.
+     * @param count number of items
+     * @param towers number of towers of each item; 1 for items without an inner parallel loop
+     * @param minGain how many times fewer steps the inner loops have to take to be chosen
+     * @return true to run the outer loop in parallel; false to run it serially, which is also the answer for fewer
+     * than two items or threads, inside an active parallel region and without PARALLEL
+     */
+    bool UseOuterLoop(size_t count, size_t towers, size_t minGain) const;
 
     /**
      * @brief Clamps a requested thread count to [1, current thread limit]; used where the thread count sizes the

@@ -36,6 +36,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "lattice/lat-hal.h"
@@ -575,6 +576,125 @@ void rotate(const std::string& msg) {
 
 TEST(UTMatrix, rotate) {
     RUN_ALL_POLYS(rotate, "rotate")
+}
+
+template <typename Element>
+void check_switch_format(const std::shared_ptr<typename Element::Params>& params, size_t rows, size_t cols,
+                         const std::string& msg) {
+    const Matrix<Element> original(Element::Allocator(params, Format::COEFFICIENT), rows, cols,
+                                   Element::MakeDiscreteUniformAllocator(params, Format::COEFFICIENT));
+    Matrix<Element> actual(original);
+    actual.SwitchFormat();
+    Matrix<Element> expected(original);
+    for (size_t row = 0; row < rows; ++row) {
+        for (size_t col = 0; col < cols; ++col)
+            expected(row, col).SwitchFormat();
+    }
+    EXPECT_EQ(expected, actual) << msg;
+    actual.SwitchFormat();
+    EXPECT_EQ(original, actual) << msg;
+}
+
+// each modulus is new to the transform, so the threads of Matrix::SwitchFormat race to build its tables
+template <typename Element>
+void switch_format_first_use(const std::string& msg) {
+    using Integer = typename Element::Integer;
+    constexpr uint32_t m = 4096;
+    Integer q = LastPrime<Integer>(59, m);
+    for (uint32_t i = 0; i < 8; ++i) {
+        auto params = std::make_shared<typename Element::Params>(m, q, RootOfUnity<Integer>(m, q));
+        check_switch_format<Element>(params, 4, 2, msg);
+        q = PreviousPrime<Integer>(q, m);
+    }
+}
+
+TEST(UTMatrix, switch_format_first_use) {
+    RUN_BIG_POLYS(switch_format_first_use, "switch_format_first_use")
+}
+
+// fewer entries than towers, as many, and more
+template <typename Element>
+void switch_format_dcrt(const std::string& msg) {
+    auto params = std::make_shared<typename Element::Params>(2048, 3, 28);
+    check_switch_format<Element>(params, 1, 2, msg);
+    check_switch_format<Element>(params, 3, 1, msg);
+    check_switch_format<Element>(params, 3, 5, msg);
+}
+
+TEST(UTMatrix, switch_format_dcrt) {
+    RUN_BIG_DCRTPOLYS(switch_format_dcrt, "switch_format_dcrt")
+}
+
+template <typename Element>
+void check_arithmetic(const std::shared_ptr<typename Element::Params>& params, size_t rows, size_t cols,
+                      const std::string& msg) {
+    auto zeroAlloc = Element::Allocator(params, Format::EVALUATION);
+    auto uniformAlloc = Element::MakeDiscreteUniformAllocator(params, Format::EVALUATION);
+    const Matrix<Element> a(zeroAlloc, rows, cols, uniformAlloc);
+    const Matrix<Element> b(zeroAlloc, rows, cols, uniformAlloc);
+    const Matrix<Element> c(zeroAlloc, cols, rows, uniformAlloc);
+    const Element s = uniformAlloc();
+    std::vector<int> select(cols);
+    for (size_t col = 0; col < cols; ++col)
+        select[col] = (col % 3 != 1);
+
+    Matrix<Element> sum(zeroAlloc, rows, cols), difference(zeroAlloc, rows, cols), scaled(zeroAlloc, rows, cols);
+    Matrix<Element> product(zeroAlloc, rows, rows), rowSums(zeroAlloc, rows, 1), selectedSums(zeroAlloc, rows, 1);
+    for (size_t row = 0; row < rows; ++row) {
+        for (size_t col = 0; col < cols; ++col) {
+            sum(row, col) = a(row, col) + b(row, col);
+            difference(row, col) = a(row, col) - b(row, col);
+            scaled(row, col) = a(row, col) * s;
+            for (size_t i = 0; i < rows; ++i)
+                product(row, i) += a(row, col) * c(col, i);
+            rowSums(row, 0) += a(row, col);
+            if (select[col] == 1)
+                selectedSums(row, 0) += a(row, col);
+        }
+    }
+
+    EXPECT_EQ(sum, a + b) << msg;
+    EXPECT_EQ(difference, a - b) << msg;
+    Matrix<Element> inPlace(a);
+    inPlace += b;
+    EXPECT_EQ(sum, inPlace) << msg;
+    inPlace -= b;
+    EXPECT_EQ(a, inPlace) << msg;
+    EXPECT_EQ(scaled, a * s) << msg;
+    EXPECT_EQ(product, a * c) << msg;
+    EXPECT_EQ(rowSums, a.MultByUnityVector()) << msg;
+    EXPECT_EQ(selectedSums, a.MultByRandomVector(select)) << msg;
+}
+
+template <typename Element>
+void arithmetic_dcrt(const std::string& msg) {
+    auto params = std::make_shared<typename Element::Params>(2048, 4, 28);
+    check_arithmetic<Element>(params, 1, 1, msg);
+    check_arithmetic<Element>(params, 1, 6, msg);
+    check_arithmetic<Element>(params, 6, 1, msg);
+    check_arithmetic<Element>(params, 2, 3, msg);
+    check_arithmetic<Element>(params, 5, 5, msg);
+}
+
+TEST(UTMatrix, arithmetic_dcrt) {
+    RUN_BIG_DCRTPOLYS(arithmetic_dcrt, "arithmetic_dcrt")
+}
+
+template <typename Element>
+void switch_format_exception(const std::string& msg) {
+    auto params = std::make_shared<typename Element::Params>(16, typename Element::Integer("67108913"),
+                                                             typename Element::Integer("61564"));
+    auto noValues = [&params]() {
+        return Element(params, Format::COEFFICIENT, false);
+    };
+    Matrix<Element> single(noValues, 1, 1);
+    EXPECT_THROW(single.SwitchFormat(), OpenFHEException) << msg;
+    Matrix<Element> several(noValues, 6, 2);
+    EXPECT_THROW(several.SwitchFormat(), OpenFHEException) << msg;
+}
+
+TEST(UTMatrix, switch_format_exception) {
+    RUN_ALL_POLYS(switch_format_exception, "switch_format_exception")
 }
 
 template <typename Element>
