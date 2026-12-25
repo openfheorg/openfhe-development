@@ -41,7 +41,7 @@
 
 #include "math/matrix-impl.h"
 #include "math/matrix-utils.h"
-#include "utils/parallel.h"
+#include "utils/exception.h"
 
 // this is the implementation of matrixes of things that are in core
 // and that need template specializations
@@ -119,20 +119,7 @@ void Matrix<Element>::SetFormat(Format format) {
 
 template <typename Element>
 void Matrix<Element>::SwitchFormat() {
-    if (m_rows == 1) {
-        // TODO: figure out why this is causing a segfault with GCC10
-        // #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(cols))
-        for (size_t col = 0; col < m_cols; ++col) {
-            m_data[0][col].SwitchFormat();
-        }
-    } else {
-        // #pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(rows))
-        for (size_t row = 0; row < m_rows; ++row) {
-            for (size_t col = 0; col < m_cols; ++col) {
-                m_data[row][col].SwitchFormat();
-            }
-        }
-    }
+    ParallelFor(m_rows * m_cols, [&](size_t i) { m_data[i / m_cols][i % m_cols].SwitchFormat(); }, 1);
 }
 
 /**

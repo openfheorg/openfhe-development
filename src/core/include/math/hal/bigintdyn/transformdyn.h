@@ -42,7 +42,9 @@
 #ifdef WITH_BE4
 
     #include <map>
+    #include <memory>
     #include <mutex>
+    #include <shared_mutex>
     #include <unordered_map>
     #include <utility>
     #include <vector>
@@ -327,25 +329,34 @@ class ChineseRemainderTransformFTTDyn final : public lbcrypto::ChineseRemainderT
     void Reset();
 
   private:
-    /// map to store the cyclo order inverse with modulus as a key
-    /// For inverse FTT, we also need #m_cycloOrderInversePreconTableByModulus (this is to use an N-size NTT for FTT instead of 2N-size NTT).
-    static inline std::map<IntType, VecType> m_cycloOrderInverseTableByModulus;
+    /// Transform tables of one modulus. Published immutably, so a rebuild for the same modulus
+    /// does not affect a transform that is still using the previous tables.
+    struct Tables {
+        /// forward roots of unity in bit-reversed order
+        VecType rootReverse;
+        /// inverse roots of unity in bit-reversed order
+        VecType rootInverseReverse;
+        /// inverses of the transform sizes, indexed by log2 of the size
+        VecType cycloOrderInverse;
+    };
 
-    /// map to store the cyclo order inverse preconditioned with modulus as a key
-    /// Shoup's precomputation of above #m_cycloOrderInverseTableByModulus
-    static inline std::map<IntType, VecType> m_cycloOrderInversePreconTableByModulus;
+    /**
+     * Returns the tables cached for a modulus, building them if they are missing or sized for another ring.
+     *
+     * @param rootOfUnity is the 2n-th root of unity modulo modulus used to build the tables.
+     * @param CycloOrder is the cyclotomic order, equal to 2n.
+     * @param modulus is the modulus the tables are keyed on.
+     * @return the immutable tables for the modulus.
+     */
+    static std::shared_ptr<const Tables> GetTables(const IntType& rootOfUnity, const uint32_t CycloOrder,
+                                                   const IntType& modulus);
 
-    /// map to store the forward roots of Unity for NTT, with bits reversed, with modulus as a key (aka twiddle factors)
-    static inline std::map<IntType, VecType> m_rootOfUnityReverseTableByModulus;
+    static inline std::map<IntType, std::shared_ptr<const Tables>> m_tablesByModulus;
 
-    /// map to store inverse roots of unity for iNTT, with bits reversed, with modulus as a key (aka inverse twiddle factors)
-    static inline std::map<IntType, VecType> m_rootOfUnityInverseReverseTableByModulus;
-
-    /// map to store Shoup's precomputations of forward roots of unity for NTT, with bits reversed, with modulus as a key
-    static inline std::map<IntType, VecType> m_rootOfUnityPreconReverseTableByModulus;
-
-    /// map to store Shoup's precomputations of inverse rou for iNTT, with bits reversed, with modulus as a key
-    static inline std::map<IntType, VecType> m_rootOfUnityInversePreconReverseTableByModulus;
+    static std::shared_mutex& TablesMutex() {
+        static std::shared_mutex m;
+        return m;
+    }
 };
 
 // struct used as a key in BlueStein transform
@@ -440,6 +451,18 @@ class BluesteinFFTDyn {
 
   private:
     friend class ChineseRemainderTransformArbDyn<VecType>;
+
+    /**
+     * Mutex guarding every Bluestein/arbitrary-cyclotomic static cache: fills are lazy, so lookups must lock as
+     * well. References into a std::map stay valid after the lock is released, but Reset() or recomputing a table
+     * that is in use is not safe while transforms are running.
+     *
+     * @return the shared recursive mutex.
+     */
+    static std::recursive_mutex& CacheMutex() {
+        static std::recursive_mutex m;
+        return m;
+    }
 
     // map to store the root of unity table with modulus as key.
     static inline std::map<ModulusRoot<IntType>, VecType> m_rootOfUnityTableByModulusRoot;

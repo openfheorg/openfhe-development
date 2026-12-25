@@ -50,6 +50,7 @@
 #include "math/distrgen.h"
 #include "math/math-hal.h"
 #include "math/nbtheory.h"
+#include "utils/exception.h"
 #include "utils/inttypes.h"
 #include "utils/memory.h"
 #include "utils/parallel.h"
@@ -60,6 +61,12 @@ namespace lbcrypto {
 
 // Forward declaration
 class Field2n;
+
+template <typename T>
+struct IsDCRTPoly : std::false_type {};
+
+template <typename VecType>
+struct IsDCRTPoly<DCRTPolyImpl<VecType>> : std::true_type {};
 
 /**
  * @brief Dense row-major matrix of Element values. Elements are created through a
@@ -362,12 +369,11 @@ class Matrix : public Serializable {
      */
     Matrix<Element> ScalarMult(Element const& other) const {
         Matrix<Element> result(*this);
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(result.m_cols))
-        for (size_t col = 0; col < result.m_cols; ++col) {
+        ParallelFor(result.m_cols, [&](size_t col) {
             for (size_t row = 0; row < result.m_rows; ++row) {
                 result.m_data[row][col] = result.m_data[row][col] * other;
             }
-        }
+        });
 
         return result;
     }
@@ -479,12 +485,11 @@ class Matrix : public Serializable {
             OPENFHE_THROW("Addition operands have incompatible dimensions");
         }
         Matrix<Element> result(*this);
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(m_cols))
-        for (size_t j = 0; j < m_cols; ++j) {
+        ParallelFor(m_cols, [&](size_t j) {
             for (size_t i = 0; i < m_rows; ++i) {
                 result.m_data[i][j] += other.m_data[i][j];
             }
-        }
+        });
         return result;
     }
 
@@ -517,12 +522,11 @@ class Matrix : public Serializable {
             OPENFHE_THROW("Subtraction operands have incompatible dimensions");
         }
         Matrix<Element> result(m_allocZero, m_rows, other.m_cols);
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(m_cols))
-        for (size_t j = 0; j < m_cols; ++j) {
+        ParallelFor(m_cols, [&](size_t j) {
             for (size_t i = 0; i < m_rows; ++i) {
                 result.m_data[i][j] = m_data[i][j] - other.m_data[i][j];
             }
-        }
+        });
 
         return result;
     }
@@ -733,6 +737,39 @@ class Matrix : public Serializable {
     }
 
   private:
+    /**
+     * Calls body(i) for every i in [0, count), in parallel over i or, when DCRTPoly elements make better use of
+     * the threads for their towers, in a plain loop. An exception thrown by body is rethrown to the caller.
+     *
+     * @param count number of independent iterations
+     * @param body function called with the iteration index
+     * @param minGain see ParallelControls::UseOuterLoop; above 1 for cheap bodies, where starting one parallel
+     * region per element costs more than the steps saved
+     */
+    template <typename Body>
+    void ParallelFor(size_t count, const Body& body, size_t minGain = 2) const {
+        size_t towers = 1;
+        if constexpr (IsDCRTPoly<Element>::value) {
+            if (m_rows > 0 && m_cols > 0)
+                towers = m_data[0][0].GetNumOfElements();
+        }
+        if (!OpenFHEParallelControls.UseOuterLoop(count, towers, minGain)) {
+            for (size_t i = 0; i < count; ++i)
+                body(i);
+            return;
+        }
+        ThreadException e;
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(count))
+        for (size_t i = 0; i < count; ++i) {
+            try {
+                body(i);
+            } catch (...) {
+                e.CaptureException();
+            }
+        }
+        e.Rethrow();
+    }
+
     data_t m_data;
     uint32_t m_rows;
     uint32_t m_cols;
