@@ -48,7 +48,6 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
-#include <random>
 #include <vector>
 
 #include "utils/exception.h"
@@ -242,8 +241,6 @@ void BaseSampler::Initialize(double mean) {
 }
 
 int64_t BaseSampler::GenerateIntegerPeikert() const {
-    std::uniform_real_distribution<double> distribution(0.0, 1.0);
-
     int64_t val = 0;
     double seed;
     int32_t ans = 0;
@@ -251,7 +248,7 @@ int64_t BaseSampler::GenerateIntegerPeikert() const {
     try {
         // we need to use the binary uniform generator rathen than regular
         // continuous distribution; see DG14 for details
-        seed = distribution(PseudoRandomNumberGenerator::GetPRNG());
+        seed = PseudoRandomNumberGenerator::UniformDouble(PseudoRandomNumberGenerator::GetPRNG());
         val = FindInVector(m_vals, seed);
         ans = val;
     } catch (std::exception& e) {

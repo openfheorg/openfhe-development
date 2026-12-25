@@ -36,7 +36,6 @@
 #include <cstdint>
 #include <map>
 #include <memory>
-#include <random>
 #include <set>
 #include <string>
 #include <utility>
@@ -44,6 +43,7 @@
 
 #include "cryptocontext.h"
 #include "key/privatekey.h"
+#include "math/distributiongenerator.h"
 #include "math/nbtheory.h"
 #include "schemebase/base-scheme.h"
 #include "schemerns/rns-cryptoparameters.h"
@@ -153,8 +153,6 @@ Ciphertext<Element> AdvancedSHEBase<Element>::AddRandomNoise(ConstCiphertext<Ele
     if (!ciphertext)
         OPENFHE_THROW("Input ciphertext is nullptr");
 
-    std::uniform_real_distribution<double> distribution(0.0, 1.0);
-
     std::string kID = ciphertext->GetKeyTag();
     const auto cryptoParams = ciphertext->GetCryptoParameters();
     const auto encodingParams = cryptoParams->GetEncodingParams();
@@ -172,8 +170,9 @@ Ciphertext<Element> AdvancedSHEBase<Element>::AddRandomNoise(ConstCiphertext<Ele
         // first plaintext slot does not need to change
         randomIntVector[0].real(0);
 
+        auto& prng = PseudoRandomNumberGenerator::GetPRNG();
         for (uint32_t i = 0; i < n - 1; i++) {
-            randomIntVector[i + 1].real(distribution(PseudoRandomNumberGenerator::GetPRNG()));
+            randomIntVector[i + 1].real(PseudoRandomNumberGenerator::UniformDouble(prng));
         }
 
         plaintext = cc->MakeCKKSPackedPlaintext(randomIntVector, ciphertext->GetNoiseScaleDeg(), 0, nullptr,

@@ -52,6 +52,9 @@ flowchart BT
 [Distribution Generator](distributiongenerator.h)
 
 - Base class for distribution generators
+- `PseudoRandomNumberGenerator::UniformFloat` and `UniformDouble` build uniform values in [0, 1) directly from 32-bit
+  PRNG words. The samplers use them instead of `std::uniform_real_distribution` and `std::bernoulli_distribution`,
+  which are much slower in clang builds with libstdc++
 
 [Hardware Abstraction Layer (HAL)](hal.h)
 

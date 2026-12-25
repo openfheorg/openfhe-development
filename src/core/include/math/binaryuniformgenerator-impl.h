@@ -46,7 +46,7 @@ namespace lbcrypto {
 
 template <typename VecType>
 typename VecType::Integer BinaryUniformGeneratorImpl<VecType>::GenerateInteger() const {
-    return UniformDouble(PseudoRandomNumberGenerator::GetPRNG()) < 0.5 ? 1 : 0;
+    return PseudoRandomNumberGenerator::UniformDouble(PseudoRandomNumberGenerator::GetPRNG()) < 0.5 ? 1 : 0;
 }
 
 template <typename VecType>
