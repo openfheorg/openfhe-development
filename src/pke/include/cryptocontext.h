@@ -1466,9 +1466,7 @@ class CryptoContextImpl : public Serializable {
         ValidatePlaintext(plaintext, *GetElementParams());
         ValidateKey(publicKey);
 
-        Ciphertext<Element> ciphertext = m_scheme->Encrypt(
-                isBFVRNS(m_schemeId) ? plaintext->GetCoefficientElement<Element>() : plaintext->GetElement<Element>(),
-                publicKey);
+        Ciphertext<Element> ciphertext = m_scheme->Encrypt(plaintext->GetElement<Element>(), publicKey);
 
         if (ciphertext) {
             ciphertext->SetSlots(plaintext->GetSlots());
@@ -1506,9 +1504,7 @@ class CryptoContextImpl : public Serializable {
         ValidatePlaintext(plaintext, *GetElementParams());
         ValidateKey(privateKey);
 
-        Ciphertext<Element> ciphertext = m_scheme->Encrypt(
-                isBFVRNS(m_schemeId) ? plaintext->GetCoefficientElement<Element>() : plaintext->GetElement<Element>(),
-                privateKey);
+        Ciphertext<Element> ciphertext = m_scheme->Encrypt(plaintext->GetElement<Element>(), privateKey);
 
         if (ciphertext) {
             ciphertext->SetSlots(plaintext->GetSlots());

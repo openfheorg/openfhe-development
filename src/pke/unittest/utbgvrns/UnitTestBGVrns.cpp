@@ -41,7 +41,9 @@
 #include "UnitTestCryptoContext.h"
 #include "UnitTestMetadataTest.h"
 #include "UnitTestUtils.h"
+#include "gen-cryptocontext.h"
 #include "gtest/gtest.h"
+#include "scheme/bgvrns/gen-cryptocontext-bgvrns.h"
 
 using namespace lbcrypto;
 
@@ -1298,3 +1300,39 @@ TEST_P(UTBGVRNS, BGVRNS) {
 }
 
 INSTANTIATE_TEST_SUITE_P(UnitTests, UTBGVRNS, ::testing::ValuesIn(testCasesUTBGVRNS), testName);
+
+// Multiplying by a plaintext of -1 must not cost noise: 16 such products exceed what the modulus allows when -1 is
+// stored as t - 1
+TEST(UTBGVRNS_PLAINTEXT, Mult_By_Negative_Plaintext) {
+    CCParams<CryptoContextBGVRNS> parameters;
+    parameters.SetPlaintextModulus(65537);
+    parameters.SetMultiplicativeDepth(1);
+    parameters.SetScalingTechnique(FIXEDMANUAL);
+    parameters.SetSecurityLevel(HEStd_NotSet);
+    parameters.SetRingDim(64);
+
+    CryptoContext<DCRTPoly> cc = GenCryptoContext(parameters);
+    cc->Enable(PKE);
+    cc->Enable(LEVELEDSHE);
+    KeyPair<DCRTPoly> keys = cc->KeyGen();
+    const uint32_t n = cc->GetRingDimension();
+
+    std::vector<int64_t> v(n);
+    for (uint32_t j = 0; j < n; ++j)
+        v[j] = static_cast<int64_t>(j) - n / 2;
+
+    for (bool packed : {true, false}) {
+        Plaintext input = packed ? cc->MakePackedPlaintext(v) : cc->MakeCoefPackedPlaintext(v);
+        Plaintext minusOne = packed ? cc->MakePackedPlaintext(std::vector<int64_t>(n, -1)) :
+                                      cc->MakeCoefPackedPlaintext(std::vector<int64_t>{-1});
+        Ciphertext<DCRTPoly> ct = cc->Encrypt(keys.publicKey, input);
+        for (uint32_t k = 0; k < 16; ++k)
+            ct = cc->EvalMult(ct, minusOne);
+
+        Plaintext result;
+        cc->Decrypt(keys.secretKey, ct, &result);
+        result->SetLength(n);
+        EXPECT_EQ(v, packed ? result->GetPackedValue() : result->GetCoefPackedValue())
+                << (packed ? "packed" : "coefficient-packed");
+    }
+}

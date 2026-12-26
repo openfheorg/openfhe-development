@@ -56,18 +56,21 @@ namespace lbcrypto {
 void LeveledSHEBFVRNS::EvalAddInPlace(Ciphertext<DCRTPoly>& ciphertext, ConstPlaintext& plaintext) const {
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersBFVRNS>(ciphertext->GetCryptoParameters());
 
-    auto pt = plaintext->GetCoefficientElement<DCRTPoly>();
+    const DCRTPoly& encoded = plaintext->GetElement<DCRTPoly>();
+    NativePoly m(encoded.GetElementAtIndex(0));
+    m.SetFormat(Format::COEFFICIENT);
 
     // enables encoding of plaintexts using a smaller number of RNS limbs
     auto sizeQ = cryptoParams->GetElementParams()->GetParams().size();
-    auto sizeP = pt.GetParams()->GetParams().size();
+    auto sizeP = encoded.GetParams()->GetParams().size();
     auto level = sizeQ - sizeP;
 
     auto&& NegQModt = cryptoParams->GetNegQModt(level);
     auto&& NegQModtPrecon = cryptoParams->GetNegQModtPrecon(level);
     auto&& tInvModq = cryptoParams->GettInvModq();
     auto&& t = cryptoParams->GetPlaintextModulus();
-    pt.TimesQovert(cryptoParams->GetElementParams(), tInvModq, t, NegQModt, NegQModtPrecon);
+    DCRTPoly pt(encoded.GetParams(), Format::COEFFICIENT, UninitializedTag{});
+    pt.TimesQovert(m, tInvModq, t, NegQModt, NegQModtPrecon);
 
     auto& c0 = ciphertext->GetElements()[0];
     pt.SetFormat(c0.GetFormat());
@@ -77,18 +80,21 @@ void LeveledSHEBFVRNS::EvalAddInPlace(Ciphertext<DCRTPoly>& ciphertext, ConstPla
 void LeveledSHEBFVRNS::EvalSubInPlace(Ciphertext<DCRTPoly>& ciphertext, ConstPlaintext& plaintext) const {
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersBFVRNS>(ciphertext->GetCryptoParameters());
 
-    auto pt = plaintext->GetCoefficientElement<DCRTPoly>();
+    const DCRTPoly& encoded = plaintext->GetElement<DCRTPoly>();
+    NativePoly m(encoded.GetElementAtIndex(0));
+    m.SetFormat(Format::COEFFICIENT);
 
     // enables encoding of plaintexts using a smaller number of RNS limbs
     auto sizeQ = cryptoParams->GetElementParams()->GetParams().size();
-    auto sizeP = pt.GetParams()->GetParams().size();
+    auto sizeP = encoded.GetParams()->GetParams().size();
     auto level = sizeQ - sizeP;
 
     auto&& NegQModt = cryptoParams->GetNegQModt(level);
     auto&& NegQModtPrecon = cryptoParams->GetNegQModtPrecon(level);
     auto&& tInvModq = cryptoParams->GettInvModq();
     auto&& t = cryptoParams->GetPlaintextModulus();
-    pt.TimesQovert(cryptoParams->GetElementParams(), tInvModq, t, NegQModt, NegQModtPrecon);
+    DCRTPoly pt(encoded.GetParams(), Format::COEFFICIENT, UninitializedTag{});
+    pt.TimesQovert(m, tInvModq, t, NegQModt, NegQModtPrecon);
 
     auto& c0 = ciphertext->GetElements()[0];
     pt.SetFormat(c0.GetFormat());
