@@ -29,7 +29,7 @@ We can transform a CKKS ciphertext (slot-packed and under public key encryption)
 each FHEW ciphertext encrypts a slot of the CKKS ciphertext. The conversion is done by computing the scaled homomorphic decoding (via a
 linear transform which can be precomputed), modulus switching, key switching, LWE extraction from RLWE, and another modulus switching.
 
-The features that need to be enabled are PKE, KEYSWITCH, LEVELEDSHE and SCHEMESWITCH.
+The features that need to be enabled are PKE, LEVELEDSHE and SCHEMESWITCH.
 
 The user has to generate a CKKS cryptocontext and keys with the desired parameters, as well as to set up the FHEW cryptocontext and
 private key through `EvalCKKStoFHEWSetup` and the automorphism keys and key switch hints through `EvalCKKStoFHEWKeyGen`. The setup is
@@ -51,7 +51,7 @@ its slots the input messages. The conversion is done by evaluating the FHEW decr
 cannot be precomputed because it depends on the ciphertexts), then computing the polynomial interpolation of the modular reduction
 function (approximated via the sine function), and finally postprocessing the ciphertext to the appropriate message range.
 
-The features that need to be enabled are PKE, KEYSWITCH, LEVELEDSHE, ADVANCEDSHE and SCHEMESWITCH.
+The features that need to be enabled are PKE, LEVELEDSHE, ADVANCEDSHE and SCHEMESWITCH.
 
 The user has to generate a CKKS cryptocontext and keys with the desired parameters, as well as a FHEW cryptocontext and private key.
 The setup also includes precomputing the necessary automorphism keys and CKKS encryption of the FHEW secret key, as well as other

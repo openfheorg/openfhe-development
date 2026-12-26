@@ -1937,14 +1937,14 @@ class SchemeBase {
         }
     }
     /**
-     * @brief VerifyKeySwitchEnabled is to check if Enable(KEYSWITCH) has been called and if it has not
-     *        it will throw an exception
+     * @brief VerifyKeySwitchEnabled is to check if the key switching technique has been set for the scheme and if
+     *        it has not it will throw an exception
      * @param functionName is the calling function name. __func__ can be used instead
      */
     inline void VerifyKeySwitchEnabled(const std::string& functionName) const {
         if (m_KeySwitch == nullptr) {
             std::string errMsg = std::string(functionName) +
-                                 " operation has not been enabled. Enable(KEYSWITCH) must be called to enable it.";
+                                 " operation requires key switching. SetKeySwitchingTechnique() must be called first.";
             OPENFHE_THROW(errMsg);
         }
     }

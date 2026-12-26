@@ -37,6 +37,9 @@ namespace lbcrypto {
 
 /**
  * @brief Lists all features supported by public key encryption schemes
+ *
+ * KEYSWITCH is kept for source compatibility only: key switching is always set up from the key switching technique
+ * in the crypto parameters, so enabling KEYSWITCH has no effect and is not required.
  */
 enum PKESchemeFeature {
     PKE = 0x01,
