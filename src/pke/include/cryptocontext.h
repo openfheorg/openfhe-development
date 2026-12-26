@@ -1548,6 +1548,7 @@ class CryptoContextImpl : public Serializable {
      * @param evalKey     Key switching key.
      * @param levels      Number of towers to drop (the composite degree for composite scaling).
      * @return Key switched and modulus-reduced ciphertext.
+     * @throws OpenFHEException if the ciphertext does not have more towers than it has to drop.
      */
     Ciphertext<Element> KeySwitchAndModReduce(ConstCiphertext<Element>& ciphertext, const EvalKey<Element>& evalKey,
                                               uint32_t levels) const {
@@ -1564,6 +1565,7 @@ class CryptoContextImpl : public Serializable {
      * @param ciphertext  Input/output ciphertext; must have 2 elements (use Relinearize first otherwise).
      * @param evalKey     Key switching key.
      * @param levels      Number of towers to drop.
+     * @throws OpenFHEException if the ciphertext does not have more towers than it has to drop.
      */
     void KeySwitchAndModReduceInPlace(Ciphertext<Element>& ciphertext, const EvalKey<Element>& evalKey,
                                       uint32_t levels) const {
@@ -2678,6 +2680,7 @@ class CryptoContextImpl : public Serializable {
      * @param ciphertext  Input ciphertext in extended basis.
      * @param levels      Number of towers to drop (the composite degree for composite scaling).
      * @return Scaled down and modulus-reduced ciphertext.
+     * @throws OpenFHEException if the ciphertext does not have more towers than it has to drop.
      */
     Ciphertext<Element> KeySwitchDownAndModReduce(ConstCiphertext<Element>& ciphertext, uint32_t levels) const {
         ValidateCiphertext(ciphertext);
@@ -2753,6 +2756,7 @@ class CryptoContextImpl : public Serializable {
      * @param ciphertext1  First ciphertext.
      * @param ciphertext2  Second ciphertext.
      * @return Resulting ciphertext.
+     * @throws OpenFHEException if the product is rescaled (FIXEDMANUAL) and has no levels left.
      */
     Ciphertext<Element> ComposedEvalMult(ConstCiphertext<Element>& ciphertext1,
                                          ConstCiphertext<Element>& ciphertext2) const {
@@ -2774,6 +2778,7 @@ class CryptoContextImpl : public Serializable {
      *
      * @param ciphertext  Input ciphertext.
      * @return Rescaled ciphertext.
+     * @throws OpenFHEException if a modulus reduction is due (FIXEDMANUAL) and the ciphertext has no levels left.
      */
     Ciphertext<Element> Rescale(ConstCiphertext<Element>& ciphertext) const {
         ValidateCiphertext(ciphertext);
@@ -2784,6 +2789,7 @@ class CryptoContextImpl : public Serializable {
      * @brief In-place rescaling of a ciphertext (alias for ModReduceInPlace in CKKS).
      *
      * @param ciphertext  Ciphertext to rescale.
+     * @throws OpenFHEException if a modulus reduction is due (FIXEDMANUAL) and the ciphertext has no levels left.
      */
     void RescaleInPlace(Ciphertext<Element>& ciphertext) const {
         ValidateCiphertext(ciphertext);
@@ -2795,6 +2801,7 @@ class CryptoContextImpl : public Serializable {
      *
      * @param ciphertext  Input ciphertext.
      * @return Modulus-reduced ciphertext.
+     * @throws OpenFHEException if a modulus reduction is due (FIXEDMANUAL) and the ciphertext has no levels left.
      */
     Ciphertext<Element> ModReduce(ConstCiphertext<Element>& ciphertext) const {
         ValidateCiphertext(ciphertext);
@@ -2805,6 +2812,7 @@ class CryptoContextImpl : public Serializable {
      * @brief In-place modulus reduction of a ciphertext (used in BGV/CKKS).
      *
      * @param ciphertext  Ciphertext to reduce.
+     * @throws OpenFHEException if a modulus reduction is due (FIXEDMANUAL) and the ciphertext has no levels left.
      */
     void ModReduceInPlace(Ciphertext<Element>& ciphertext) const {
         ValidateCiphertext(ciphertext);

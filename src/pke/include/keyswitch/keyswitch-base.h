@@ -197,6 +197,7 @@ class KeySwitchBase {
      * @param evalKey key switching key
      * @param levels number of towers to drop (the composite degree for composite scaling)
      * @return the key switched and modulus-reduced ciphertext (two elements, `levels` towers fewer)
+     * @throws OpenFHEException if the ciphertext does not have more towers than it has to drop.
      */
     virtual Ciphertext<Element> KeySwitchAndModReduce(ConstCiphertext<Element> ciphertext,
                                                       const EvalKey<Element> evalKey, uint32_t levels) const;
@@ -211,6 +212,7 @@ class KeySwitchBase {
      * @param ciphertext ciphertext to be key switched; holds the result
      * @param evalKey key switching key
      * @param levels number of towers to drop (the composite degree for composite scaling)
+     * @throws OpenFHEException if the ciphertext does not have more towers than it has to drop.
      */
     virtual void KeySwitchAndModReduceInPlace(Ciphertext<Element>& ciphertext, const EvalKey<Element> evalKey,
                                               uint32_t levels) const {
@@ -253,6 +255,7 @@ class KeySwitchBase {
      * @param ciphertext ciphertext in basis QlP
      * @param levels number of towers to drop (the composite degree for composite scaling)
      * @return the ciphertext in basis Q_{l-levels}
+     * @throws OpenFHEException if the ciphertext does not have more towers than it has to drop.
      */
     virtual Ciphertext<Element> KeySwitchDownAndModReduce(ConstCiphertext<Element> ciphertext, uint32_t levels) const {
         OPENFHE_THROW(NOT_SUPPORTED_ERROR);

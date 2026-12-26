@@ -211,33 +211,53 @@ TEST(UTCKKSRNS_FUSED_KS_MODREDUCE, FusedEqualsUnfused) {
     }
 }
 
+// A ciphertext with a single level left (compositeDegree towers) cannot be rescaled: the unfused and the fused
+// modulus reductions report it with the same message
 TEST(UTCKKSRNS_FUSED_KS_MODREDUCE, NoLevelsLeft) {
-    try {
-        auto cc = BuildContext({FIXEDMANUAL, 50, 60, 0, "FIXEDMANUAL"});
-        auto keys = cc->KeyGen();
-        cc->EvalMultKeyGen(keys.secretKey);
-        cc->EvalRotateKeyGen(keys.secretKey, {1});
+    for (const auto& tc : testCases) {
+        // the extra tower of FLEXIBLEAUTOEXT keeps its ciphertexts from being reduced to a single level
+        if (tc.scalTech == FLEXIBLEAUTOEXT)
+            continue;
+        SCOPED_TRACE(::testing::Message() << "scaling technique = " << tc.name);
+        try {
+            auto cc = BuildContext(tc);
+            auto keys = cc->KeyGen();
+            cc->EvalMultKeyGen(keys.secretKey);
+            cc->EvalRotateKeyGen(keys.secretKey, {1});
+            auto algo = cc->GetScheme();
 
-        auto ct = cc->Encrypt(keys.publicKey, cc->MakeCKKSPackedPlaintext(std::vector<double>{0.25, -0.5, 1.0}));
-        ct = cc->LevelReduce(ct, nullptr, ct->GetElements()[0].GetNumOfElements() - 1);
-        ASSERT_EQ(ct->GetElements()[0].GetNumOfElements(), 1u);
-        auto ext = cc->EvalFastRotationExt(ct, 1, cc->EvalFastRotationPrecompute(ct), true);
+            const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc->GetCryptoParameters());
+            const uint32_t levels = cryptoParams->GetCompositeDegree();
 
-        auto expectNoLevelsLeft = [](const std::function<void()>& op, const std::string& name) {
-            try {
-                op();
-                ADD_FAILURE() << name << " did not throw";
-            } catch (const std::exception& e) {
-                EXPECT_NE(std::string(e.what()).find("Not enough levels left"), std::string::npos)
-                        << name << " threw an unexpected exception: " << e.what();
+            auto ct = cc->Encrypt(keys.publicKey, cc->MakeCKKSPackedPlaintext(std::vector<double>{0.25, -0.5, 1.0}));
+            // the public LevelReduce drops towers only under the manual scaling techniques
+            algo->LevelReduceInternalInPlace(ct, ct->GetElements()[0].GetNumOfElements() - levels);
+            ASSERT_EQ(ct->GetElements()[0].GetNumOfElements(), levels);
+            const auto& ek = cc->GetEvalMultKeyVector(ct->GetKeyTag())[0];
+            auto ext = cc->EvalFastRotationExt(ct, 1, cc->EvalFastRotationPrecompute(ct), true);
+
+            auto expectNoLevelsLeft = [](const std::function<void()>& op, const std::string& name) {
+                try {
+                    op();
+                    ADD_FAILURE() << name << " did not throw";
+                } catch (const std::exception& e) {
+                    EXPECT_NE(std::string(e.what()).find("Not enough levels left"), std::string::npos)
+                            << name << " threw an unexpected exception: " << e.what();
+                }
+            };
+
+            expectNoLevelsLeft([&]() { algo->ModReduceInternal(ct, levels); }, "ModReduceInternal");
+            expectNoLevelsLeft([&]() { cc->KeySwitchAndModReduce(ct, ek, levels); }, "KeySwitchAndModReduce");
+            expectNoLevelsLeft([&]() { cc->KeySwitchDownAndModReduce(ext, levels); }, "KeySwitchDownAndModReduce");
+
+            // the public operations rescale only under FIXEDMANUAL
+            if (tc.scalTech == FIXEDMANUAL) {
+                expectNoLevelsLeft([&]() { cc->Rescale(ct); }, "Rescale");
+                expectNoLevelsLeft([&]() { cc->RescaleInPlace(ct); }, "RescaleInPlace");
+                expectNoLevelsLeft([&]() { cc->ComposedEvalMult(ct, ct); }, "ComposedEvalMult");
             }
-        };
-
-        expectNoLevelsLeft([&]() { cc->Rescale(ct); }, "Rescale");
-        expectNoLevelsLeft([&]() { cc->RescaleInPlace(ct); }, "RescaleInPlace");
-        expectNoLevelsLeft([&]() { cc->ComposedEvalMult(ct, ct); }, "ComposedEvalMult");
-        expectNoLevelsLeft([&]() { cc->KeySwitchDownAndModReduce(ext, 1); }, "KeySwitchDownAndModReduce");
-    } catch (std::exception& e) {
-        ADD_FAILURE() << "unexpected exception: " << e.what();
+        } catch (std::exception& e) {
+            ADD_FAILURE() << "unexpected exception: " << e.what();
+        }
     }
 }

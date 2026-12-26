@@ -60,6 +60,7 @@ enum TEST_CASE_TYPE : int {
     MULT_PLAINTEXT_AT_LEVEL_UTBGVRNS,
     PARAMGEN_SIZEP_UTBGVRNS,
     PARAMGEN_HYBRID_UTBGVRNS,
+    NO_LEVELS_LEFT_UTBGVRNS,
 };
 
 static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
@@ -103,6 +104,9 @@ static std::ostream& operator<<(std::ostream& os, const TEST_CASE_TYPE& type) {
             break;
         case PARAMGEN_HYBRID_UTBGVRNS:
             typeName = "PARAMGEN_HYBRID_UTBGVRNS";
+            break;
+        case NO_LEVELS_LEFT_UTBGVRNS:
+            typeName = "NO_LEVELS_LEFT_UTBGVRNS";
             break;
         default:
             typeName = "UNKNOWN_UTBGVRNS";
@@ -282,6 +286,10 @@ static std::vector<TEST_CASE_UTBGVRNS> testCasesUTBGVRNS = {
     { PARAMGEN_HYBRID_UTBGVRNS, "03", {BGVRNS_SCHEME, DFLT,     2,          DFLT,       DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           DFLT,    HYBRID, FLEXIBLEAUTOEXT, DFLT,    PTM,   DFLT,     DFLT,      10000, DFLT,    DFLT,    DFLT}, },
     // multiparty noise flooding adds moduli to Q
     { PARAMGEN_HYBRID_UTBGVRNS, "04", {BGVRNS_SCHEME, DFLT,     2,          DFLT,       DFLT,     DFLT,    DFLT,       DFLT,          DFLT,           DFLT,    HYBRID, FIXEDAUTO,       DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT,    NOISE_FLOODING_MULTIPARTY}, },
+    // ==========================================
+    // TestType,               Descr,  Scheme,        RDim,     MultDepth,  SModSize,   DSize,    BatchSz, SecKeyDist, MaxRelinSkDeg, FModSize,       SecLvl,  KSTech, ScalTech,        LDigits, PtMod, StdDev,   EvalAddCt, KSCt, MultTech, EncTech, PREMode
+    { NO_LEVELS_LEFT_UTBGVRNS, "01", {BGVRNS_SCHEME, RING_DIM, MULT_DEPTH, DFLT,       BV_DSIZE, BATCH,   DFLT,       MAX_RELIN_DEG, FIRST_MOD_SIZE, SEC_LVL, BV,     FIXEDMANUAL,     DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
+    { NO_LEVELS_LEFT_UTBGVRNS, "02", {BGVRNS_SCHEME, RING_DIM, MULT_DEPTH, DFLT,       DSIZE,    BATCH,   DFLT,       MAX_RELIN_DEG, FIRST_MOD_SIZE, SEC_LVL, HYBRID, FIXEDMANUAL,     DFLT,    PTM,   DFLT,     DFLT,      DFLT, DFLT,     DFLT,    DFLT}, },
 };
 // clang-format on
 //===========================================================================================================
@@ -1246,6 +1254,41 @@ class UTBGVRNS : public ::testing::TestWithParam<TEST_CASE_UTBGVRNS> {
             UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
         }
     }
+
+    // A FIXEDMANUAL ciphertext with a single tower has no level left to drop: the modulus reduction has to report
+    // that instead of failing on the tower it cannot remove.
+    void UnitTest_NoLevelsLeft(const TEST_CASE_UTBGVRNS& testData, const std::string& failmsg = std::string()) {
+        try {
+            CryptoContext<Element> cc(UnitTestGenerateContext(testData.params));
+
+            KeyPair<Element> kp = cc->KeyGen();
+            cc->EvalMultKeyGen(kp.secretKey);
+
+            Ciphertext<Element> ct = cc->Encrypt(kp.publicKey, cc->MakePackedPlaintext(vectorOfInts0_7));
+            while (ct->GetElements()[0].GetNumOfElements() > 1)
+                cc->ModReduceInPlace(ct);
+
+            auto expectNoLevelsLeft = [&failmsg](auto&& op, const std::string& name) {
+                try {
+                    op();
+                    ADD_FAILURE() << failmsg << " " << name << " did not throw";
+                } catch (OpenFHEException& e) {
+                    EXPECT_NE(std::string(e.what()).find("Not enough levels left"), std::string::npos)
+                            << failmsg << " " << name << " threw an unexpected exception: " << e.what();
+                }
+            };
+
+            expectNoLevelsLeft([&]() { cc->ModReduce(ct); }, "ModReduce");
+            expectNoLevelsLeft([&]() { cc->ModReduceInPlace(ct); }, "ModReduceInPlace");
+            expectNoLevelsLeft([&]() { cc->ComposedEvalMult(ct, ct); }, "ComposedEvalMult");
+        } catch (std::exception& e) {
+            std::cerr << "Exception thrown from " << __func__ << "(): " << e.what() << std::endl;
+            // make it fail
+            EXPECT_TRUE(0 == 1) << failmsg;
+        } catch (...) {
+            UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
+        }
+    }
 };
 //===========================================================================================================
 TEST_P(UTBGVRNS, BGVRNS) {
@@ -1291,6 +1334,9 @@ TEST_P(UTBGVRNS, BGVRNS) {
             break;
         case PARAMGEN_HYBRID_UTBGVRNS:
             UnitTest_ParamGenHybrid(test, test.buildTestName());
+            break;
+        case NO_LEVELS_LEFT_UTBGVRNS:
+            UnitTest_NoLevelsLeft(test, test.buildTestName());
             break;
         default:
             break;
