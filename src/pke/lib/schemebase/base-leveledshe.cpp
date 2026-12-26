@@ -35,6 +35,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -352,22 +353,19 @@ std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> LeveledSHEBase<Element>::E
 
     // Do not generate duplicate keys that have been already generated and added to the static storage (map).
     // An existing key is reused only if it has at least as many towers as the requested key.
-    const auto& storedKeys = CryptoContextImpl<Element>::GetAllEvalAutomorphismKeys();
-    const auto storedIt = storedKeys.find(privateKey->GetKeyTag());
-    std::map<uint32_t, uint32_t> numTowersByLevels;
+    std::map<uint32_t, std::set<uint32_t>> indicesByLevels;
+    for (const auto& [index, levels] : levelsByIndex)
+        indicesByLevels[levels].insert(index);
     std::vector<std::pair<uint32_t, uint32_t>> newIndices;
-    for (const auto& [index, levels] : levelsByIndex) {
-        const auto [towersIt, isNew] = numTowersByLevels.try_emplace(levels);
-        if (isNew)
-            towersIt->second = cc->GetScheme()->GetNumEvalKeyTowers(privateKey->GetCryptoParameters(), levels);
-        if (storedIt != storedKeys.end()) {
-            const auto keyIt = storedIt->second->find(index);
-            if (keyIt != storedIt->second->end() &&
-                keyIt->second->GetAVector()[0].GetNumOfElements() >= towersIt->second)
-                continue;
-        }
-        newIndices.emplace_back(index, levels);
+    for (const auto& [levels, indices] : indicesByLevels) {
+        const uint32_t numTowers = cc->GetScheme()->GetNumEvalKeyTowers(privateKey->GetCryptoParameters(), levels);
+        for (auto index :
+             CryptoContextImpl<Element>::GetEvalAutomorphismNoKeyIndices(privateKey->GetKeyTag(), indices, numTowers))
+            newIndices.emplace_back(index, levels);
     }
+    // order the work by index, not by level, so that the static schedule of the key-generation loop does not
+    // give all the largest keys to the same threads
+    std::sort(newIndices.begin(), newIndices.end());
 
     // we already have checks on higher level?
     //  auto it = std::find(newIndices.begin(), newIndices.end(), 2 * n - 1);
@@ -518,10 +516,10 @@ template <class Element>
 std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> LeveledSHEBase<Element>::EvalAtIndexKeyGen(
         const PrivateKey<Element> privateKey, const std::vector<int32_t>& indexList, uint32_t levels) const {
     uint32_t M = privateKey->GetCryptoParameters()->GetElementParams()->GetCyclotomicOrder();
-    std::map<uint32_t, uint32_t> levelsByIndex;
-    for (auto index : indexList)
-        levelsByIndex.emplace(FindAutomorphismIndex(index, M), levels);
-    return EvalAutomorphismKeyGenAtLevels(privateKey, levelsByIndex);
+    std::vector<uint32_t> autoIndices(indexList.size());
+    for (size_t i = 0; i < indexList.size(); i++)
+        autoIndices[i] = FindAutomorphismIndex(indexList[i], M);
+    return EvalAutomorphismKeyGen(privateKey, autoIndices, levels);
 }
 
 template <class Element>

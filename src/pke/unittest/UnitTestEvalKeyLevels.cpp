@@ -488,6 +488,28 @@ TEST(UTGENERAL_EVAL_KEY_LEVELS, EvalSumKeysAtLevel) {
     }
 }
 
+TEST(UTGENERAL_EVAL_KEY_LEVELS, EvalSumColsKeyGenIndices) {
+    CCParams<CryptoContextCKKSRNS> parameters;
+    parameters.SetSecurityLevel(HEStd_NotSet);
+    parameters.SetRingDim(8);
+    parameters.SetBatchSize(4);
+    parameters.SetMultiplicativeDepth(1);
+    parameters.SetScalingModSize(50);
+
+    auto cc = GenCryptoContext(parameters);
+    cc->Enable(PKE);
+    cc->Enable(KEYSWITCH);
+    cc->Enable(LEVELEDSHE);
+    cc->Enable(ADVANCEDSHE);
+    auto keys = cc->KeyGen();
+
+    // The two folds together request all nonidentity powers of 5 modulo 16 and share at least the index 9.
+    const std::vector<uint32_t> expected{5, 9, 13};
+    std::vector<uint32_t> indices;
+    cc->GetScheme()->EvalSumColsKeyGen(keys.secretKey, indices, 0);
+    EXPECT_EQ(indices, expected);
+}
+
 // reduced and compressed keys survive a serialization round trip and still key-switch
 // correctly at their level
 TEST(UTGENERAL_EVAL_KEY_LEVELS, SerializeReducedKeys) {

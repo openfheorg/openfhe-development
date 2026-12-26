@@ -186,12 +186,12 @@ std::vector<int> GetCyclotomicPolynomialRecursive(uint32_t m) {
     return PolyQuotient(bigPoly, product);
 }
 
-// 5 has order m/4 modulo a power of two m, so 5^i = 5^(i mod m/4) for every (negative or out-of-range) i;
-// m divides 2^32, so the wrapping products are reduced once at the end
+// For a power of two m >= 4, 5 has order m/4. The exponent mask is also zero when m is 2.
+// Since m divides 2^32, unsigned products can wrap and be reduced modulo m once at the end.
 static uint32_t PowerOfFiveMod2n(int32_t i, uint32_t m) {
     uint32_t g = 5;
     uint32_t r = 1;
-    for (uint32_t e = static_cast<uint32_t>(i) & ((m >> 2) - 1); e != 0; e >>= 1) {
+    for (uint32_t e = static_cast<uint32_t>(i) & ((m - 1) >> 2); e != 0; e >>= 1) {
         if (e & 1)
             r *= g;
         g *= g;
@@ -200,11 +200,10 @@ static uint32_t PowerOfFiveMod2n(int32_t i, uint32_t m) {
 }
 
 uint32_t FindAutomorphismIndex2n(int32_t i, uint32_t m) {
-    if (i == 0) {
+    if (m < 2 || !IsPowerOfTwo(m))
+        OPENFHE_THROW("m should be a power of two and at least 2.");
+    if (i == 0)
         return 1;
-    }
-    if (!IsPowerOfTwo(m))
-        OPENFHE_THROW("m should be a power of two.");
 
     const uint32_t g = PowerOfFiveMod2n(i, m);
     return (std::abs(static_cast<int64_t>(i)) < (m >> 2)) ? g : m - g;
@@ -230,13 +229,12 @@ uint32_t FindAutomorphismIndexCyclic(int32_t i, uint32_t m, uint32_t g) {
 }
 
 uint32_t FindAutomorphismIndex2nComplex(int32_t i, uint32_t m) {
-    if (i == 0) {
+    if (m < 2 || !IsPowerOfTwo(m))
+        OPENFHE_THROW("m should be a power of two and at least 2.");
+    if (i == 0)
         return 1;
-    } else if (i == (static_cast<int32_t>(m) - 1)) {  // could be true if (i > 0)
-        return static_cast<uint32_t>(i);
-    }
-    if (!IsPowerOfTwo(m))
-        OPENFHE_THROW("m should be a power of two.");
+    if (i > 0 && static_cast<uint32_t>(i) == m - 1)
+        return m - 1;
 
     return PowerOfFiveMod2n(i, m);
 }

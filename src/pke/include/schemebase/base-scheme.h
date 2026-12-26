@@ -855,7 +855,7 @@ class SchemeBase {
      * in the extended CRT basis P*Q
      *
      * @param ciphertext input ciphertext
-     * @param index the rotation index.
+     * @param index the rotation index (positive for left, negative for right).
      * @param digits the precomputed digits for the ciphertext
      * @param addFirst if true, the first element c0 is also computed (otherwise ignored)
      * @param evalKeys the map of automorphism keys

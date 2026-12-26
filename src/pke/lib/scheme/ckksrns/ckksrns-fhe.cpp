@@ -501,9 +501,8 @@ std::shared_ptr<std::map<uint32_t, EvalKey<DCRTPoly>>> FHECKKSRNS::EvalBootstrap
         const auto& keyTag = privateKey->GetKeyTag();
         auto sparseIt = m_sparseSecrets.find(keyTag);
         if (sparseIt == m_sparseSecrets.end()) {
-            const auto& storedKeys = CryptoContextImpl<DCRTPoly>::GetAllEvalAutomorphismKeys();
-            const auto storedIt = storedKeys.find(keyTag);
-            if (storedIt != storedKeys.end() && storedIt->second->count(M - 2))
+            const auto existing = CryptoContextImpl<DCRTPoly>::GetExistingEvalAutomorphismKeyIndices(keyTag);
+            if (existing.count(M - 2))
                 OPENFHE_THROW(
                         "The bootstrapping keys of this secret key were generated with a sparse secret this "
                         "context does not hold (for instance before deserialization); clear the automorphism "

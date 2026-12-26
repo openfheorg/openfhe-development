@@ -41,6 +41,30 @@ Streamlining and improving the process of parameter selection and CryptoContext 
 
 Anything done in OpenFHE is done through the CryptoContext. All operations are CryptoContext methods. The code only allows operations between objects that were created in the same context, and will generate an error if it finds that this is not the case. Plaintexts are the exception: they are not tied to a context object, so a plaintext is accepted whenever its parameters (plaintext modulus for BFV and BGV, scaling factor for CKKS, ring dimension and RNS moduli) match those of the context, and rejected with an error otherwise.
 
+Rotating packed ciphertexts
+---------------------------
+
+Use ``EvalRotateKeyGen`` to generate the rotation keys before calling ``EvalRotate``.
+Rotation indices are signed 32-bit integers. Positive values rotate left and negative
+values rotate right. Use the same signed indices with ``EvalFastRotation`` when reusing
+the digit decomposition from ``EvalFastRotationPrecompute``. For example::
+
+    cc->EvalRotateKeyGen(keys.secretKey, {1, -1});
+    auto left = cc->EvalRotate(ciphertext, 1);
+    auto right = cc->EvalRotate(ciphertext, -1);
+
+For ring dimension ``N`` and rotation indices with ``|i| < N``, CKKS rotations
+wrap over the ring's ``N/2`` slots. BFV and BGV rotations wrap within each of
+their two ``N/2``-slot rows and also swap the rows when ``N/2 <= |i| < N``.
+For example, ``N/2`` swaps the rows without shifting their contents.
+
+The behavior for rotation indices with ``|i| >= N`` is unspecified. In CKKS,
+``2*N - 1`` is reserved for complex conjugation.
+
+``FindAutomorphismIndex`` and ``FindAutomorphismIndices`` map rotation indices to
+unsigned indices used in evaluation key maps. Prefer ``std::vector<int32_t>`` for
+the list form. Existing ``std::vector<uint32_t>`` arguments are supported for compatibility.
+
 Saving to string or disk file
 -----------------------------
 

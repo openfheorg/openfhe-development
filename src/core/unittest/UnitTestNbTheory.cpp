@@ -415,7 +415,7 @@ TEST(UTNbTheory, test_nextQ) {
 // An index of magnitude m/2 (the ring dimension) or more must give some automorphism index: which one is not
 // checked, except for m - 1, which the complex packing reserves for the conjugation
 static void automorphism_index(const std::string& msg) {
-    for (uint32_t m = 8; m <= 2048; m <<= 1) {
+    for (uint32_t m = 4; m <= 2048; m <<= 1) {
         const int64_t order = m / 4;
         std::vector<uint32_t> powers(order, 1);
         for (int64_t k = 1; k < order; ++k)
@@ -442,8 +442,11 @@ static void automorphism_index(const std::string& msg) {
         }
     }
 
-    EXPECT_THROW(FindAutomorphismIndex2n(1, 24), OpenFHEException) << msg;
-    EXPECT_THROW(FindAutomorphismIndex2nComplex(1, 24), OpenFHEException) << msg;
+    EXPECT_EQ(FindAutomorphismIndex2n(std::numeric_limits<int32_t>::min(), 2), 1U) << msg;
+    EXPECT_EQ(FindAutomorphismIndex2nComplex(std::numeric_limits<int32_t>::min(), 2), 1U) << msg;
+    EXPECT_EQ(FindAutomorphismIndex2nComplex(std::numeric_limits<int32_t>::max(), 1U << 31), (1U << 31) - 1) << msg;
+    EXPECT_THROW(FindAutomorphismIndex2n(0, 24), OpenFHEException) << msg;
+    EXPECT_THROW(FindAutomorphismIndex2nComplex(23, 24), OpenFHEException) << msg;
 }
 
 TEST(UTNbTheory, automorphism_index) {

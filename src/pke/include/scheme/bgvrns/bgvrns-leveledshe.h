@@ -59,7 +59,7 @@ class LeveledSHEBGVRNS : public LeveledSHERNS {
     /**
      * Finds the automorphism index corresponding to a rotation index for a power-of-two cyclotomic order.
      *
-     * @param index the rotation index.
+     * @param index the rotation index (positive for left, negative for right).
      * @param m the cyclotomic order.
      * @return the automorphism index.
      */

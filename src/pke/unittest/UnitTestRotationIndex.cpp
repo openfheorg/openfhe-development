@@ -42,6 +42,7 @@
  */
 
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <string>
 #include <vector>
@@ -192,4 +193,12 @@ TEST(UTGENERAL_ROTATION_INDEX, CKKS) {
             EXPECT_TRUE(checkEquality(result->GetRealPackedValue(), expected, 1e-6)) << "CKKS index " << index;
         }
     }
+}
+
+TEST(UTGENERAL_ROTATION_INDEX, FindAutomorphismIndices) {
+    auto cc = MakeCKKSContext();
+    const std::vector<uint32_t> expected = {cc->FindAutomorphismIndex(1), cc->FindAutomorphismIndex(-1)};
+    EXPECT_EQ(cc->FindAutomorphismIndices({1, -1}), expected);
+    EXPECT_EQ(cc->FindAutomorphismIndices(std::vector<int32_t>{1, -1}), expected);
+    EXPECT_EQ(cc->FindAutomorphismIndices(std::vector<uint32_t>{1, static_cast<uint32_t>(-1)}), expected);
 }

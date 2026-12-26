@@ -271,7 +271,7 @@ class LeveledSHECKKSRNS : public LeveledSHERNS {
      * Finds the automorphism index of a CKKS slot rotation (5^index mod m, with the sign convention of the complex
      * canonical embedding).
      *
-     * @param index the rotation index
+     * @param index the rotation index (positive for left, negative for right)
      * @param m the cyclotomic order
      * @return the automorphism index
      */

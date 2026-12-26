@@ -41,12 +41,14 @@
 #include <complex>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <set>
 #include <sstream>
 #include <string>
 #include <tuple>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -2603,29 +2605,37 @@ class CryptoContextImpl : public Serializable {
     }
 
     /**
-     * @brief Computes the automorphism index for a given vector index.
+     * @brief Computes the automorphism index for a given rotation index.
      *
-     * @param idx  Vector index.
+     * @param idx  Rotation index (positive for left, negative for right).
      * @return Corresponding automorphism index.
      */
     uint32_t FindAutomorphismIndex(int32_t idx) const {
-        const auto cryptoParams = m_params;
-        const auto elementParams = cryptoParams->GetElementParams();
-        uint32_t m = elementParams->GetCyclotomicOrder();
-        return m_scheme->FindAutomorphismIndex(idx, m);
+        return m_scheme->FindAutomorphismIndex(idx, GetCyclotomicOrder());
     }
 
     /**
-     * @brief Computes automorphism indices for a list of vector indices.
+     * @brief Computes automorphism indices for a list of rotation indices.
      *
-     * @param idxList  List of vector indices.
-     * @return Vector of corresponding automorphism indices.
+     * Prefer signed indices. Unsigned lists are accepted for compatibility and interpreted as
+     * signed 32-bit rotation indices.
+     *
+     * @param idxList  List of rotation indices (positive for left, negative for right).
+     * @return Vector of corresponding automorphism indices in input order.
      */
-    std::vector<uint32_t> FindAutomorphismIndices(const std::vector<int32_t>& idxList) const {
+    template <typename Index = int32_t,
+              std::enable_if_t<std::is_same_v<Index, int32_t> || std::is_same_v<Index, uint32_t>, bool> = true>
+    std::vector<uint32_t> FindAutomorphismIndices(const std::vector<Index>& idxList) const {
+        const auto m = GetCyclotomicOrder();
         std::vector<uint32_t> newIndices;
         newIndices.reserve(idxList.size());
         for (const auto idx : idxList) {
-            newIndices.emplace_back(FindAutomorphismIndex(idx));
+            int64_t index = idx;
+            if constexpr (std::is_unsigned_v<Index>) {
+                if (index > std::numeric_limits<int32_t>::max())
+                    index -= int64_t{1} << 32;
+            }
+            newIndices.emplace_back(m_scheme->FindAutomorphismIndex(static_cast<int32_t>(index), m));
         }
         return newIndices;
     }

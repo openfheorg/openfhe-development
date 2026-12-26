@@ -31,6 +31,7 @@
 
 #include "schemebase/base-advancedshe.h"
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -223,7 +224,9 @@ std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> AdvancedSHEBase<Element>::
     if (!IsPowerOfTwo(m))
         OPENFHE_THROW("Matrix summation of row-vectors is not supported for arbitrary cyclotomics.");
 
-    const std::vector<uint32_t> rowsIndices = GenerateIndices2nComplexRows(rowSize, m);
+    auto rowsIndices = GenerateIndices2nComplexRows(rowSize, m);
+    std::sort(rowsIndices.begin(), rowsIndices.end());
+    rowsIndices.erase(std::unique(rowsIndices.begin(), rowsIndices.end()), rowsIndices.end());
     indices.reserve(indices.size() + rowsIndices.size());
     indices.insert(indices.end(), rowsIndices.begin(), rowsIndices.end());
 
@@ -249,9 +252,13 @@ std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> AdvancedSHEBase<Element>::
     // get indices for EvalSumCols() and merge them with the indices for EvalSum()
     const std::vector<uint32_t> evalSumColsIndices = GenerateIndices2nComplexCols(batchSize, M);
     const std::vector<uint32_t> evalSumIndices = GenerateIndexListForEvalSum(privateKey);
+    const auto numExistingIndices = indices.size();
     indices.reserve(indices.size() + evalSumColsIndices.size() + evalSumIndices.size());
     indices.insert(indices.end(), evalSumColsIndices.begin(), evalSumColsIndices.end());
     indices.insert(indices.end(), evalSumIndices.begin(), evalSumIndices.end());
+    const auto firstNewIndex = indices.begin() + numExistingIndices;
+    std::sort(firstNewIndex, indices.end());
+    indices.erase(std::unique(firstNewIndex, indices.end()), indices.end());
 
     auto algo = cc->GetScheme();
     return algo->EvalAutomorphismKeyGen(privateKey, indices, levels);

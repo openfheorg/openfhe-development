@@ -210,12 +210,8 @@ template <class Element>
 std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> MultipartyBase<Element>::MultiEvalAtIndexKeyGen(
         const PrivateKey<Element> privateKey, const std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> evalKeyMap,
         const std::vector<int32_t>& indexList) const {
-    std::vector<uint32_t> autoIndices(indexList.size());
     const auto cc = privateKey->GetCryptoContext();
-    const uint32_t M = privateKey->GetCryptoParameters()->GetElementParams()->GetCyclotomicOrder();
-    for (size_t i = 0; i < indexList.size(); i++)
-        autoIndices[i] = cc->GetScheme()->FindAutomorphismIndex(indexList[i], M);
-    return MultiEvalAutomorphismKeyGen(privateKey, evalKeyMap, autoIndices);
+    return MultiEvalAutomorphismKeyGen(privateKey, evalKeyMap, cc->FindAutomorphismIndices(indexList));
 }
 
 template <class Element>
