@@ -3433,6 +3433,7 @@ class CryptoContextImpl : public Serializable {
      * @param ciphertext  Encrypted input vector.
      * @param batchSize   Number of slots to sum over.
      * @return Ciphertext containing the inner product.
+     * @throws OpenFHEException if the plaintext is null or its parameters do not match this crypto context.
      */
     Ciphertext<Element> EvalInnerProduct(ConstPlaintext& plaintext, ConstCiphertext<Element>& ciphertext,
                                          uint32_t batchSize) const {

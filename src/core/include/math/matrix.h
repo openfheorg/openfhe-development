@@ -176,7 +176,7 @@ class Matrix : public Serializable {
     /**
      * Move constructor
      *
-     * @param other the matrix object to be moved; it is left empty (0 x 0)
+     * @param other the matrix object to be moved; it is left empty (0 x 0) and without a zero allocator
      */
     Matrix(Matrix<Element>&& other) noexcept
         : m_data(std::move(other.m_data)),
