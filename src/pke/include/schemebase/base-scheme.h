@@ -824,8 +824,7 @@ class SchemeBase {
         OPENFHE_THROW(errorMsg);
     }
 
-    virtual Ciphertext<Element> EvalFastRotation(ConstCiphertext<Element>& ciphertext, const uint32_t index,
-                                                 const uint32_t m,
+    virtual Ciphertext<Element> EvalFastRotation(ConstCiphertext<Element>& ciphertext, int32_t index, const uint32_t m,
                                                  const std::shared_ptr<std::vector<Element>> digits) const {
         VerifyLeveledSHEEnabled(__func__);
         if (!ciphertext)
@@ -856,13 +855,13 @@ class SchemeBase {
      * in the extended CRT basis P*Q
      *
      * @param ciphertext input ciphertext
-     * @param index the rotation index.
+     * @param index the rotation index (positive for left, negative for right).
      * @param digits the precomputed digits for the ciphertext
      * @param addFirst if true, the first element c0 is also computed (otherwise ignored)
      * @param evalKeys the map of automorphism keys
      * @return resulting ciphertext
      */
-    virtual Ciphertext<Element> EvalFastRotationExt(ConstCiphertext<Element>& ciphertext, uint32_t index,
+    virtual Ciphertext<Element> EvalFastRotationExt(ConstCiphertext<Element>& ciphertext, int32_t index,
                                                     const std::shared_ptr<std::vector<Element>> digits, bool addFirst,
                                                     const std::map<uint32_t, EvalKey<Element>>& evalKeys) const {
         VerifyLeveledSHEEnabled(__func__);
@@ -900,15 +899,15 @@ class SchemeBase {
     virtual std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> EvalAtIndexKeyGen(
             const PrivateKey<Element> privateKey, const std::vector<int32_t>& indexList, uint32_t levels = 0) const;
 
-    virtual Ciphertext<Element> EvalAtIndex(ConstCiphertext<Element>& ciphertext, uint32_t i,
+    virtual Ciphertext<Element> EvalAtIndex(ConstCiphertext<Element>& ciphertext, int32_t index,
                                             const std::map<uint32_t, EvalKey<Element>>& evalKeyMap) const {
         VerifyLeveledSHEEnabled(__func__);
         if (!evalKeyMap.size())
             OPENFHE_THROW("Input evaluation key map is empty");
-        return m_LeveledSHE->EvalAtIndex(ciphertext, i, evalKeyMap);
+        return m_LeveledSHE->EvalAtIndex(ciphertext, index, evalKeyMap);
     }
 
-    virtual uint32_t FindAutomorphismIndex(uint32_t index, uint32_t m) {
+    virtual uint32_t FindAutomorphismIndex(int32_t index, uint32_t m) {
         VerifyLeveledSHEEnabled(__func__);
         return m_LeveledSHE->FindAutomorphismIndex(index, m);
     }

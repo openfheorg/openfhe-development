@@ -256,15 +256,15 @@ std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> CryptoContextImpl<Element>
             CryptoContextImpl<Element>::GetEvalAutomorphismKeyMapPtr(keyTag);
 
     // create a return map if specific indices are provided
-    std::map<uint32_t, EvalKey<Element>> retMap;
+    auto retMap = std::make_shared<std::map<uint32_t, EvalKey<Element>>>();
     for (uint32_t indx : indexList) {
         const auto it = keyMap->find(indx);
         if (it == keyMap->end()) {
             OPENFHE_THROW("Key is not generated for index [" + std::to_string(indx) + "] and keyTag [" + keyTag + "]");
         }
-        retMap.emplace(indx, it->second);
+        retMap->emplace(indx, it->second);
     }
-    return std::make_shared<std::map<uint32_t, EvalKey<Element>>>(retMap);
+    return retMap;
 }
 
 template <typename Element>
@@ -457,7 +457,8 @@ Ciphertext<Element> CryptoContextImpl<Element>::EvalMerge(
     if (0 == ciphertextVector.size())
         OPENFHE_THROW("Input ciphertext vector is empty");
     ValidateCiphertext(ciphertextVector[0]);
-    auto evalAutomorphismKeys = CryptoContextImpl<Element>::GetEvalAutomorphismKeyMap(ciphertextVector[0]->GetKeyTag());
+    const auto& evalAutomorphismKeys =
+            CryptoContextImpl<Element>::GetEvalAutomorphismKeyMap(ciphertextVector[0]->GetKeyTag());
     return m_scheme->EvalMerge(ciphertextVector, evalAutomorphismKeys);
 }
 

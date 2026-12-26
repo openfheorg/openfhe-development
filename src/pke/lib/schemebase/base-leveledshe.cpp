@@ -363,6 +363,9 @@ std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> LeveledSHEBase<Element>::E
              CryptoContextImpl<Element>::GetEvalAutomorphismNoKeyIndices(privateKey->GetKeyTag(), indices, numTowers))
             newIndices.emplace_back(index, levels);
     }
+    // order the work by index, not by level, so that the static schedule of the key-generation loop does not
+    // give all the largest keys to the same threads
+    std::sort(newIndices.begin(), newIndices.end());
 
     // we already have checks on higher level?
     //  auto it = std::find(newIndices.begin(), newIndices.end(), 2 * n - 1);
@@ -491,7 +494,7 @@ std::shared_ptr<std::vector<Element>> LeveledSHEBase<Element>::EvalFastRotationP
 
 template <class Element>
 Ciphertext<Element> LeveledSHEBase<Element>::EvalFastRotation(
-        ConstCiphertext<Element>& ciphertext, const uint32_t index, const uint32_t m,
+        ConstCiphertext<Element>& ciphertext, int32_t index, const uint32_t m,
         const std::shared_ptr<std::vector<Element>> digits) const {
     if (index == 0)
         return ciphertext->Clone();
@@ -502,7 +505,7 @@ Ciphertext<Element> LeveledSHEBase<Element>::EvalFastRotation(
 
     uint32_t autoIndex = FindAutomorphismIndex(index, m);
     const auto cc = ciphertext->GetCryptoContext();
-    auto evalKeyMap = cc->GetEvalAutomorphismKeyMap(ciphertext->GetKeyTag());
+    const auto& evalKeyMap = cc->GetEvalAutomorphismKeyMap(ciphertext->GetKeyTag());
     auto evalKeyIterator = evalKeyMap.find(autoIndex);
     if (evalKeyIterator == evalKeyMap.end())
         OPENFHE_THROW("EvalKey for index [" + std::to_string(autoIndex) + "] is not found.");

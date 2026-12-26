@@ -1166,8 +1166,6 @@ class FHECKKSRNS : public FHERNS {
     //------------------------------------------------------------------------------
     // Find Rotation Indices
     //------------------------------------------------------------------------------
-    std::vector<int32_t> FindBootstrapRotationIndices(const std::shared_ptr<CryptoParametersCKKSRNS>& cryptoParams,
-                                                      uint32_t slots, uint32_t M);
 
     /**
      * The bootstrapping rotation indices with the number of RNS towers of the ciphertext each rotation is applied
@@ -1185,11 +1183,11 @@ class FHECKKSRNS : public FHERNS {
     std::map<uint32_t, uint32_t> FindBootstrapRotationIndexTowers(
             const std::shared_ptr<CryptoParametersCKKSRNS>& cryptoParams, uint32_t slots, uint32_t M);
 
-    // ATTN: The following 3 functions are helper methods to be called in FindBootstrapRotationIndices() and
-    // FindBootstrapRotationIndexTowers() only. Each rotation index comes with the number of levels of its
-    // transform (compositeDegree towers each) consumed before it is applied, 0 for the first level.
+    // ATTN: The following 3 functions are helper methods to be called in FindBootstrapRotationIndexTowers() only.
+    // Each rotation index comes with the number of levels of its transform (compositeDegree towers each)
+    // consumed before it is applied, 0 for the first level.
     // so they DO NOT remove possible duplicates and automorphisms corresponding to 0 and M/4.
-    // These methods completely depend on FindBootstrapRotationIndices() to do that.
+    // These methods completely depend on FindBootstrapRotationIndexTowers() to do that.
     std::vector<std::pair<uint32_t, uint32_t>> FindLinearTransformRotationIndices(uint32_t slots, uint32_t M);
     std::vector<std::pair<uint32_t, uint32_t>> FindCoeffsToSlotsRotationIndices(uint32_t slots, uint32_t M);
     std::vector<std::pair<uint32_t, uint32_t>> FindSlotsToCoeffsRotationIndices(uint32_t slots, uint32_t M);

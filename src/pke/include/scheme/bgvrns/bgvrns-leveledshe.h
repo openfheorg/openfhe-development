@@ -59,11 +59,11 @@ class LeveledSHEBGVRNS : public LeveledSHERNS {
     /**
      * Finds the automorphism index corresponding to a rotation index for a power-of-two cyclotomic order.
      *
-     * @param index the rotation index.
+     * @param index the rotation index (positive for left, negative for right).
      * @param m the cyclotomic order.
      * @return the automorphism index.
      */
-    uint32_t FindAutomorphismIndex(uint32_t index, uint32_t m) const override;
+    uint32_t FindAutomorphismIndex(int32_t index, uint32_t m) const override;
 
     /////////////////////////////////////
     // Mod Reduce
