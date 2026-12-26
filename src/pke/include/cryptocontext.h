@@ -3608,6 +3608,33 @@ class CryptoContextImpl : public Serializable {
     }
 
     /**
+     * @brief Generates joined automorphism keys from the current secret share for every key in the prior key map
+     * (Threshold FHE).
+     *
+     * If the prior map holds both summation and rotation keys, a single call generates each key once, whereas calling
+     * MultiEvalSumKeyGen and MultiEvalAtIndexKeyGen separately generates the keys they have in common twice.
+     *
+     * @param privateKey   Secret key share. Its key tag is assigned to the generated keys.
+     * @param evalKeyMap   Prior joined automorphism keys.
+     * @return Map of updated joined automorphism keys, with the same indices as evalKeyMap.
+     */
+    std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> MultiEvalAutomorphismKeyGen(
+            const PrivateKey<Element> privateKey,
+            const std::shared_ptr<std::map<uint32_t, EvalKey<Element>>> evalKeyMap) {
+        if (!privateKey)
+            OPENFHE_THROW("Input private key is nullptr");
+        if (!evalKeyMap)
+            OPENFHE_THROW("Input evaluation key map is nullptr");
+        if (evalKeyMap->empty())
+            OPENFHE_THROW("Input evaluation key map is empty");
+        std::vector<uint32_t> indexList;
+        indexList.reserve(evalKeyMap->size());
+        for (const auto& [index, _] : *evalKeyMap)
+            indexList.push_back(index);
+        return m_scheme->MultiEvalAutomorphismKeyGen(privateKey, evalKeyMap, indexList, privateKey->GetKeyTag());
+    }
+
+    /**
      * @brief Generates joined rotation keys from the current secret share and prior keys (Threshold FHE).
      * Each joined key is generated over the basis of its prior key, so prior keys generated at a level
      * (see the levels argument of EvalRotateKeyGen) yield joined keys at that level.
