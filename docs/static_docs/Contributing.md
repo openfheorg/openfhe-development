@@ -97,6 +97,8 @@ We request that you conform to the following workflow:
 7. After you finished inserting your new code you wanted to address, make sure the code builds and runs correctly and
    that you have not introduced any additional bugs.
 8. Make sure all unit tests pass and add additional unit tests as needed for features you've added.
+   Unit tests that write temporary files should create a unique subdirectory below `testing::TempDir()` so they
+   respect `TEST_TMPDIR` in hermetic build systems. Use scope-owned cleanup so exceptions do not leave files behind.
 9. Before creating pull requests, developers should rebase their branch onto `dev` and test that their code works
    properly.  [This page describes a workflow to rebase a branch onto `dev`.](https://openfhe-development.readthedocs.io/en/latest/sphinx_rsts/contributing/rebasing_off_main.html)
 10. Submit a pull request so project owners can review your commits here. You should include the text
