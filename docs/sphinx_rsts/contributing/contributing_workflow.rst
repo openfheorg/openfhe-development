@@ -151,6 +151,11 @@ We request that you conform to the following workflow:
 8.  Make sure all unit tests pass and add additional unit tests as
     needed for features you’ve added.
 
+    -  Unit tests that write temporary files should create a unique
+       subdirectory below ``testing::TempDir()`` so they respect
+       ``TEST_TMPDIR`` in hermetic build systems. Use scope-owned cleanup
+       so exceptions do not leave files behind.
+
 9.  Before creating pull requests, developers should rebase their
     branch onto ``dev`` and test that their code works properly.
     :ref:`This page describes a workflow to rebase a branch onto

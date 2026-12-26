@@ -29,9 +29,8 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //==================================================================================
 
-#include <unistd.h>
-
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -41,7 +40,9 @@
 #include <iterator>
 #include <memory>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "UnitTestCCParams.h"
@@ -56,6 +57,48 @@
 #include "schemeswitching-data-serializer.h"
 
 using namespace lbcrypto;
+
+namespace {
+
+// Owns a unique directory below testing::TempDir(), which respects TEST_TMPDIR.
+// create_directory() is the cross-process lock: colliding test processes retry
+// with the next suffix, without relying on a platform-specific process ID.
+class ScopedTestDirectory {
+  public:
+    explicit ScopedTestDirectory(const std::string& prefix) {
+        const std::filesystem::path parent{testing::TempDir()};
+        std::filesystem::create_directories(parent);
+
+        const auto nonce = std::chrono::high_resolution_clock::now().time_since_epoch().count();
+        for (uint32_t attempt = 0; attempt < 1000; ++attempt) {
+            m_path = parent / (prefix + "-" + std::to_string(nonce) + "-" + std::to_string(attempt));
+            std::error_code ec;
+            if (std::filesystem::create_directory(m_path, ec))
+                return;
+            if (ec)
+                throw std::filesystem::filesystem_error("Cannot create temporary test directory", m_path, ec);
+        }
+
+        throw std::runtime_error("Cannot create a unique temporary test directory under " + parent.string());
+    }
+
+    ~ScopedTestDirectory() {
+        std::error_code ec;
+        std::filesystem::remove_all(m_path, ec);
+    }
+
+    ScopedTestDirectory(const ScopedTestDirectory&) = delete;
+    ScopedTestDirectory& operator=(const ScopedTestDirectory&) = delete;
+
+    const std::filesystem::path& GetPath() const {
+        return m_path;
+    }
+
+  private:
+    std::filesystem::path m_path;
+};
+
+}  // namespace
 
 //===========================================================================================================
 enum TEST_CASE_TYPE : int {
@@ -804,11 +847,9 @@ class UTCKKSRNS_SCHEMESWITCH : public ::testing::TestWithParam<TEST_CASE_UTCKKSR
             auto c1 = ccInit->Encrypt(keyPairInit.publicKey, p1);
 
             // Serialize all necessary objects
-            const auto dataDir =
-                    std::filesystem::path(testing::TempDir()) / ("openfhe-scheme-switch-" + std::to_string(getpid()));
-            std::filesystem::create_directories(dataDir);
+            ScopedTestDirectory dataDir("openfhe-scheme-switch");
             SchemeSwitchingDataSerializer serializer(ccInit, keyPairInit.publicKey, c1);
-            serializer.SetDataDirectory(dataDir.string());
+            serializer.SetDataDirectory(dataDir.GetPath().string());
             serializer.Serialize();
 
             // Serialize secret key to verify correctness
@@ -824,9 +865,8 @@ class UTCKKSRNS_SCHEMESWITCH : public ::testing::TestWithParam<TEST_CASE_UTCKKSR
             //====================================================================================================
             // Deserialize all necessary objects
             SchemeSwitchingDataDeserializer deserializer;
-            deserializer.SetDataDirectory(dataDir.string());
+            deserializer.SetDataDirectory(dataDir.GetPath().string());
             deserializer.Deserialize();
-            std::filesystem::remove_all(dataDir);
 
             CryptoContext<DCRTPoly> cc{deserializer.getCryptoContext()};
             PublicKey<DCRTPoly> clientPublicKey{deserializer.getPublicKey()};

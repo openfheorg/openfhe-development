@@ -74,12 +74,20 @@ class DataAndLocation {
           RAWCiphertext(RAWCiphertext0) {}
 
   public:
+    /**
+     * Set the directory used by Serialize() or Deserialize().
+     *
+     * The directory must already exist. The default is demoData so the
+     * scheme-switching serialization example keeps its existing behavior.
+     *
+     * @param dir path to the directory that contains the serialized files
+     */
     void SetDataDirectory(const std::string& dir) {
         if (dir.empty()) {
             OPENFHE_THROW("dir is an empty string");
         }
 
-        // remove slash if it is the last charactes in "dir"
+        // remove slash if it is the last character in "dir"
         if (dir.back() == '/')
             dataDirectory = dir.substr(0, dir.size() - 1);
         else
