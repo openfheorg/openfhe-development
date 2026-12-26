@@ -230,7 +230,7 @@ void LeveledSHECKKSRNS::ModReduceInternalInPlace(Ciphertext<DCRTPoly>& ciphertex
     size_t sizeQ = cryptoParams->GetElementParams()->GetParams().size();
     size_t sizeQl = cv[0].GetNumOfElements();
     if (sizeQl <= levels)
-        OPENFHE_THROW("Too few towers to support ModReduce.");
+        OPENFHE_THROW("Not enough levels left for Rescale/ModReduce.");
     size_t diffQl = sizeQ - sizeQl;
 
     for (size_t i = 0; i < levels; ++i)

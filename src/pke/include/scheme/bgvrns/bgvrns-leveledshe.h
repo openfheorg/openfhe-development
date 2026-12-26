@@ -78,6 +78,7 @@ class LeveledSHEBGVRNS : public LeveledSHERNS {
      * @param ciphertext is the ciphertext to perform modreduce on.
      * @param levels the number of towers to drop (must be smaller than the number of towers).
      * @details \p ciphertext will have modulus reduction performed in-place.
+     * @throws OpenFHEException if the ciphertext does not have more towers than it has to drop.
      */
     void ModReduceInternalInPlace(Ciphertext<DCRTPoly>& ciphertext, size_t levels) const override;
 

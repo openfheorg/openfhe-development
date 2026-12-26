@@ -305,6 +305,8 @@ namespace {
 // Fused ModDown + modulus reduction of one element in basis QlP; see DCRTPoly::ApproxModDownAndScale.
 DCRTPoly ApproxModDownAndScale(const DCRTPoly& c, uint32_t sizeQl, uint32_t levels,
                                const std::shared_ptr<CryptoParametersCKKSRNS>& cryptoParams) {
+    if (sizeQl <= levels)
+        OPENFHE_THROW("Not enough levels left for Rescale/ModReduce.");
     const uint32_t sizeQ = cryptoParams->GetElementParams()->GetParams().size();
     return c.ApproxModDownAndScale(
             cryptoParams->GetParamsQlHybrid(sizeQl), cryptoParams->GetParamsQlHybrid(sizeQl - levels),
