@@ -36,6 +36,8 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -455,6 +457,31 @@ TEST(UTMatrix, strassen_mult_unsupported_dimensions) {
     expected(1, 1) = 50;
     EXPECT_EQ(expected, a.Mult(b));
     EXPECT_EQ(expected, a.Mult(b, 1));
+}
+
+TEST(UTMatrix, move) {
+    static_assert(std::is_nothrow_move_constructible_v<Matrix<BigInteger>>);
+    static_assert(std::is_nothrow_move_assignable_v<Matrix<BigInteger>>);
+
+    const Matrix<int32_t> expected([]() { return 0; }, 2, 3, []() { return 7; });
+
+    Matrix<int32_t> a(expected);
+    const auto* data = &a(0, 0);
+    Matrix<int32_t> b(std::move(a));
+    EXPECT_EQ(expected, b);
+    EXPECT_EQ(data, &b(0, 0)) << "the move constructor copied the elements";
+    EXPECT_EQ(0U, a.GetRows());
+    EXPECT_EQ(0U, a.GetCols());
+
+    // assigning a matrix without a zero allocator keeps the allocator of the target
+    Matrix<int32_t> c([]() { return 0; }, 1, 1);
+    b.SetAllocator(nullptr);
+    c = std::move(b);
+    EXPECT_EQ(expected, c);
+    EXPECT_EQ(data, &c(0, 0)) << "the move assignment copied the elements";
+    EXPECT_EQ(0U, b.GetRows());
+    EXPECT_EQ(0U, b.GetCols());
+    EXPECT_EQ(3U, c.Transpose().GetRows());
 }
 
 TEST(UTMatrix, cholesky) {

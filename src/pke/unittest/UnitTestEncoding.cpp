@@ -41,6 +41,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -63,6 +64,13 @@ class UTGENERAL_ENCODING : public ::testing::Test {
         OpenFHEParallelControls.UnitTestStop();
     }
 };
+
+TEST_F(UTGENERAL_ENCODING, nothrow_move) {
+    EXPECT_TRUE(std::is_nothrow_move_constructible_v<CoefPackedEncoding>);
+    EXPECT_TRUE(std::is_nothrow_move_constructible_v<PackedEncoding>);
+    EXPECT_TRUE(std::is_nothrow_move_constructible_v<StringEncoding>);
+    EXPECT_TRUE(std::is_nothrow_move_constructible_v<CKKSPackedEncoding>);
+}
 
 TEST_F(UTGENERAL_ENCODING, coef_packed_encoding) {
     std::vector<int64_t> value = {32, 17, 8, -12, -32, 22, -101, 6};

@@ -3427,6 +3427,20 @@ class CryptoContextImpl : public Serializable {
                                          uint32_t batchSize) const;
 
     /**
+     * @brief Computes the inner product of a plaintext and a ciphertext using packed encoding and EvalSum.
+     *
+     * @param plaintext   Plaintext input vector.
+     * @param ciphertext  Encrypted input vector.
+     * @param batchSize   Number of slots to sum over.
+     * @return Ciphertext containing the inner product.
+     * @throws OpenFHEException if the plaintext is null or its parameters do not match this crypto context.
+     */
+    Ciphertext<Element> EvalInnerProduct(ConstPlaintext& plaintext, ConstCiphertext<Element>& ciphertext,
+                                         uint32_t batchSize) const {
+        return EvalInnerProduct(ciphertext, plaintext, batchSize);
+    }
+
+    /**
      * @brief Merges multiple ciphertexts with values in slot 0 into a single packed ciphertext.
      *
      * @param ciphertextVec  Vector of ciphertexts to merge.
@@ -3936,9 +3950,9 @@ class CryptoContextImpl : public Serializable {
      * @param precompute       Whether to precompute plaintexts for encoding/decoding.
      * @param BTSlotsEncoding  Whether the approximate modular reduction happens over the message being in slots or coefficients
      */
-    void EvalBootstrapSetup(std::vector<uint32_t> levelBudget = {5, 4}, std::vector<uint32_t> dim1 = {0, 0},
-                            uint32_t slots = 0, uint32_t correctionFactor = 0, bool precompute = true,
-                            bool BTSlotsEncoding = false) {
+    void EvalBootstrapSetup(const std::vector<uint32_t>& levelBudget = {5, 4},
+                            const std::vector<uint32_t>& dim1 = {0, 0}, uint32_t slots = 0,
+                            uint32_t correctionFactor = 0, bool precompute = true, bool BTSlotsEncoding = false) {
         m_scheme->EvalBootstrapSetup(*this, levelBudget, dim1, slots, correctionFactor, precompute, BTSlotsEncoding);
     }
 

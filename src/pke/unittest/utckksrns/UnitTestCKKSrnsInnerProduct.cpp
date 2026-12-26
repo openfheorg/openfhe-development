@@ -103,7 +103,15 @@ double CKKSrnsInnerProduct(const std::vector<double> testVec) {
     lbcrypto::Plaintext res;
     cc->Decrypt(keys.secretKey, finalResult, &res);
     res->SetLength(testVec.size());
-    return res->GetCKKSPackedValue()[0].real();
+    const double product = res->GetCKKSPackedValue()[0].real();
+
+    lbcrypto::Plaintext resPlain;
+    cc->Decrypt(keys.secretKey, cc->EvalInnerProduct(ct1, plaintext1, batchSize), &resPlain);
+    EXPECT_NEAR(resPlain->GetCKKSPackedValue()[0].real(), product, 0.00001) << "ciphertext-plaintext";
+    cc->Decrypt(keys.secretKey, cc->EvalInnerProduct(plaintext1, ct1, batchSize), &resPlain);
+    EXPECT_NEAR(resPlain->GetCKKSPackedValue()[0].real(), product, 0.00001) << "plaintext-ciphertext";
+
+    return product;
 }
 
 TEST_F(UTCKKSRNS_INNERPRODUCT, Test_CKKSrns_INNERPRODUCT) {
