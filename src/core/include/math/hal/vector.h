@@ -191,14 +191,6 @@ class BigVectorInterface {
     void SwitchModulus(const I& value);
 
     /**
-     * Sets the vector modulus and reduces every entry modulo the new modulus as a non-negative
-     * integer, without the centered (signed) adjustment performed by SwitchModulus.
-     *
-     * @param value is the modulus value to set.
-     */
-    void LazySwitchModulus(const I& value);
-
-    /**
      * Fused multiply-accumulate: *this += vec * value (mod the vector modulus), without length
      * or modulus validation. The entries of *this must be reduced; the entries of vec need not
      * be reduced, and value is reduced internally.
@@ -240,6 +232,13 @@ class BigVectorInterface {
      * @return is the result of the modulus operation on current vector.
      */
     T& ModEq(const I& modulus);
+
+    /**
+     * Reduces every entry modulo the vector's own modulus.
+     *
+     * @return is the reduced vector.
+     */
+    T& ModReduceEq();
 
     /// inline operators for the modulus operations.
     friend T operator%(const T& a, const I& b) {

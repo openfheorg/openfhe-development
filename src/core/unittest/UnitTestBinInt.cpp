@@ -30,6 +30,7 @@
 //==================================================================================
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <random>
@@ -705,6 +706,15 @@ void mod_inverse(const std::string& msg) {
         EXPECT_EQ(modIcorrect, modIresult.ToString()) << msg << " Failure ModInverse() regression test";
     }
 
+    // TEST_F CASE WHEN THE NUMBER HAS NO INVERSE
+    {
+        T p("108");
+
+        EXPECT_THROW(T("6").ModInverse(p), OpenFHEException) << msg << " Failure testing number_not_coprime";
+        EXPECT_THROW(T("3024").ModInverse(p), OpenFHEException) << msg << " Failure testing multiple_of_modulus";
+        EXPECT_THROW(T("0").ModInverse(p), OpenFHEException) << msg << " Failure testing zero";
+    }
+
 #ifdef OUT
     {
         // BBI just hangs, do not run this test.
@@ -1284,6 +1294,140 @@ TEST_F(UTBinInt, GetInternalRepresentation) {
     RUN_BIG_BACKENDS_INT(GetInternalRepresentation, "GetInternalRepresentation")
 }
 
+// Identities between the operations on multi-word values. Words of all ones and of all zeros next to random
+// ones reach the correction steps of long division.
+template <typename T>
+void big_arithmetic_identities(const std::string& msg) {
+    std::mt19937_64 rng(1);
+    auto random = [&rng](uint32_t words) {
+        const uint32_t pattern = rng() % 3;
+        T x(0);
+        for (uint32_t i = 0; i < words; ++i) {
+            uint64_t word = (pattern == 0 || rng() % 4 == 0) ? rng() : ((rng() & 1) ? static_cast<uint64_t>(-1) : 0);
+            if (i == 0)
+                word |= (pattern == 2) ? (uint64_t(1) << 63) : 1;
+            x <<= 64;
+            x += T(word);
+        }
+        return x;
+    };
+
+    const T zero(0);
+    const T one(1);
+    const T two(2);
+    const T prime((one << 127) - one);
+    uint32_t division = 0, addition = 0, modular = 0, shift = 0, string = 0, digits = 0, inverse = 0, inplace = 0;
+    for (uint32_t i = 0; i < 1000; ++i) {
+        const T a(random(1 + rng() % 8));
+        const T b(random(1 + rng() % 8));
+        const T m(random(1 + rng() % 4) + two);
+
+        const T q(a.DividedBy(b));
+        const T r(a.Mod(b));
+        division += !(r < b && q * b + r == a);
+        const T c(a * b + r);
+        division += !(c.DividedBy(b) == a && c.Mod(b) == r);
+        division += !(c.DividedBy(a) == b + r.DividedBy(a) && c.Mod(a) == r.Mod(a));
+
+        addition += !((a + b) - b == a && a + b == b + a);
+        addition += !(a > b ? (a - b) + b == a : a - b == zero);
+
+        const T mu(m.ComputeMu());
+        const T ar(a.Mod(m));
+        const T br(b.Mod(m));
+        const T ab((a * b).Mod(m));
+        modular += !(a.ModMul(b, m) == ab && ar.ModMulFast(br, m) == ab);
+        // the Barrett variants are for values below the square of the modulus
+        modular += !(ar.ModMul(br, m, mu) == ab && ar.ModMulFast(br, m, mu) == ab && (ar * br).Mod(m, mu) == ab);
+        modular += !(a.ModAdd(b, m) == (a + b).Mod(m) && a.ModSub(b, m).ModAdd(b, m) == ar);
+        modular += !(a.ModExp(T(5), m) == a.ModMul(a, m).ModMul(a, m).ModMul(a, m).ModMul(a, m));
+
+        const uint16_t s = rng() % 200;
+        shift += !((a << s) >> s == a && a << s == a * two.Exp(s) && a >> s == a.DividedBy(two.Exp(s)));
+
+        string += !(T(a.ToString()) == a);
+
+        T sum(0);
+        for (uint32_t index = a.GetMSB() / 7 + 1; index > 0; --index) {
+            sum <<= 7;
+            sum += T(a.GetDigitAtIndexForBase(index, 1 << 7));
+        }
+        digits += !(sum == a);
+
+        if (a.Mod(prime) != zero)
+            inverse += !(a.ModMul(a.ModInverse(prime), prime) == one);
+
+        T t(a);
+        inplace += !(t.SubEq(b) == a - b);
+        t = a;
+        inplace += !(t.MulEq(b) == a * b);
+        t = c;
+        inplace += !(t.DividedByEq(b) == a);
+        t = c;
+        inplace += !(t.ModEq(b) == r);
+        t = a;
+        inplace += !(t.ModAddEq(b, m) == a.ModAdd(b, m));
+        t = a;
+        inplace += !(t.ModSubEq(b, m) == a.ModSub(b, m));
+        t = a;
+        inplace += !(t.ModMulEq(b, m) == ab);
+        t = a;
+        t.LShiftEq(s);
+        inplace += !(t.RShiftEq(s) == a);
+        t = a;
+        inplace += !(t.AddEq(t) == a << 1);
+        t = a;
+        inplace += !(t.ModMulEq(t, m) == a.ModMul(a, m));
+    }
+    EXPECT_EQ(division, 0U) << msg << " division";
+    EXPECT_EQ(addition, 0U) << msg << " addition and subtraction";
+    EXPECT_EQ(modular, 0U) << msg << " modular arithmetic";
+    EXPECT_EQ(shift, 0U) << msg << " shifts";
+    EXPECT_EQ(string, 0U) << msg << " conversion to and from a string";
+    EXPECT_EQ(digits, 0U) << msg << " GetDigitAtIndexForBase";
+    EXPECT_EQ(inverse, 0U) << msg << " ModInverse";
+    EXPECT_EQ(inplace, 0U) << msg << " in-place operations";
+}
+
+TEST_F(UTBinInt, big_arithmetic_identities) {
+    RUN_BIG_BACKENDS_INT(big_arithmetic_identities, "big_arithmetic_identities")
+}
+
+#ifdef WITH_BE4
+// a value of 2^1024 or more converts to infinity
+static void be4_conv_to_double_out_of_range_test() {
+    const M4Integer x(M4Integer(1) << 1100);
+    EXPECT_TRUE(std::isinf(x.ConvertToDouble()));
+    EXPECT_TRUE(std::isinf((x + M4Integer(1)).ConvertToDouble()));
+}
+
+TEST_F(UTBinInt, be4_conv_to_double_out_of_range) {
+    be4_conv_to_double_out_of_range_test();
+}
+
+// the modulus of an in-place operation may be the object itself
+static void be4_modulus_aliasing_test() {
+    for (const char* value : {"91", "340282366920938463463374607431768211507"}) {
+        const M4Integer x(value);
+        const M4Integer b(M4Integer(x << 70) + M4Integer(12345));
+        M4Integer t(x);
+        EXPECT_EQ(t.ModAddEq(b, t), b.Mod(x));
+        t = x;
+        EXPECT_EQ(t.ModSubEq(b, t), x - b.Mod(x));
+        t = x;
+        EXPECT_EQ(t.ModMulEq(b, t), M4Integer(0));
+        t = x;
+        EXPECT_EQ(t.ModMulEq(b, t, x.ComputeMu()), M4Integer(0));
+        t = x;
+        EXPECT_EQ(t.ModEq(t), M4Integer(0));
+    }
+}
+
+TEST_F(UTBinInt, be4_modulus_aliasing) {
+    be4_modulus_aliasing_test();
+}
+#endif
+
 // NativeInteger::MultiplyAndRound returns r with r*q <= x*p + floor(q/2) < (r + 1)*q
 static void native_multiply_and_round_test() {
     const uint32_t maxBits = std::min<uint32_t>(60, NativeInteger::MaxBits() - 4);
@@ -1307,6 +1451,33 @@ static void native_multiply_and_round_test() {
         wrong += (BigInteger(y.ConvertToInt<uint64_t>()) != r);
     }
     EXPECT_EQ(wrong, 0U);
+}
+
+// NativeInteger shifts by the width of the word or more give zero
+static void native_shift_by_word_width_test() {
+    const uint32_t bits = NativeInteger::MaxBits();
+    const NativeInteger one(1);
+    const NativeInteger top(one << static_cast<uint16_t>(bits - 1));
+    EXPECT_EQ(top.GetMSB(), bits);
+    EXPECT_EQ(top >> static_cast<uint16_t>(bits - 1), one);
+
+    for (uint32_t s : {bits, bits + 1, 2 * bits, 65535U}) {
+        const uint16_t shift = static_cast<uint16_t>(s);
+        EXPECT_EQ(one << shift, NativeInteger(0)) << "<< " << shift;
+        EXPECT_EQ(top >> shift, NativeInteger(0)) << ">> " << shift;
+        NativeInteger a(one);
+        EXPECT_EQ(a <<= shift, NativeInteger(0)) << "<<= " << shift;
+        NativeInteger b(top);
+        EXPECT_EQ(b >>= shift, NativeInteger(0)) << ">>= " << shift;
+    }
+
+    EXPECT_EQ(top.GetBitAtIndex(bits), 1);
+    EXPECT_EQ(top.GetBitAtIndex(bits + 1), 0);
+    EXPECT_EQ(top.GetBitAtIndex(2 * bits + 1), 0);
+}
+
+TEST_F(UTBinInt, native_shift_by_word_width) {
+    native_shift_by_word_width_test();
 }
 
 TEST_F(UTBinInt, native_multiply_and_round) {

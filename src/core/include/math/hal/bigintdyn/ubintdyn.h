@@ -557,13 +557,9 @@ class ubint final : public lbcrypto::BigIntegerInterface<ubint<limb_t>> {
     template <typename T = limb_t>
     ubint ModMul(const ubint& b, const ubint& modulus,
                  typename std::enable_if_t<!std::is_same_v<T, Dlimb_t>, bool> = true) const {
-        auto bv(b);
-        auto av(*this);
-        if (bv >= modulus)
-            bv.ModEq(modulus);
-        if (av >= modulus)
-            av.ModEq(modulus);
-        return av.ModMulFast(bv, modulus);
+        if (*this >= modulus || b >= modulus)
+            return this->ubint::Mod(modulus).ModMulFast(b.Mod(modulus), modulus);
+        return this->ubint::ModMulFast(b, modulus);
     }
 
     template <typename T = limb_t>
@@ -575,12 +571,13 @@ class ubint final : public lbcrypto::BigIntegerInterface<ubint<limb_t>> {
     template <typename T = limb_t>
     ubint& ModMulEq(const ubint& b, const ubint& modulus,
                     typename std::enable_if_t<!std::is_same_v<T, Dlimb_t>, bool> = true) {
-        auto bv(b);
-        if (bv >= modulus)
-            bv.ModEq(modulus);
+        if (this == &modulus)
+            return *this = ubint();
         if (*this >= modulus)
             this->ubint::ModEq(modulus);
-        return *this = bv.ModMulFast(*this, modulus);
+        if (b >= modulus)
+            return this->ubint::ModMulFastEq(b.Mod(modulus), modulus);
+        return this->ubint::ModMulFastEq(b, modulus);
     }
 
     template <typename T = limb_t>
@@ -598,22 +595,19 @@ class ubint final : public lbcrypto::BigIntegerInterface<ubint<limb_t>> {
      * @return is the result of the modulus multiplication operation.
      */
     ubint ModMul(const ubint& b, const ubint& modulus, const ubint& mu) const {
-        auto bv(b);
-        auto av(*this);
-        if (bv >= modulus)
-            bv.ModEq(modulus, mu);
-        if (av >= modulus)
-            av.ModEq(modulus, mu);
-        return av.Mul(bv).Mod(modulus, mu);
+        if (*this >= modulus || b >= modulus)
+            return this->ubint::Mod(modulus, mu).ModMulFast(b.Mod(modulus, mu), modulus, mu);
+        return this->ubint::ModMulFast(b, modulus, mu);
     }
 
-    ubint& ModMulEq(const ubint& b, const ubint& modulus, ubint& mu) {
-        auto bv(b);
-        if (bv >= modulus)
-            bv.ModEq(modulus, mu);
+    ubint& ModMulEq(const ubint& b, const ubint& modulus, const ubint& mu) {
+        if (this == &modulus)
+            return *this = ubint();
         if (*this >= modulus)
             this->ubint::ModEq(modulus, mu);
-        return *this = bv.Mul(*this).Mod(modulus, mu);
+        if (b >= modulus)
+            return this->ubint::ModMulFastEq(b.Mod(modulus, mu), modulus, mu);
+        return this->ubint::ModMulFastEq(b, modulus, mu);
     }
 
     /**
@@ -624,9 +618,7 @@ class ubint final : public lbcrypto::BigIntegerInterface<ubint<limb_t>> {
      * @return is the result of the modulus multiplication operation.
      */
     ubint ModMulFast(const ubint& b, const ubint& modulus) const;
-    ubint& ModMulFastEq(const ubint& b, const ubint& modulus) {
-        return *this = this->ubint::ModMulFast(b, modulus);
-    }
+    ubint& ModMulFastEq(const ubint& b, const ubint& modulus);
 
     /**
      * Barrett modulus multiplication that assumes the operands are < modulus.
@@ -636,13 +628,8 @@ class ubint final : public lbcrypto::BigIntegerInterface<ubint<limb_t>> {
      * @param mu is the Barrett value.
      * @return is the result of the modulus multiplication operation.
      */
-    ubint ModMulFast(const ubint& b, const ubint& modulus, const ubint& mu) const {
-        return b.Mul(*this).Mod(modulus, mu);
-    }
-
-    ubint& ModMulFastEq(const ubint& b, const ubint& modulus, const ubint& mu) {
-        return *this = b.Mul(*this).Mod(modulus, mu);
-    }
+    ubint ModMulFast(const ubint& b, const ubint& modulus, const ubint& mu) const;
+    ubint& ModMulFastEq(const ubint& b, const ubint& modulus, const ubint& mu);
 
     ubint ModMulFastConst(const ubint& b, const ubint& modulus, const ubint& bInv) const {
         OPENFHE_THROW("Not implemented for backend 4");
@@ -810,19 +797,6 @@ class ubint final : public lbcrypto::BigIntegerInterface<ubint<limb_t>> {
 */
 
     /**
-     * Get the number of digits using a specific base - support for arbitrary base
-     * may be needed.
-     *
-     * @param base is the base with which to determine length in.
-     * @return the length of the representation in a specific base.
-     */
-
-    // TODO hardcoded for base 2?
-    uint32_t GetLengthForBase(uint32_t base) const {
-        return m_MSB;
-    }
-
-    /**
      * Get a specific digit at "digit" index; big integer is seen as an array of
      * digits, where a 0 <= digit < base.
      * Warning: only power-of-2 bases are currently supported.
@@ -948,17 +922,6 @@ class ubint final : public lbcrypto::BigIntegerInterface<ubint<limb_t>> {
         m_MSB = m_limbBitLength * static_cast<uint32_t>(m_value.size() - 1);
         m_MSB += lbcrypto::GetMSB(m_value.back());
     }
-
-    /**
-     * helper function for Div; computes the quotient and remainder of u divided by v
-     * @param[out] q is the quotient u/v.
-     * @param[out] r is the remainder u mod v.
-     * @param u is the dividend.
-     * @param v is the divisor.
-     */
-    void divqr_vect(ubint& q, ubint& r, const ubint& u, const ubint& v) const noexcept;
-    void divq_vect(ubint& q, const ubint& u, const ubint& v) const noexcept;
-    void divr_vect(ubint& r, const ubint& u, const ubint& v) const noexcept;
 
     /**
      * function to return the ceiling of the input number divided by

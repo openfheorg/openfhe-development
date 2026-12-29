@@ -65,6 +65,7 @@ static std::vector<V> MakeVecPool(uint32_t n, const typename V::Integer& q) {
 template <typename V>
 static void add_BigVec(const V& a, const V& b) {
     V c = a + b;
+    benchmark::DoNotOptimize(c);
 }
 
 template <typename V>
@@ -83,6 +84,7 @@ static void BM_BigVec_Add(benchmark::State& state) {
 template <typename V>
 static void addeq_BigVec(V& a, const V& b) {
     a += b;
+    benchmark::DoNotOptimize(a);
 }
 
 template <typename V>
@@ -101,6 +103,7 @@ static void BM_BigVec_Addeq(benchmark::State& state) {
 template <typename V>
 static void mult_BigVec(const V& a, const V& b) {
     V c = a * b;
+    benchmark::DoNotOptimize(c);
 }
 
 template <typename V>
@@ -119,6 +122,7 @@ static void BM_BigVec_Mult(benchmark::State& state) {
 template <typename V>
 static void multeq_BigVec(V& a, const V& b) {
     a *= b;
+    benchmark::DoNotOptimize(a);
 }
 
 template <typename V>

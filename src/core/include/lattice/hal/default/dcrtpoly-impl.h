@@ -287,7 +287,7 @@ std::vector<DCRTPolyImpl<VecType>> DCRTPolyImpl<VecType>::CRTDecompose(uint32_t 
     std::vector<uint32_t> arrWindows(size);
     // creates an array of digits up to a certain tower
     for (uint32_t i = 0; i < size; ++i) {
-        uint32_t nBits{m_vectors[i].GetModulus().GetLengthForBase(2)};
+        uint32_t nBits{m_vectors[i].GetModulus().GetMSB()};
         uint32_t curWindows{nBits / baseBits};
         if (nBits % baseBits != 0)
             curWindows++;
@@ -326,7 +326,7 @@ std::vector<DCRTPolyImpl<VecType>> DCRTPolyImpl<VecType>::PowersOfBase(uint32_t 
     for (auto& p : m_params->GetParams())
         mods.emplace_back(p->GetModulus());
 
-    uint32_t nBits = m_params->GetModulus().GetLengthForBase(2);
+    uint32_t nBits = m_params->GetModulus().GetMSB();
     uint32_t nWindows = nBits / baseBits;
     if (nBits % baseBits != 0)
         ++nWindows;

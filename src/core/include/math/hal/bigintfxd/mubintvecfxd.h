@@ -238,7 +238,6 @@ class BigVectorFixedT final : public lbcrypto::BigVectorInterface<BigVectorFixed
      * @param value is the value to set.
      */
     void SwitchModulus(const IntegerType& value);
-    void LazySwitchModulus(const IntegerType& value);
 
     BigVectorFixedT& MultAccEqNoCheck(const BigVectorFixedT& a, const BigVectorFixedT& b) {
         OPENFHE_THROW("Not implemented for backend 2");
@@ -282,6 +281,13 @@ class BigVectorFixedT final : public lbcrypto::BigVectorInterface<BigVectorFixed
      * @return is the result of the modulus operation on current vector.
      */
     BigVectorFixedT& ModEq(const IntegerType& modulus);
+
+    /**
+     * Reduces every entry modulo the vector's own modulus.
+     *
+     * @return is the reduced vector.
+     */
+    BigVectorFixedT& ModReduceEq();
 
     /**
      * Scalar-to-vector modulus addition operation.

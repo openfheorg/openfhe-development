@@ -26,6 +26,8 @@ You can do either:
 
 ### MATHBACKEND 2
 
+- **Deprecated**: this backend will be removed in a future release. Use `MATHBACKEND 4`, which supports the same
+  operations without a compile-time limit on the size of `BigInteger`.
 - Max size of `BigInteger` will be `BitIntegerBitLength` (defined in `backend.h) which has a default of 3000 bits.
 - It is advisable to select a value for `BigIntegerBitLength` larger than double the `bitwidth` of the largest (
   ciphertext) modulus.

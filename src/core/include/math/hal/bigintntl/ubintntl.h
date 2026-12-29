@@ -747,7 +747,10 @@ class myZZ : public NTL::ZZ, public lbcrypto::BigIntegerInterface<myZZ> {
      */
     inline myZZ ModExp(const myZZ& b, const myZZ& modulus) const {
         myZZ res;
-        PowerMod(res, *this, b, modulus);
+        if (*this < modulus)
+            PowerMod(res, *this, b, modulus);
+        else
+            PowerMod(res, *this % modulus, b, modulus);
         return res;
     }
 
@@ -759,8 +762,7 @@ class myZZ : public NTL::ZZ, public lbcrypto::BigIntegerInterface<myZZ> {
      * @return is the result of the modulus exponentiation operation.
      */
     myZZ& ModExpEq(const myZZ& b, const myZZ& modulus) {
-        PowerMod(*this, *this, b, modulus);
-        return *this;
+        return *this = this->myZZ::ModExp(b, modulus);
     }
 
     /**
@@ -770,18 +772,12 @@ class myZZ : public NTL::ZZ, public lbcrypto::BigIntegerInterface<myZZ> {
      * @return is the result of the modulus inverse operation.
      */
     myZZ ModInverse(const myZZ& modulus) const {
-        if (modulus == myZZ(0)) {
+        if (modulus <= myZZ(1)) {
             OPENFHE_THROW("zero has no inverse");
         }
         myZZ tmp(0);
-        try {
-            tmp = InvMod(*this % modulus, modulus);
-        } catch (InvModErrorObject& e) {  // note this code requires NTL Excptions coto be turned
-                                          // on. TODO: provide alternative when that is off.
-            std::stringstream errmsg;
-            errmsg << "ModInverse exception " << " this: " << *this << " modulus: " << modulus << "GCD(" << e.get_a()
-                   << "," << e.get_n() << "!=1" << std::endl;
-            OPENFHE_THROW(errmsg.str());
+        if (InvModStatus(tmp, *this % modulus, modulus)) {
+            OPENFHE_THROW(this->ToString() + " does not have a ModInverse using " + modulus.ToString());
         }
         return tmp;
     }
@@ -793,19 +789,7 @@ class myZZ : public NTL::ZZ, public lbcrypto::BigIntegerInterface<myZZ> {
      * @return is the result of the modulus inverse operation.
      */
     myZZ& ModInverseEq(const myZZ& modulus) {
-        if (modulus == myZZ(0)) {
-            OPENFHE_THROW("zero has no inverse");
-        }
-        try {
-            *this = InvMod(*this % modulus, modulus);
-        } catch (InvModErrorObject& e) {  // note this code requires NTL Excptions coto be turned
-                                          // on. TODO: provide alternative when that is off.
-            std::stringstream errmsg;
-            errmsg << "ModInverse exception " << " this: " << *this << " modulus: " << modulus << "GCD(" << e.get_a()
-                   << "," << e.get_n() << "!=1" << std::endl;
-            OPENFHE_THROW(errmsg.str());
-        }
-        return *this;
+        return *this = this->myZZ::ModInverse(modulus);
     }
 
     /**
@@ -936,17 +920,6 @@ class myZZ : public NTL::ZZ, public lbcrypto::BigIntegerInterface<myZZ> {
     static const myZZ& zero();
 
     uint32_t GetMSB() const;
-
-    /**
-     * Get the number of digits using a specific base - support for
-     * arbitrary base may be needed.
-     *
-     * @param base is the base with which to determine length in.
-     * @return the length of the representation in a specific base.
-     */
-    uint32_t GetLengthForBase(uint32_t base) const {
-        return GetMSB();
-    }
 
     /**
      * Get the integer value of the of a subfield of bits. Where the length of

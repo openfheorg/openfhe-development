@@ -969,17 +969,6 @@ class BigIntegerFixedT : public lbcrypto::BigIntegerInterface<BigIntegerFixedT<u
     }
 
     /**
-     * Get the number of digits using a specific base - support for arbitrary base
-     * may be needed.
-     *
-     * @param base is the base with which to determine length in.
-     * @return the length of the representation in a specific base.
-     */
-    uint32_t GetLengthForBase(uint32_t base) const {
-        return m_MSB;
-    }
-
-    /**
      * Get a specific digit at "digit" index; big integer is seen as an array of
      * digits, where a 0 <= digit < base Warning: only power-of-2 bases are
      * currently supported. Example: for number 83, index 2 and base 4 we have:

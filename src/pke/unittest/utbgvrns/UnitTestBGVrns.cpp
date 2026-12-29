@@ -1205,8 +1205,8 @@ class UTBGVRNS : public ::testing::TestWithParam<TEST_CASE_UTBGVRNS> {
             // P has to exceed the largest digit of Q by the margin of 4 bits
             uint32_t maxBits = 0;
             for (uint32_t j = 0; j < cryptoParams->GetNumPartQ(); ++j)
-                maxBits = std::max(maxBits, cryptoParams->GetParamsPartQ(j)->GetModulus().GetLengthForBase(2));
-            EXPECT_GE(cryptoParams->GetParamsP()->GetModulus().GetLengthForBase(2), maxBits + 4) << failmsg;
+                maxBits = std::max(maxBits, cryptoParams->GetParamsPartQ(j)->GetModulus().GetMSB());
+            EXPECT_GE(cryptoParams->GetParamsP()->GetModulus().GetMSB(), maxBits + 4) << failmsg;
 
             // the ring dimension is the smallest one that is secure for the generated Q*P
             SecurityLevel stdLevel = cryptoParams->GetStdLevel();

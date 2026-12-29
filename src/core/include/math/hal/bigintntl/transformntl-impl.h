@@ -797,7 +797,7 @@ VecType BluesteinFFTNtl<VecType>::ForwardTransform(const VecType& element, const
     NumberTheoreticTransformNtl<VecType>().InverseTransformIterative(RC, rootTableInverse, &Rc);
     auto resizeRc = Resize(Rc, cycloOrder - 1, 2 * (cycloOrder - 1));
     resizeRc.SetModulus(modulus);
-    resizeRc.ModEq(modulus);
+    resizeRc.ModReduceEq();
     auto result = resizeRc.ModMul(powers);
 
     return result;
@@ -1139,7 +1139,7 @@ VecType ChineseRemainderTransformArbNtl<VecType>::Drop(const VecType& element, c
             for (uint32_t i = 0; i < power; i++) {
                 quotient[i] = a[i];
             }
-            quotient.ModEq(modulus);
+            quotient.ModReduceEq();
             quotient.SetModulus(nttMod);
 
             VecType newQuotient(nttDivDim);
@@ -1150,7 +1150,7 @@ VecType ChineseRemainderTransformArbNtl<VecType>::Drop(const VecType& element, c
             NumberTheoreticTransformNtl<VecType>().InverseTransformIterative(newQuotient, rootTableInverse,
                                                                              &newQuotient2);
             newQuotient2.SetModulus(modulus);
-            newQuotient2.ModEq(modulus);
+            newQuotient2.ModReduceEq();
 
             IntType mu = modulus.ComputeMu();  // Precompute the Barrett mu parameter
 

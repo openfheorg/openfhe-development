@@ -215,13 +215,6 @@ void BigVectorFixedT<IntegerType>::SwitchModulus(const IntegerType& newModulus) 
     m_modulus = newModulus;
 }
 
-template <class IntegerType>
-void BigVectorFixedT<IntegerType>::LazySwitchModulus(const IntegerType& modulus) {
-    for (uint32_t i = 0; i < m_length; ++i)
-        this->m_data[i].ModEq(modulus);
-    m_modulus = modulus;
-}
-
 // MODULAR ARITHMETIC OPERATIONS
 
 template <class IntegerType>
@@ -246,6 +239,13 @@ BigVectorFixedT<IntegerType>& BigVectorFixedT<IntegerType>::ModEq(const IntegerT
         }
         return *this;
     }
+}
+
+template <class IntegerType>
+BigVectorFixedT<IntegerType>& BigVectorFixedT<IntegerType>::ModReduceEq() {
+    for (uint32_t i = 0; i < m_length; ++i)
+        m_data[i].ModEq(m_modulus);
+    return *this;
 }
 
 template <class IntegerType>
