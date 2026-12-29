@@ -813,6 +813,8 @@ class UTCKKSRNS_SCHEMESWITCH : public ::testing::TestWithParam<TEST_CASE_UTCKKSR
     void UnitTest_SchemeSwitch_Serialize(const TEST_CASE_UTCKKSRNS_SCHEMESWITCH& testData,
                                          const std::string& failmsg = std::string()) {
         try {
+            ScopedTestDataDirectory dataDirectory(testData.buildTestName());
+
             CryptoContextImpl<Element>::ClearEvalMultKeys();
             CryptoContextImpl<Element>::ClearEvalSumKeys();
             CryptoContextImpl<Element>::ClearEvalAutomorphismKeys();
