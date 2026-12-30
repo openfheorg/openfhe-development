@@ -29,10 +29,14 @@ function(openfhe_register_tests module)
 
     set(target "${module}_tests")
     add_dependencies(testall ${target})
+    # Direct CTest and IDE runs bypass RunTests.cmake. GoogleTest treats
+    # both shard settings at -1 as unsharded and rejects empty values.
+    set(gtest_environment GTEST_REPEAT=1 GTEST_TOTAL_SHARDS=-1 GTEST_SHARD_INDEX=-1)
     if(NOT WITH_TEST_DISCOVERY OR module STREQUAL "core")
         # Preserve OpenMP defaults, in particular for UTParallel and UTMatrix.
         add_test(NAME ${module}.all COMMAND ${target} WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
-        set_tests_properties(${module}.all PROPERTIES LABELS "${module}" RUN_SERIAL TRUE TIMEOUT 7200)
+        set_tests_properties(${module}.all PROPERTIES LABELS "${module}" RUN_SERIAL TRUE TIMEOUT 7200
+            ENVIRONMENT "${gtest_environment};GTEST_FILTER=*")
     else()
         # Main_TestAll.cpp rewrites "*" to omit *_VERY_LONG. Keep the
         # inventory check and discovery on the same default filter.
@@ -43,7 +47,7 @@ function(openfhe_register_tests module)
             TEST_PREFIX "${module}."
             TEST_FILTER "*"
             NO_PRETTY_TYPES NO_PRETTY_VALUES
-            PROPERTIES LABELS "${module}" TIMEOUT 3600 ENVIRONMENT "OMP_NUM_THREADS=1")
+            PROPERTIES LABELS "${module}" TIMEOUT 3600)
         get_target_property(test_dir ${target} RUNTIME_OUTPUT_DIRECTORY)
         if(CMAKE_CONFIGURATION_TYPES)
             string(APPEND test_dir "/\${CTEST_CONFIGURATION_TYPE}")

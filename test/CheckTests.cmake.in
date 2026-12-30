@@ -32,6 +32,10 @@ if(NOT expected OR NOT "${expected}" STREQUAL "${@target@_TESTS}")
                         "Configure with -DWITH_TEST_DISCOVERY=OFF to run whole binaries.")
 endif()
 
+# Apply the list after discovery so gtest_discover_tests cannot split its
+# semicolons into separate property arguments.
+set_tests_properties(${@target@_TESTS} PROPERTIES ENVIRONMENT "@gtest_environment@;OMP_NUM_THREADS=1")
+
 # These cases are compiled only for the native sizes below. A rename should
 # trigger a warning instead of silently losing the memory lock.
 set(heavy_tests)

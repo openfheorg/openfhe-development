@@ -17,6 +17,7 @@ endif()
 # testall owns test selection and reporting. Inherited GoogleTest settings can
 # otherwise select only part of the suite or make processes share an XML file.
 unset(ENV{GTEST_FILTER})
+unset(ENV{GTEST_REPEAT})
 unset(ENV{GTEST_TOTAL_SHARDS})
 unset(ENV{GTEST_SHARD_INDEX})
 unset(ENV{GTEST_OUTPUT})
