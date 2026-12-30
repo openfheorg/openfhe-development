@@ -587,11 +587,11 @@ class ubint final : public lbcrypto::BigIntegerInterface<ubint<limb_t>> {
     }
 
     /**
-     * Barrett modulus multiplication.
+     * Modulus multiplication with the interface of the Barrett variant.
      *
      * @param b is the scalar to multiply.
      * @param modulus is the modulus to perform operations with.
-     * @param mu is the Barrett value.
+     * @param mu is the Barrett value; it is not used and is kept for interface compatibility.
      * @return is the result of the modulus multiplication operation.
      */
     ubint ModMul(const ubint& b, const ubint& modulus, const ubint& mu) const {
@@ -621,11 +621,11 @@ class ubint final : public lbcrypto::BigIntegerInterface<ubint<limb_t>> {
     ubint& ModMulFastEq(const ubint& b, const ubint& modulus);
 
     /**
-     * Barrett modulus multiplication that assumes the operands are < modulus.
+     * Modulus multiplication with the interface of the Barrett variant that assumes the operands are < modulus.
      *
      * @param b is the scalar to multiply.
      * @param modulus is the modulus to perform operations with.
-     * @param mu is the Barrett value.
+     * @param mu is the Barrett value; it is not used and is kept for interface compatibility.
      * @return is the result of the modulus multiplication operation.
      */
     ubint ModMulFast(const ubint& b, const ubint& modulus, const ubint& mu) const;

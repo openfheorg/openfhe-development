@@ -777,7 +777,7 @@ class myZZ : public NTL::ZZ, public lbcrypto::BigIntegerInterface<myZZ> {
      */
     myZZ ModInverse(const myZZ& modulus) const {
         if (modulus <= myZZ(1)) {
-            OPENFHE_THROW("zero has no inverse");
+            OPENFHE_THROW("ModInverse() using a modulus below 2");
         }
         myZZ tmp(0);
         if (InvModStatus(tmp, *this % modulus, modulus)) {

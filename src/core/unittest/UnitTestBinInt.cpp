@@ -1546,6 +1546,27 @@ TEST_F(UTBinInt, native_shift_by_word_width) {
     native_shift_by_word_width_test();
 }
 
+// NativeInteger::ModInverse uses signed words: a modulus with the high-order bit set is rejected as out of range
+static void native_mod_inverse_modulus_out_of_range_test() {
+    const NativeInteger top(NativeInteger(1) << static_cast<uint16_t>(NativeInteger::MaxBits() - 1));
+    const std::string expected("ModInverse() using a modulus of 2^" + std::to_string(NativeInteger::MaxBits() - 1));
+    for (const NativeInteger& modulus : {top, top + NativeInteger(1), top + (top - NativeInteger(1))}) {
+        try {
+            NativeInteger(2).ModInverse(modulus);
+            ADD_FAILURE() << "no exception for the modulus " << modulus;
+        } catch (const OpenFHEException& e) {
+            EXPECT_NE(std::string(e.what()).find(expected), std::string::npos) << e.what();
+        }
+    }
+    // the largest modulus in range
+    const NativeInteger m(top - NativeInteger(1));
+    EXPECT_EQ((NativeInteger(2).ModInverse(m) * NativeInteger(2)) % m, NativeInteger(1));
+}
+
+TEST_F(UTBinInt, native_mod_inverse_modulus_out_of_range) {
+    native_mod_inverse_modulus_out_of_range_test();
+}
+
 TEST_F(UTBinInt, native_multiply_and_round) {
     native_multiply_and_round_test();
 

@@ -37,6 +37,7 @@
 #define SRC_CORE_INCLUDE_MATH_HAL_INTNAT_UBINTNAT_H_
 
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <ostream>
 #include <string>
@@ -1327,7 +1328,7 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
     /**
      * Modulus inverse operation.
      *
-     * @param mod is the modulus to perform.
+     * @param mod is the modulus to perform; it has to be below 2^(MaxBits() - 1).
      * @return is the result of the modulus inverse operation.
      */
     NativeIntegerT ModInverse(const NativeIntegerT& mod) const {
@@ -1345,8 +1346,11 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
             x = t;
         }
         if (modulus != 1 || a == 0) {
-            std::string msg = NativeIntegerT::toString(m_value) + " does not have a ModInverse using " +
-                              NativeIntegerT::toString(mod.m_value);
+            // a modulus with the high-order bit set is negative as a signed word
+            std::string msg =
+                    (modulus < 0) ? "ModInverse() using a modulus of 2^" + std::to_string(MaxBits() - 1) + " or more" :
+                                    NativeIntegerT::toString(m_value) + " does not have a ModInverse using " +
+                                            NativeIntegerT::toString(mod.m_value);
             OPENFHE_THROW(msg);
         }
         if (y < 0)
