@@ -8,6 +8,11 @@ name: Reuseable Generic Workflow
 on:
   workflow_call:
     inputs:
+      test_jobs:
+        description: 'CTest processor budget (defaults to repository CTEST_PARALLEL_LEVEL or 4)'
+        type: string
+        required: false
+        default: ''
       runner:
         description: 'Runner tag'
         type: string
@@ -37,6 +42,9 @@ on:
         type: string
         required: true
           
+env:
+  CTEST_PARALLEL_LEVEL: ${{ inputs.test_jobs || vars.CTEST_PARALLEL_LEVEL || '4' }}
+
 jobs:
   init:
     runs-on: ${{ inputs.runner }}
@@ -48,6 +56,7 @@ jobs:
       - name: Print input parmeters
         id: print_values
         run: |
+          echo "::notice::$(cmake --version | head -n 1) on ${RUNNER_NAME}"
           echo "===================== INPUT ======================="
           echo "runner         : ${{ inputs.runner }}"
           echo "compiler       : ${{ inputs.compiler }}"
@@ -287,6 +296,8 @@ jobs:
     - name: ${{ github.job }}
       uses: openfheorg/openfhe-development/.github/actions/generic_workflow_builder@github-ci
       with:
+        # Exercise normal OpenMP outside the default jobs that gate the matrix.
+        whole_binaries: ${{ startsWith(inputs.compiler, 'GCC-') && matrix.integer_size == '64' }}
         module_name: ${{ github.job }}
         cmake_args: "${{ needs.init.outputs.compiler }} ${{ fromJson(inputs.cmake_args_map)[github.job] }} -DNATIVE_SIZE=${{ matrix.integer_size }} ${{ needs.init.outputs.openmp_flag }}"
 

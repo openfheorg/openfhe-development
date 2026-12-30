@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs one unit-test binary under GNU time and reports memory usage:
-#   - the test process's own peak RSS
+# Runs a test command under GNU time and reports memory usage:
+#   - peak RSS of the largest process in the command tree, not the sum of concurrent tests
 #   - the highest sampled machine-wide memory use while the test ran, which
 #     also covers anything else active on a shared runner. Sampling every
 #     5 seconds makes this a lower bound on the true high-water mark.
@@ -8,7 +8,7 @@
 # summary shown on the workflow run page. If GNU time is not installed on the
 # runner, the test runs exactly as before and only a notice is printed.
 #
-# Usage: run-test-with-memory.sh <label> <test-binary> [args...]
+# Usage: run-test-with-memory.sh <label> <command> [args...]
 
 set -uo pipefail
 
@@ -66,7 +66,7 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -n "$peak_rss_kib" && -n "$min_available_
         echo ""
         echo "### Unit-test memory usage"
         echo ""
-        echo "| Test | Result | Peak RSS | System high (sampled) | Elapsed |"
+        echo "| Test | Result | Max process RSS | System high (sampled) | Elapsed |"
         echo "|------|--------|---------:|----------------------:|--------:|"
     } >> "$GITHUB_STEP_SUMMARY"
     result="passed"

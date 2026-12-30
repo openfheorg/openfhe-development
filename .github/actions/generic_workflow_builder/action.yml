@@ -8,6 +8,10 @@ inputs:
   cmake_args:
     description: 'Argument for cmake command'
     required: true
+  whole_binaries:
+    description: 'Run each unit-test binary as one process with normal OpenMP settings'
+    required: false
+    default: 'false'
   run_benchmark:
     description: 'Run Benchmark stages'
     type: boolean
@@ -21,6 +25,7 @@ runs:
 
     # -- cmake configuration
     - name: '${{ inputs.module_name }}_cmake'
+      id: configure
       shell: bash
       run: |
         echo "${{ inputs.module_name }}_cmake"
@@ -34,9 +39,15 @@ runs:
         cmake_args=${{inputs.cmake_args}}
         run_benchmark=${{inputs.run_benchmark}}
         "
+        if [[ "${{ inputs.whole_binaries }}" == "true" ]]; then
+          cmake_args+=" -DWITH_TEST_DISCOVERY=OFF"
+        fi
         echo "CMAKE ARGS: ${cmake_args}"
 
         cmake -S . -B build ${cmake_args}
+        compiler=$(sed -n 's/^CMAKE_CXX_COMPILER:[^=]*=//p' build/CMakeCache.txt)
+        bits=$(sed -n 's/^NATIVE_SIZE:[^=]*=//p' build/CMakeCache.txt)
+        echo "variant=${compiler##*/}-${bits:-64}" >> "$GITHUB_OUTPUT"
 
     - name: '${{ inputs.module_name }}_build'
       shell: bash
@@ -57,32 +68,35 @@ runs:
         # Build allextras
         make -j $[$(nproc) / 2] allextras
 
-    - name: '${{ inputs.module_name }}_test_binfhe'
+    - name: '${{ inputs.module_name }}_unit_tests'
       shell: bash
+      env:
+        OPENFHE_TEST_JUNIT: testall.xml
       run: |
-        echo "${{ inputs.module_name }}_test_binfhe"
-        pwd
-        echo "LD_LIBRARY_PATH = ${LD_LIBRARY_PATH}"
-        bash "${{ github.action_path }}/run-test-with-memory.sh" "${{ inputs.module_name }}_binfhe" \
-            build/unittest/binfhe_tests --gtest_output=xml
+        monitor="${{ github.action_path }}/run-test-with-memory.sh"
+        if [[ -f test/RunTests.cmake ]]; then
+          bash "$monitor" "${{ inputs.module_name }}_testall" cmake --build build --target testall
+        else
+          # Older source branches can mask failures in testall.
+          for module in binfhe core pke; do
+            bash "$monitor" "${{ inputs.module_name }}_$module" \
+              "build/unittest/${module}_tests" "--gtest_output=xml:build/${module}.xml"
+          done
+        fi
 
-    - name: '${{ inputs.module_name }}_test_core'
-      shell: bash
-      run: |
-        echo "${{ inputs.module_name }}_test_core"
-        pwd
-        echo "LD_LIBRARY_PATH = ${LD_LIBRARY_PATH}"
-        bash "${{ github.action_path }}/run-test-with-memory.sh" "${{ inputs.module_name }}_core" \
-            build/unittest/core_tests --gtest_output=xml
-
-    - name: '${{ inputs.module_name }}_test_pke'
-      shell: bash
-      run: |
-        echo "${{ inputs.module_name }}_test_pke"
-        pwd
-        echo "LD_LIBRARY_PATH = ${LD_LIBRARY_PATH}"
-        bash "${{ github.action_path }}/run-test-with-memory.sh" "${{ inputs.module_name }}_pke" \
-            build/unittest/pke_tests --gtest_output=xml
+    - name: Upload unit-test results
+      if: ${{ always() && steps.configure.outputs.variant != '' }}
+      uses: actions/upload-artifact@v6
+      with:
+        name: unit-tests-${{ inputs.module_name }}-${{ steps.configure.outputs.variant }}-${{ github.run_attempt }}
+        path: |
+          build/testall.xml
+          build/binfhe.xml
+          build/core.xml
+          build/pke.xml
+          build/testall.log
+          build/Testing/Temporary/LastTest.log
+        if-no-files-found: ignore
 
     # -- benchmark
     - name: ${{ inputs.module_name }}_benchmark
