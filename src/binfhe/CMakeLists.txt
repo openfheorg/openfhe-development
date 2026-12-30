@@ -67,6 +67,7 @@ if(BUILD_UNITTESTS)
         target_link_libraries(binfhe_tests PRIVATE Threads::Threads)
     endif()
 
+    openfhe_register_tests(binfhe)
     add_dependencies(allbinfhe binfhe_tests)
 
     add_custom_command(OUTPUT runbinfhetests WORKING_DIRECTORY ${CMAKE_BINARY_DIR} COMMAND ${CMAKE_BINARY_DIR}/unittest/binfhe_tests)

@@ -99,6 +99,7 @@ The table below shows the current list of options, definition for the option, an
   WITH_TCM                      Activate tcmalloc by setting WITH_TCM to ON                                                                                                                           OFF
   WITH_MALLOC_TUNING            Tune glibc malloc to retain freed memory for reuse (higher performance, higher resident memory; see AllocTrim())                                                      ON
   WITH_OPENMP                   Use OpenMP to enable <omp.h>                                                                                                                                          ON
+  WITH_TEST_DISCOVERY           Run individual PKE and BinFHE cases with CTest on native builds using CMake 3.23 or newer                                                                             ON
   WITH_NATIVEOPT                Use machine-specific optimizations (major speedup for clang)                                                                                                          OFF
   WITH_NUMA_INTERLEAVE          Interleave memory across NUMA nodes at library load (multi-socket Linux only; no effect elsewhere)                                                                    ON
   WITH_DEFAULT_DIAGNOSTIC_SINK  Build the built-in diagnostic sink into the library; OFF leaves it free of std::cerr/std::cout and the application supplies the sink (static builds)                  ON
@@ -284,29 +285,36 @@ Build library files + unit tests + run all tests (available if BUILD_UNITTESTS=O
 
     make testall
 
-The ``testall`` target runs the unit tests as GoogleTest shards through CTest.
-The following CMake cache variables control the run:
+On native builds with CMake 3.23 or newer, ``testall`` uses CTest to run
+individual PKE and BinFHE cases in parallel. Each case uses one OpenMP thread.
+CTest schedules the largest memory users one at a time alongside other cases.
+This does not enforce a memory limit. The core binary runs alone with its normal
+OpenMP settings so that the concurrency tests can use multiple threads.
 
-* ``TESTALL_JOBS`` is the maximum number of shards run concurrently. It
-  defaults to the processor count.
-* ``TESTALL_SHARDS`` is the number of shards registered for each of the core,
-  PKE, and BinFHE test binaries. It defaults to 8.
-* ``TESTALL_OMP_THREADS`` is the number of OpenMP threads available to each
-  shard. It defaults to 1 to prevent nested oversubscription.
-* ``TESTALL_TRACK_MEMORY`` enables a peak-resident-memory line for each shard
-  when GNU ``time`` is available. It defaults to ``ON``.
+By default, ``testall`` uses the physical core count, capped by the available
+processor count. Set ``CTEST_PARALLEL_LEVEL`` to a positive integer at run time
+to limit concurrency on shared or memory-constrained machines and in containers
+with CPU quotas. The build tool's ``-j`` option
+controls compilation separately. For example, from the build directory::
 
-For example, a machine intended to run 16 shards concurrently can be
-configured with::
+    CTEST_PARALLEL_LEVEL=4 make testall
 
-    cmake .. -DTESTALL_JOBS=16 -DTESTALL_SHARDS=16
+After building the tests, run a module or rerun failures directly with CTest::
 
-On CMake 3.17 and newer, CTest stops scheduling new shards after the first
-failure. Shards that are already running are allowed to finish. A failed or
-OOM-killed shard causes ``testall`` to return a nonzero status; its output and
-peak memory line are retained in ``testall.log`` in the build directory. Peak
-memory lines for all shards, including successful ones, are available in
-``Testing/Temporary/LastTest.log``.
+    ctest -L pke -j 4 --output-on-failure
+    ctest --rerun-failed --output-on-failure
+
+Configure with ``-DWITH_TEST_DISCOVERY=OFF`` to run the whole binaries one
+at a time with normal OpenMP settings. CMake selects this mode automatically
+for cross-compilation and for versions before 3.23, whose GoogleTest discovery
+can silently omit parameterized cases. The configure output shows the mode
+and CMake version. Only BinFHE tests are available with ``NATIVE_SIZE=32``.
+
+CTest checks the discovered case names against the GoogleTest listing before
+running them. A mismatch or a test failure causes ``testall`` to return a
+nonzero status. See ``testall.log`` in the build directory for the summary and
+``Testing/Temporary/LastTest.log`` for full output. With CMake 3.21 or newer, set
+``OPENFHE_TEST_JUNIT`` to a file path to also write a JUnit XML report.
 
 Build only benchmarks and their dependencies (available if BUILD_BENCHMARKS=ON)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

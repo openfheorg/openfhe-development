@@ -1,0 +1,52 @@
+# Executed by CTest immediately after gtest_discover_tests. Strip comments
+# before splitting lines so truncated parameter descriptions cannot hide cases.
+set(binary "@test_dir@/@target@@CMAKE_EXECUTABLE_SUFFIX@")
+if(NOT EXISTS "${binary}")
+    return() # Discovery already registered the NOT_BUILT placeholder.
+endif()
+execute_process(COMMAND "${binary}" --gtest_list_tests "--gtest_filter=*"
+    WORKING_DIRECTORY "@PROJECT_BINARY_DIR@"
+    OUTPUT_VARIABLE listing RESULT_VARIABLE result TIMEOUT 60)
+if(NOT result STREQUAL "0")
+    message(FATAL_ERROR "Could not list tests in ${binary} (${result})")
+endif()
+
+string(REPLACE "\r" "" listing "${listing}")
+string(REGEX REPLACE " +#[^\n]*" "" listing "${listing}")
+string(REPLACE "\n" ";" lines "${listing}")
+set(expected)
+foreach(line IN LISTS lines)
+    if(line MATCHES "^([^ ]+)\\.$")
+        string(REGEX REPLACE "^DISABLED_" "" suite "${CMAKE_MATCH_1}")
+    elseif(line MATCHES "^  ([^ ]+)$")
+        string(REGEX REPLACE "^DISABLED_" "" case_name "${CMAKE_MATCH_1}")
+        list(APPEND expected "@module@.${suite}.${case_name}")
+    endif()
+endforeach()
+list(SORT expected)
+list(SORT @target@_TESTS)
+if(NOT expected OR NOT "${expected}" STREQUAL "${@target@_TESTS}")
+    list(LENGTH expected total)
+    list(LENGTH @target@_TESTS found)
+    message(FATAL_ERROR "@target@ discovery mismatch: GoogleTest listed ${total} cases, CTest registered ${found}. "
+                        "Configure with -DWITH_TEST_DISCOVERY=OFF to run whole binaries.")
+endif()
+
+# These cases are compiled only for the native sizes below. A rename should
+# trigger a warning instead of silently losing the memory lock.
+set(heavy_tests)
+if("@module@" STREQUAL "pke" AND @NATIVE_SIZE@ EQUAL 64)
+    list(APPEND heavy_tests
+        pke.UTCKKSRNSCSvsFA.FullPackingBootstrap_HybridKeySwitch
+        pke.UTCKKSRNSCSvsFA.DeepComputationWithFillers)
+elseif("@module@" STREQUAL "binfhe" AND NOT @NATIVE_SIZE@ EQUAL 32)
+    list(APPEND heavy_tests binfhe.UnitTestFHEWNativeSize.SwitchingKeyTopPositionCompact)
+endif()
+foreach(name IN LISTS heavy_tests)
+    list(FIND @target@_TESTS "${name}" index)
+    if(index EQUAL -1)
+        message(WARNING "Missing high-memory test ${name}. Check the names in test/CheckTests.cmake.in.")
+    else()
+        set_tests_properties("${name}" PROPERTIES RESOURCE_LOCK openfhe_high_memory COST 100)
+    endif()
+endforeach()
