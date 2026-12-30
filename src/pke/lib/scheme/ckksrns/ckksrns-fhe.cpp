@@ -2423,24 +2423,27 @@ std::vector<std::pair<uint32_t, uint32_t>> FHECKKSRNS::FindSlotsToCoeffsRotation
 std::vector<ReadOnlyPlaintext> FHECKKSRNS::EvalLinearTransformPrecompute(
         const CryptoContextImpl<DCRTPoly>& cc, const std::vector<std::vector<std::complex<double>>>& A, double scale,
         uint32_t L) const {
-    const int32_t slots = A.size();
-    if (slots != static_cast<int32_t>(A[0].size()))
+    const uint32_t slots = A.size();
+    if (slots != A[0].size())
         OPENFHE_THROW("The matrix passed to EvalLTPrecompute is not square");
 
     // make sure the plaintext is created only with the necessary amount of moduli
-    auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc.GetCryptoParameters());
-    auto compositeDegree = cryptoParams->GetCompositeDegree();
-    const auto& elementParams = *(cryptoParams->GetElementParams());
-    const uint32_t sizeQ = elementParams.GetParams().size();
-    uint32_t towersToDrop = LinearTransformTowersToDrop(sizeQ, L, compositeDegree);
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc.GetCryptoParameters());
+    const uint32_t sizeQ = cryptoParams->GetElementParams()->GetParams().size();
+    const uint32_t towersToDrop = LinearTransformTowersToDrop(sizeQ, L, cryptoParams->GetCompositeDegree());
 
-    auto elementParamsPtr = std::make_shared<ILDCRTParams<DCRTPoly::Integer>>(
-            elementParams, sizeQ - towersToDrop, *cryptoParams->GetParamsP(),
-            static_cast<uint32_t>(cryptoParams->GetParamsP()->GetParams().size()));
+    const uint32_t g = GetBootPrecom(slots).m_paramsEnc.g;
+    return EvalLinearTransformPrecomputeBSGS(cc, A, LinearTransformBabySteps(slots, g), towersToDrop, scale);
+}
 
-    auto g = GetBootPrecom(slots).m_paramsEnc.g;
+std::vector<ReadOnlyPlaintext> FHECKKSRNS::EvalLinearTransformPrecomputeBSGS(
+        const CryptoContextImpl<DCRTPoly>& cc, const std::vector<std::vector<std::complex<double>>>& A, uint32_t bStep,
+        uint32_t towersToDrop, double scale) {
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc.GetCryptoParameters());
+    const auto elementParamsPtr = LinearTransformParams(*cryptoParams, towersToDrop);
 
-    const int32_t step = (g == 0) ? std::ceil(std::sqrt(slots)) : g;
+    const int32_t slots = A.size();
+    const int32_t step = bStep;
 
     std::vector<ReadOnlyPlaintext> result(slots);
 #if !defined(__MINGW32__) && !defined(__MINGW64__)
@@ -2461,21 +2464,12 @@ std::vector<ReadOnlyPlaintext> FHECKKSRNS::EvalLinearTransformPrecompute(
         const std::vector<std::vector<std::complex<double>>>& B, uint32_t orientation, double scale, uint32_t L) const {
     // make sure the plaintext is created only with the necessary amount of moduli
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc.GetCryptoParameters());
-    uint32_t compositeDegree = cryptoParams->GetCompositeDegree();
-    const auto& elementParams = *(cryptoParams->GetElementParams());
-    const uint32_t sizeQ = elementParams.GetParams().size();
-
-    uint32_t towersToDrop = LinearTransformTowersToDrop(sizeQ, L, compositeDegree);
-
-    auto elementParamsPtr = std::make_shared<ILDCRTParams<DCRTPoly::Integer>>(
-            elementParams, sizeQ - towersToDrop, *cryptoParams->GetParamsP(),
-            static_cast<uint32_t>(cryptoParams->GetParamsP()->GetParams().size()));
+    const uint32_t sizeQ = cryptoParams->GetElementParams()->GetParams().size();
+    const uint32_t towersToDrop = LinearTransformTowersToDrop(sizeQ, L, cryptoParams->GetCompositeDegree());
+    const auto elementParamsPtr = LinearTransformParams(*cryptoParams, towersToDrop);
 
     const int32_t slots = static_cast<int32_t>(A.size());
-
-    auto g = GetBootPrecom(slots).m_paramsEnc.g;
-
-    const int32_t step = (g == 0) ? std::ceil(std::sqrt(slots)) : g;
+    const int32_t step = LinearTransformBabySteps(slots, GetBootPrecom(slots).m_paramsEnc.g);
 
     std::vector<ReadOnlyPlaintext> result(slots);
 
@@ -2907,7 +2901,6 @@ std::vector<Ciphertext<DCRTPoly>> EvalFastRotationsExt(ConstCiphertext<DCRTPoly>
     const uint32_t M = cc->GetCyclotomicOrder();
     const uint32_t N = cc->GetRingDimension();
 
-    const auto& evalKeyMap = cc->GetEvalAutomorphismKeyMap(ct->GetKeyTag());
     std::vector<uint32_t> autoIndices(numRotations);
     std::vector<EvalKey<DCRTPoly>> evalKeys(numRotations);
     std::vector<uint32_t> deltas(numRotations);
@@ -2915,6 +2908,7 @@ std::vector<Ciphertext<DCRTPoly>> EvalFastRotationsExt(ConstCiphertext<DCRTPoly>
     for (uint32_t j = 0; j < numRotations; ++j) {
         if (indices[j] == 0)
             continue;
+        const auto& evalKeyMap = cc->GetEvalAutomorphismKeyMap(ct->GetKeyTag());
         autoIndices[j] = FindAutomorphismIndex2nComplex(indices[j], M);
         auto evalKeyIt = evalKeyMap.find(autoIndices[j]);
         if (evalKeyIt == evalKeyMap.end())
@@ -2990,13 +2984,32 @@ void PlaintextShiftAutomorphism(const CryptoContextImpl<DCRTPoly>& cc, uint32_t 
 }
 }  // namespace
 
+uint32_t FHECKKSRNS::LinearTransformBabySteps(uint32_t slots, uint32_t dim1) {
+    return (dim1 == 0) ? static_cast<uint32_t>(std::ceil(std::sqrt(slots))) : dim1;
+}
+
+std::shared_ptr<DCRTPoly::Params> FHECKKSRNS::LinearTransformParams(const CryptoParametersCKKSRNS& cryptoParams,
+                                                                    uint32_t towersToDrop) {
+    const auto& paramsQ = *cryptoParams.GetElementParams();
+    const auto& paramsP = *cryptoParams.GetParamsP();
+    return std::make_shared<DCRTPoly::Params>(paramsQ, static_cast<uint32_t>(paramsQ.GetParams().size()) - towersToDrop,
+                                              paramsP, static_cast<uint32_t>(paramsP.GetParams().size()));
+}
+
 Ciphertext<DCRTPoly> FHECKKSRNS::EvalLinearTransform(const std::vector<ReadOnlyPlaintext>& A,
                                                      ConstCiphertext<DCRTPoly>& ct, uint32_t modReduceLevels,
                                                      bool foldPartialSum) const {
+    const uint32_t slots = A.size();
+    const uint32_t g = GetBootPrecom(slots).m_paramsEnc.g;
+    return EvalLinearTransformBSGS(A, ct, LinearTransformBabySteps(slots, g), modReduceLevels, foldPartialSum);
+}
+
+Ciphertext<DCRTPoly> FHECKKSRNS::EvalLinearTransformBSGS(const std::vector<ReadOnlyPlaintext>& A,
+                                                         ConstCiphertext<DCRTPoly>& ct, uint32_t babySteps,
+                                                         uint32_t modReduceLevels, bool foldPartialSum) {
     // Computing the baby-step bStep and the giant-step gStep.
     const int32_t slots = A.size();
-    const auto& p = GetBootPrecom(slots);
-    const int32_t bStep = (p.m_paramsEnc.g == 0) ? std::ceil(std::sqrt(slots)) : p.m_paramsEnc.g;
+    const int32_t bStep = babySteps;
     const int32_t gStep = std::ceil(static_cast<double>(slots) / bStep);
 
     auto cc = ct->GetCryptoContext();

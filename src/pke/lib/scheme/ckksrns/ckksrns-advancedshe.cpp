@@ -35,15 +35,19 @@ CKKS implementation. See https://eprint.iacr.org/2020/1118 for details.
 
 #include "scheme/ckksrns/ckksrns-advancedshe.h"
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstdint>
 #include <memory>
+#include <numeric>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "cryptocontext.h"
 #include "scheme/ckksrns/ckksrns-cryptoparameters.h"
+#include "scheme/ckksrns/ckksrns-fhe.h"
 #include "scheme/ckksrns/ckksrns-utils.h"
 #include "schemebase/base-scheme.h"
 
@@ -944,6 +948,110 @@ Ciphertext<DCRTPoly> AdvancedSHECKKSRNS::EvalChebyshevSeriesPS(ConstCiphertext<D
                                                                const std::vector<std::complex<double>>& coeffs,
                                                                double a, double b) const {
     return internalEvalChebyshevSeriesPSWithPrecomp(internalEvalChebyPolysPS(x, Degree(coeffs), a, b), coeffs);
+}
+
+//------------------------------------------------------------------------------
+// EVAL LINEAR TRANSFORMATION
+//------------------------------------------------------------------------------
+
+std::vector<int32_t> AdvancedSHECKKSRNS::FindLinearTransformRotationIndices(uint32_t slots, uint32_t dim1) const {
+    if (!IsPowerOfTwo(slots))
+        OPENFHE_THROW("The number of slots [" + std::to_string(slots) + "] must be a power of two");
+    if (dim1 > slots)
+        OPENFHE_THROW("dim1 [" + std::to_string(dim1) + "] must not exceed the number of slots [" +
+                      std::to_string(slots) + "]");
+
+    // the baby steps 1, ..., bStep - 1 and the giant step bStep
+    const uint32_t bStep = FHECKKSRNS::LinearTransformBabySteps(slots, dim1);
+    std::vector<int32_t> indices(std::min(bStep, slots - 1));
+    std::iota(indices.begin(), indices.end(), 1);
+    return indices;
+}
+
+std::shared_ptr<LinearTransformPrecom> AdvancedSHECKKSRNS::EvalLinearTransformPrecompute(
+        const CryptoContextImpl<DCRTPoly>& cc, const std::vector<std::vector<std::complex<double>>>& matrix,
+        uint32_t dim1, uint32_t level) const {
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc.GetCryptoParameters());
+    if (cryptoParams->GetKeySwitchTechnique() != HYBRID)
+        OPENFHE_THROW("Linear transforms are only supported for the HYBRID key switching method.");
+
+    const uint32_t slots = matrix.size();
+    if (!IsPowerOfTwo(slots) || slots > cc.GetRingDimension() / 2)
+        OPENFHE_THROW("The number of rows [" + std::to_string(slots) +
+                      "] must be a power of two not exceeding ringDim/2 [" + std::to_string(cc.GetRingDimension() / 2) +
+                      "]");
+    for (const auto& row : matrix) {
+        if (row.size() != slots)
+            OPENFHE_THROW("The matrix is not square: a row has " + std::to_string(row.size()) + " entries instead of " +
+                          std::to_string(slots));
+    }
+    if (dim1 > slots)
+        OPENFHE_THROW("dim1 [" + std::to_string(dim1) + "] must not exceed the number of slots [" +
+                      std::to_string(slots) + "]");
+
+    // a ciphertext at level 0 is rescaled to level 1 before any multiplication
+    if (cryptoParams->GetScalingTechnique() == FLEXIBLEAUTOEXT && level == 0)
+        level = 1;
+    const uint32_t compositeDegree = cryptoParams->GetCompositeDegree();
+    const uint32_t sizeQ = cryptoParams->GetElementParams()->GetParams().size();
+    if (level % compositeDegree != 0)
+        OPENFHE_THROW("The level [" + std::to_string(level) + "] must be a multiple of the composite degree [" +
+                      std::to_string(compositeDegree) + "]");
+    if (level >= sizeQ - compositeDegree)
+        OPENFHE_THROW("No level is left for a linear transform at level [" + std::to_string(level) +
+                      "]; increase the multiplicative depth.");
+
+    const uint32_t bStep = FHECKKSRNS::LinearTransformBabySteps(slots, dim1);
+    return std::make_shared<LinearTransformPrecom>(
+            LinearTransformPrecom{FHECKKSRNS::EvalLinearTransformPrecomputeBSGS(cc, matrix, bStep, level), bStep});
+}
+
+Ciphertext<DCRTPoly> AdvancedSHECKKSRNS::EvalLinearTransform(
+        ConstCiphertext<DCRTPoly>& ciphertext, const std::shared_ptr<LinearTransformPrecom>& precom) const {
+    if (precom == nullptr || precom->diagonals.empty())
+        OPENFHE_THROW("The linear transform was not produced by EvalLinearTransformPrecompute");
+    if (ciphertext->NumberCiphertextElements() != 2)
+        OPENFHE_THROW("Ciphertext should be relinearized before.");
+    if (ciphertext->GetSlots() != precom->diagonals.size())
+        OPENFHE_THROW("The number of slots of the ciphertext [" + std::to_string(ciphertext->GetSlots()) +
+                      "] does not match the size of the matrix [" + std::to_string(precom->diagonals.size()) + "]");
+
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(ciphertext->GetCryptoParameters());
+    const auto& diagonal = precom->diagonals[0];
+    const uint32_t level = diagonal->GetLevel();
+    if (level >= cryptoParams->GetElementParams()->GetParams().size() ||
+        *diagonal->GetElement<DCRTPoly>().GetParams() != *FHECKKSRNS::LinearTransformParams(*cryptoParams, level))
+        OPENFHE_THROW("The linear transform was not precomputed for the crypto context of the ciphertext");
+
+    // all scaling techniques but FIXEDMANUAL rescale a ciphertext of noise scale degree 2 before a multiplication
+    const bool manual = cryptoParams->GetScalingTechnique() == FIXEDMANUAL;
+    const uint32_t compositeDegree = cryptoParams->GetCompositeDegree();
+    const uint32_t rescaledLevel =
+            ciphertext->GetLevel() + (manual ? 0 : compositeDegree * (ciphertext->GetNoiseScaleDeg() - 1));
+    if (rescaledLevel > level)
+        OPENFHE_THROW("The linear transform was precomputed for level " + std::to_string(level) +
+                      ", but the ciphertext is multiplied at level " + std::to_string(rescaledLevel) +
+                      "; call EvalLinearTransformPrecompute with level = " + std::to_string(rescaledLevel));
+
+    if (ciphertext->GetLevel() == level)
+        return FHECKKSRNS::EvalLinearTransformBSGS(precom->diagonals, ciphertext, precom->dim1);
+
+    const auto algo = ciphertext->GetCryptoContext()->GetScheme();
+    auto adjusted = ciphertext->Clone();
+    if (manual) {
+        algo->LevelReduceInternalInPlace(adjusted, level - ciphertext->GetLevel());
+    } else {
+        const auto& paramsQ = *cryptoParams->GetElementParams();
+        const auto paramsQl =
+                std::make_shared<DCRTPoly::Params>(paramsQ, static_cast<uint32_t>(paramsQ.GetParams().size()) - level);
+        auto target = ciphertext->CloneEmpty();
+        target->SetElement(DCRTPoly(paramsQl, Format::EVALUATION, true));
+        target->SetLevel(level);
+        target->SetNoiseScaleDeg(1);
+        target->SetScalingFactor(diagonal->GetScalingFactor());
+        algo->AdjustLevelsAndDepthToOneInPlace(adjusted, target);
+    }
+    return FHECKKSRNS::EvalLinearTransformBSGS(precom->diagonals, adjusted, precom->dim1);
 }
 
 }  // namespace lbcrypto

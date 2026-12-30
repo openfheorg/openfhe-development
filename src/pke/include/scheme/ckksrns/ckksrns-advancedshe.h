@@ -419,6 +419,23 @@ class AdvancedSHECKKSRNS : public AdvancedSHERNS {
     // EVAL LINEAR TRANSFORMATION
     //------------------------------------------------------------------------------
 
+    std::vector<int32_t> FindLinearTransformRotationIndices(uint32_t slots, uint32_t dim1) const override;
+
+    std::shared_ptr<LinearTransformPrecom> EvalLinearTransformPrecompute(
+            const CryptoContextImpl<DCRTPoly>& cc, const std::vector<std::vector<std::complex<double>>>& matrix,
+            uint32_t dim1, uint32_t level) const override;
+
+    /**
+     * Multiplies a plaintext matrix by an encrypted vector with the baby-step giant-step algorithm of
+     * FHECKKSRNS::EvalLinearTransformBSGS, after bringing the ciphertext to the level of the encoded matrix.
+     *
+     * @param ciphertext the encrypted vector
+     * @param precom the matrix encoded by EvalLinearTransformPrecompute
+     * @return the encrypted product
+     */
+    Ciphertext<DCRTPoly> EvalLinearTransform(ConstCiphertext<DCRTPoly>& ciphertext,
+                                             const std::shared_ptr<LinearTransformPrecom>& precom) const override;
+
     //------------------------------------------------------------------------------
     // SERIALIZATION
     //------------------------------------------------------------------------------

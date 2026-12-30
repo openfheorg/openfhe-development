@@ -680,6 +680,40 @@ class FHECKKSRNS : public FHERNS {
             uint32_t L = 0) const;
 
     /**
+     * Number of baby steps of a linear transform.
+     *
+     * @param slots size of the linear map
+     * @param dim1 requested number of baby steps (0 = ceil(sqrt(slots)))
+     * @return the number of baby steps
+     */
+    static uint32_t LinearTransformBabySteps(uint32_t slots, uint32_t dim1);
+
+    /**
+     * Parameters of the extended basis Q_l*P the plaintexts of a linear transform are encoded over.
+     *
+     * @param cryptoParams crypto parameters (HYBRID key switching)
+     * @param towersToDrop number of towers of Q left out
+     * @return the parameters of the extended basis
+     */
+    static std::shared_ptr<DCRTPoly::Params> LinearTransformParams(const CryptoParametersCKKSRNS& cryptoParams,
+                                                                   uint32_t towersToDrop);
+
+    /**
+     * Encodes the shifted diagonals of a square linear map for EvalLinearTransformBSGS. Does not use the
+     * bootstrapping precomputation.
+     *
+     * @param cc the crypto context
+     * @param A square matrix of the linear map (slots x slots)
+     * @param bStep number of baby steps
+     * @param towersToDrop number of towers of Q the plaintexts are encoded without, i.e., their level
+     * @param scale factor all matrix entries are multiplied by before encoding
+     * @return the encoded shifted diagonals, one plaintext per rotation index
+     */
+    static std::vector<ReadOnlyPlaintext> EvalLinearTransformPrecomputeBSGS(
+            const CryptoContextImpl<DCRTPoly>& cc, const std::vector<std::vector<std::complex<double>>>& A,
+            uint32_t bStep, uint32_t towersToDrop, double scale = 1.);
+
+    /**
      * Precomputes the plaintexts of the FFT-like homomorphic encoding (CoeffsToSlots): the layers of the inverse
      * FFT are collapsed into as many levels as the encoding level budget of the precomputation for rotGroup.size()
      * slots, and the coefficients of each level are rotated according to its baby-step giant-step decomposition
@@ -746,6 +780,21 @@ class FHECKKSRNS : public FHERNS {
      */
     Ciphertext<DCRTPoly> EvalLinearTransform(const std::vector<ReadOnlyPlaintext>& A, ConstCiphertext<DCRTPoly>& ct,
                                              uint32_t modReduceLevels = 0, bool foldPartialSum = false) const;
+
+    /**
+     * Implementation of EvalLinearTransform for a given number of baby steps. Does not use the bootstrapping
+     * precomputation. Requires the keys of the rotations 1, ..., babySteps (babySteps itself only if it is smaller
+     * than the number of diagonals).
+     * @param A precomputed diagonal plaintexts of the linear transform, over the towers of ct and P
+     * @param ct input ciphertext
+     * @param babySteps number of baby steps the plaintexts were precomputed for
+     * @param modReduceLevels see EvalLinearTransform
+     * @param foldPartialSum see EvalLinearTransform
+     * @return the transformed ciphertext
+     */
+    static Ciphertext<DCRTPoly> EvalLinearTransformBSGS(const std::vector<ReadOnlyPlaintext>& A,
+                                                        ConstCiphertext<DCRTPoly>& ct, uint32_t babySteps,
+                                                        uint32_t modReduceLevels = 0, bool foldPartialSum = false);
 
     /**
      * Homomorphic encoding (CoeffsToSlots) over multiple BSGS levels, evaluated

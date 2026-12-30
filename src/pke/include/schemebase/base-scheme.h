@@ -1259,6 +1259,28 @@ class SchemeBase {
         return m_AdvancedSHE->EvalMerge(ciphertextVec, evalKeyMap);
     }
 
+    /////////////////////////////////////
+    // Advanced SHE LINEAR TRANSFORMATION
+    /////////////////////////////////////
+
+    virtual std::vector<int32_t> FindLinearTransformRotationIndices(uint32_t slots, uint32_t dim1) const {
+        VerifyAdvancedSHEEnabled(__func__);
+        return m_AdvancedSHE->FindLinearTransformRotationIndices(slots, dim1);
+    }
+
+    virtual std::shared_ptr<LinearTransformPrecom> EvalLinearTransformPrecompute(
+            const CryptoContextImpl<Element>& cc, const std::vector<std::vector<std::complex<double>>>& matrix,
+            uint32_t dim1, uint32_t level) const {
+        VerifyAdvancedSHEEnabled(__func__);
+        return m_AdvancedSHE->EvalLinearTransformPrecompute(cc, matrix, dim1, level);
+    }
+
+    virtual Ciphertext<Element> EvalLinearTransform(ConstCiphertext<Element>& ciphertext,
+                                                    const std::shared_ptr<LinearTransformPrecom>& precom) const {
+        VerifyAdvancedSHEEnabled(__func__);
+        return m_AdvancedSHE->EvalLinearTransform(ciphertext, precom);
+    }
+
     /////////////////////////////////////////
     // MULTIPARTY WRAPPER
     /////////////////////////////////////////
