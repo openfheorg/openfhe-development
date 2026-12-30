@@ -45,6 +45,7 @@
 #include "encoding/encodingparams.h"
 #include "scheme/scheme-id.h"
 #include "scheme/scheme-utils.h"
+#include "schemerns/rns-modulus-limits.h"
 #include "utils/exception.h"
 
 namespace lbcrypto {
@@ -55,9 +56,11 @@ class CCParams;
 
 /**
  * Generates a CKKS cryptocontext from validated parameters: builds the encoding parameters (the scaling modulus
- * size acts as the plaintext modulus), the crypto parameters and the scheme, adjusts the scaling and first
- * modulus sizes for the NOISE_FLOODING_DECRYPT mode, runs the CKKS parameter generation and registers the context
- * with the factory. Must not be called directly; use GenCryptoContext.
+ * size acts as the plaintext modulus), the crypto parameters and the scheme, sets the flooding noise of the
+ * NOISE_FLOODING_DECRYPT mode, runs the CKKS parameter generation and registers the context with the factory. In
+ * the NOISE_FLOODING_DECRYPT mode with EXEC_EVALUATION, 128-bit builds derive the scaling and first modulus sizes
+ * from the desired precision, and the other builds keep the requested sizes and check the precision that the
+ * flooding noise leaves in a plaintext of the batch size. Must not be called directly; use GenCryptoContext.
  *
  * @param parameters the CKKS parameters
  * @return the cryptocontext
@@ -78,17 +81,20 @@ typename ContextGeneratorType::ContextType genCryptoContextCKKSRNSInternal(
         double logstd = parameters.GetStatisticalSecurity() / 2 +
                         std::log2(std::sqrt(12 * parameters.GetNumAdversarialQueries()));
         floodingNoiseStd = std::pow(2, logstd + parameters.GetNoiseEstimate());
-#if NATIVEINT == 128
-        scalingModSize = parameters.GetDesiredPrecision() + parameters.GetNoiseEstimate() + logstd +
-                         0.5 * std::log2(parameters.GetRingDim());
-        firstModSize = scalingModSize + 11;
-#else
-        scalingModSize = MAX_MODULUS_SIZE - 1;
-        firstModSize = MAX_MODULUS_SIZE;
-        if (logstd + parameters.GetNoiseEstimate() > scalingModSize - 3) {
-            OPENFHE_THROW("Precision of less than 3 bits is not supported. logstd " + std::to_string(logstd) +
-                          " + noiseEstimate " + std::to_string(parameters.GetNoiseEstimate()) + " must be 56 or less.");
+        if (logstd + parameters.GetNoiseEstimate() > 59) {
+            OPENFHE_THROW("The flooding noise 2^" + std::to_string(logstd + parameters.GetNoiseEstimate()) +
+                          " exceeds 2^59. Lower noiseEstimate, statisticalSecurity or numAdversarialQueries.");
         }
+#if NATIVEINT == 128
+        const double logScalingMod = parameters.GetDesiredPrecision() + parameters.GetNoiseEstimate() + logstd +
+                                     0.5 * std::log2(parameters.GetRingDim());
+        if (!(logScalingMod >= DCRT_MODULUS::MIN_SIZE && logScalingMod + 11 <= MAX_MODULUS_SIZE)) {
+            OPENFHE_THROW("The scalingModSize derived for NOISE_FLOODING_DECRYPT [" + std::to_string(logScalingMod) +
+                          "] should be at least " + std::to_string(DCRT_MODULUS::MIN_SIZE) + " and at most " +
+                          std::to_string(MAX_MODULUS_SIZE - 11));
+        }
+        scalingModSize = static_cast<uint32_t>(logScalingMod);
+        firstModSize = scalingModSize + 11;
 #endif
     }
     EncodingParams encodingParams(std::make_shared<EncodingParamsImpl>(scalingModSize, parameters.GetBatchSize()));
@@ -140,6 +146,8 @@ typename ContextGeneratorType::ContextType genCryptoContextCKKSRNSInternal(
         numLargeDigits,
         parameters.GetInteractiveBootCompressionLevel());
     // clang-format on
+
+    params->CheckFloodingPrecision(params->GetEncodingParams()->GetBatchSize());
 
     auto cc = ContextGeneratorType::Factory::GetContext(params, scheme);
     cc->setSchemeId(SCHEME::CKKSRNS_SCHEME);

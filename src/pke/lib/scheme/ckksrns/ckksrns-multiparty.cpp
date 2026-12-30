@@ -78,6 +78,7 @@ DecryptResult MultipartyCKKSRNS::MultipartyDecryptFusion(const std::vector<Ciphe
                                                          Poly* plaintext) const {
     const auto cryptoParams =
             std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(ciphertextVec[0]->GetCryptoParameters());
+    cryptoParams->CheckFloodingPrecision(ciphertextVec[0]->GetSlots(), static_cast<uint32_t>(ciphertextVec.size()));
     const std::vector<DCRTPoly>& cv0 = ciphertextVec[0]->GetElements();
 
     DCRTPoly b = cv0[0];
@@ -106,6 +107,7 @@ DecryptResult MultipartyCKKSRNS::MultipartyDecryptFusion(const std::vector<Ciphe
                                                          NativePoly* plaintext) const {
     const auto cryptoParams =
             std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(ciphertextVec[0]->GetCryptoParameters());
+    cryptoParams->CheckFloodingPrecision(ciphertextVec[0]->GetSlots(), static_cast<uint32_t>(ciphertextVec.size()));
 
     const std::vector<DCRTPoly>& cv0 = ciphertextVec[0]->GetElements();
 

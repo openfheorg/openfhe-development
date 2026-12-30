@@ -597,4 +597,19 @@ void CryptoParametersCKKSRNS::ConfigureCompositeDegree(uint32_t scalingModSize) 
     }
 }
 
+void CryptoParametersCKKSRNS::CheckFloodingPrecision(uint32_t slots, uint32_t numShares) const {
+    if (NATIVEINT == 128 || m_decryptionNoiseMode != NOISE_FLOODING_DECRYPT || m_executionMode != EXEC_EVALUATION)
+        return;
+
+    const double precision = GetEncodingParams()->GetPlaintextModulus() - std::log2(m_floodingDistributionParameter) -
+                             0.5 * std::log2(2.0 * slots * numShares);
+    if (!(precision >= 3)) {
+        std::string errMsg = "Precision of less than 3 bits is not supported: the flooding noise leaves " +
+                             std::to_string(precision) + " bits for " + std::to_string(slots) + " slots";
+        if (numShares > 1)
+            errMsg += " and " + std::to_string(numShares) + " decryption shares";
+        OPENFHE_THROW(errMsg);
+    }
+}
+
 }  // namespace lbcrypto

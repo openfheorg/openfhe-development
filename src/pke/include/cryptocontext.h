@@ -489,7 +489,8 @@ class CryptoContextImpl : public Serializable {
      *
      * @param value the complex values to encode
      * @param noiseScaleDeg noise scale degree of the plaintext
-     * @param level level of the plaintext (must be below the number of RNS moduli)
+     * @param level level of the plaintext (must be below the number of RNS moduli and, with composite scaling, a
+     * multiple of the composite degree)
      * @param params element parameters to encode with (null = derived from the level)
      * @param slots number of slots (0 = default)
      * @return the encoded plaintext
@@ -519,6 +520,11 @@ class CryptoContextImpl : public Serializable {
                 errorMsg += " Currently: level is [" + std::to_string(level) + "] and multiplicativeDepth is [" +
                             std::to_string(multiplicativeDepth) + "]";
                 OPENFHE_THROW(errorMsg);
+            }
+            const uint32_t compositeDegree = cryptoParams->GetCompositeDegree();
+            if (compositeDegree > 1 && level % compositeDegree != 0) {
+                OPENFHE_THROW("The level value [" + std::to_string(level) +
+                              "] should be a multiple of compositeDegree [" + std::to_string(compositeDegree) + "]");
             }
         }
 
@@ -1383,7 +1389,8 @@ class CryptoContextImpl : public Serializable {
      *
      * @param value           Input vector to encode.
      * @param noiseScaleDeg   Degree of the scaling factor to encode the plaintext at.
-     * @param level           Encryption level for the input vector.
+     * @param level           Encryption level for the input vector (a number of RNS limbs; with composite scaling,
+     *                        a multiple of the composite degree).
      * @param params          Encoding parameters.
      * @param slots           Number of slots to use.
      * @return Encoded CKKS plaintext.
@@ -1403,7 +1410,8 @@ class CryptoContextImpl : public Serializable {
      *
      * @param value           Input vector to encode.
      * @param noiseScaleDeg   Degree of the scaling factor to encode the plaintext at.
-     * @param level           Encryption level for the input vector.
+     * @param level           Encryption level for the input vector (a number of RNS limbs; with composite scaling,
+     *                        a multiple of the composite degree).
      * @param params          Encoding parameters.
      * @param slots           Number of slots to use.
      * @return Encoded CKKS plaintext.

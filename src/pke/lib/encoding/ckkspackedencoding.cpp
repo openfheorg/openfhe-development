@@ -429,20 +429,23 @@ bool CKKSPackedEncoding::Decode(size_t noiseScaleDeg, double scalingFactor, Scal
         //  }
         // }
 
+        // CKKS_M_FACTOR is a compile-level parameter
+        // set to 1 by default
+        stddev = std::sqrt(CKKS_M_FACTOR + 1) * stddev;
+
+        // estimate of the approximation error of the slots
+        const double logError = std::log2(stddev * std::sqrt(2 * m_slots));
+
         if (m_ckksDataType == REAL) {
-            //   If less than 5 bits of precision is observed
-            if (logstd > p - 5.0)
+            //   If less than 3 bits of precision is observed
+            if (logError > p - 3.0)
                 OPENFHE_THROW(
-                        "The decryption failed because the approximation error is "
-                        "too high. Check the parameters. ");
+                        "The decryption failed because the approximation error is too high (estimated precision " +
+                        std::to_string(p - logError) + " bits, minimum 3). Check the parameters.");
         }
 
         // real values
         std::vector<std::complex<double>> realValues(m_slots);
-
-        // CKKS_M_FACTOR is a compile-level parameter
-        // set to 1 by default
-        stddev = std::sqrt(CKKS_M_FACTOR + 1) * stddev;
 
         double scale = (m_ckksDataType == REAL) ? 0.5 * powP : powP;
 
@@ -481,7 +484,7 @@ bool CKKSPackedEncoding::Decode(size_t noiseScaleDeg, double scalingFactor, Scal
             }
 
             // sets an estimate of the approximation error
-            m_logError = std::round(std::log2(stddev * std::sqrt(2 * m_slots)));
+            m_logError = std::round(logError);
         } else {
             m_logError = 0;
         }

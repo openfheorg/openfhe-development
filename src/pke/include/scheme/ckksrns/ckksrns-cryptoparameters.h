@@ -188,6 +188,17 @@ class CryptoParametersCKKSRNS : public CryptoParametersRNS {
      */
     void ConfigureCompositeDegree(uint32_t scalingModSize);
 
+    /**
+     * Checks the precision that the flooding noise of the NOISE_FLOODING_DECRYPT mode leaves in the decoded slots,
+     * scalingModSize - log2(flooding noise) - log2(2 * slots * numShares)/2 bits. Has no effect outside of the
+     * EXEC_EVALUATION mode, and in 128-bit builds, where the scaling modulus is sized from the desired precision.
+     *
+     * @param slots number of slots of the plaintext
+     * @param numShares number of decryption shares, each of which carries the flooding noise
+     * @throws OpenFHEException if less than 3 bits of precision remain
+     */
+    void CheckFloodingPrecision(uint32_t slots, uint32_t numShares = 1) const;
+
     // PlaintextModulus GetPlaintextModulus() const override {
     //     DISABLED_FOR_CKKSRNS_PARAMS;
     // }

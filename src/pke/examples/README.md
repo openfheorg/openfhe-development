@@ -181,9 +181,9 @@ For BGV, the plaintext modulus has to be smaller than the CRT moduli, so it neve
 
 **double desiredPrecision (CKKS only)** - desired precision for 128-bit CKKS. We use this value in NOISE_FLOODING_DECRYPT mode to determine the scaling factor. The set method is `SetDesiredPrecision`.
 
-**uint32_t statisticalSecurity (BGV/CKKS only)** - statistical security of CKKS in NOISE_FLOODING_DECRYPT mode. This is the bound on the probability of success that any adversary can have. Specifically, they have a probability of success of at most 2^(-statisticalSecurity). Used for BGV when PREMode=NOISE_FLOODING_HRA and for CKKS when multipartyMode=NOISE_FLOODING_MULTIPARTY. The set method is `SetStatisticalSecurity`.
+**uint32_t statisticalSecurity (BGV/CKKS only)** - statistical security of CKKS in NOISE_FLOODING_DECRYPT mode. This is the bound on the probability of success that any adversary can have. Specifically, they have a probability of success of at most 2^(-statisticalSecurity). Used for BGV when PREMode=NOISE_FLOODING_HRA and for CKKS when decryptionNoiseMode=NOISE_FLOODING_DECRYPT. The set method is `SetStatisticalSecurity`.
 
-**uint32_t numAdversarialQueries (BGV/CKKS only)** - this is the number of adversarial queries a user is expecting for their application, which we use to ensure security of CKKS in NOISE_FLOODING_DECRYPT mode. Used for BGV when PREMode=NOISE_FLOODING_HRA and for CKKS when multipartyMode=NOISE_FLOODING_MULTIPARTY. The set method is `SetNumAdversarialQueries`.
+**uint32_t numAdversarialQueries (BGV/CKKS only)** - this is the number of adversarial queries a user is expecting for their application, which we use to ensure security of CKKS in NOISE_FLOODING_DECRYPT mode. Used for BGV when PREMode=NOISE_FLOODING_HRA and for CKKS when decryptionNoiseMode=NOISE_FLOODING_DECRYPT. The set method is `SetNumAdversarialQueries`.
 
 **uint32_t thresholdNumOfParties (BGV/BFV only)** - number of parties in a threshold application, which is used for the bound on the joint secret key. The set method is `SetThresholdNumOfParties`.
 
@@ -194,6 +194,7 @@ For BGV, the plaintext modulus has to be smaller than the CRT moduli, so it neve
 - **firstModSize** is allowed for BGV with **scalTech = FIXEDMANUAL** only
 - **scalingModSize** is allowed for BGV with **scalTech = FIXEDMANUAL** and **scalingModSize** must be < 60 for CKKS and NATIVEINT=64
 - **firstModSize and scalingModSize** are not available for BGV if PREMode=NOISE_FLOODING_HRA.
+- For CKKS with decryptionNoiseMode=NOISE_FLOODING_DECRYPT and executionMode=EXEC_EVALUATION, **firstModSize and scalingModSize** are used as set for NATIVEINT=64, and are replaced by sizes derived from desiredPrecision, noiseEstimate and ringDim for NATIVEINT=128 (see [CKKS_NOISE_FLOODING.md](CKKS_NOISE_FLOODING.md)).
 
 The set methods are `SetFirstModSize` and `SetScalingModSize`.
 
@@ -207,7 +208,7 @@ The set methods are `SetFirstModSize` and `SetScalingModSize`.
 * `HEStd_128_classic`, `HEStd_192_classic`, `HEStd_256_classic`, `HEStd_128_quantum`, `HEStd_192_quantum`, and `HEStd_256_quantum`: the tables of the [Homomorphic Encryption Standard v1.1](http://homomorphicencryption.org/wp-content/uploads/2018/11/HomomorphicEncryptionStandardv1.1.pdf) (2018) for ring dimensions up to 32K, extended with the values of the 2024 guidelines for 64K and 128K. They are kept for backward compatibility; the `HEORG24_*` levels reflect more recent cryptanalysis and are up to a few bits more conservative, so they are recommended for new applications.
 * `HEStd_NotSet`: no security check is performed (the ring dimension must be set explicitly); intended for testing and for experts only.
 
-**uint32_t ringDim** - ring dimension N of the scheme : the ring is Z_Q[x] / (X^N+1). Must be > 0 for BGV if PREMode=NOISE_FLOODING_HRA. The set method is `SetRingDim`.
+**uint32_t ringDim** - ring dimension N of the scheme : the ring is Z_Q[x] / (X^N+1). Must be > 0 for BGV if PREMode=NOISE_FLOODING_HRA, and for CKKS with NATIVEINT=128 if decryptionNoiseMode=NOISE_FLOODING_DECRYPT and executionMode=EXEC_EVALUATION. The set method is `SetRingDim`.
 
 **uint32_t evalAddCount (BGV/BFV only)** - maximum number of additions (used for setting noise). In BGV, it is the maximum number of additions at any level. The set method is `SetEvalAddCount`.
 
