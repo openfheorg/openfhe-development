@@ -1288,7 +1288,7 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
             NativeIntegerT t{m_value % mod.m_value};
             NativeIntegerT p{b.m_value};
             NativeIntegerT mu{mod.ComputeMu()};
-            NativeIntegerT r{1};
+            NativeIntegerT r{static_cast<NativeInt>(mod.m_value != 1)};
             if (p.m_value & 0x1)
                 r.ModMulFastEq(t, mod, mu);
             while (p.m_value >>= 1) {
@@ -1332,7 +1332,7 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
      */
     NativeIntegerT ModInverse(const NativeIntegerT& mod) const {
         SignedNativeInt modulus(mod.m_value);
-        SignedNativeInt a(m_value % mod.m_value);
+        SignedNativeInt a(modulus > 1 ? m_value % mod.m_value : 0);
         SignedNativeInt y{0};
         SignedNativeInt x{1};
         while (modulus > 1) {

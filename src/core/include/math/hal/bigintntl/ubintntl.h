@@ -746,6 +746,10 @@ class myZZ : public NTL::ZZ, public lbcrypto::BigIntegerInterface<myZZ> {
      * @return is the result of the modulus exponentiation operation.
      */
     inline myZZ ModExp(const myZZ& b, const myZZ& modulus) const {
+        if (IsZero(modulus))
+            OPENFHE_THROW("ModExp() using zero modulus");
+        if (IsOne(modulus))
+            return myZZ();
         myZZ res;
         if (*this < modulus)
             PowerMod(res, *this, b, modulus);

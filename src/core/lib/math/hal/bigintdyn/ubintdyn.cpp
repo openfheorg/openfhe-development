@@ -38,6 +38,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <utility>
 
@@ -776,6 +777,8 @@ template <typename limb_t>
 ubint<limb_t> ubint<limb_t>::ModExp(const ubint& b, const ubint& modulus) const {
     static constexpr uint32_t mask{m_limbBitLength - 1};
     ubint t(this->Mod(modulus));
+    if (modulus.m_MSB == 1)
+        return ubint();
     ubint r(1);
     for (uint32_t i = 0; i < b.m_MSB; ++i) {
         if (i > 0)
@@ -892,22 +895,25 @@ float ubint<limb_t>::ConvertToFloat() const {
 
 template <typename limb_t>
 double ubint<limb_t>::ConvertToDouble() const {
-    double ans{-1.0};
-    try {
-        // ans = std::stod(this->ToString());
-        uint32_t ceilInt = MSBToLimbs(m_MSB);
-        if (ceilInt > std::numeric_limits<double>::max_exponent / m_limbBitLength)
-            return std::numeric_limits<double>::infinity();
-        double factor = std::pow(2, m_limbBitLength);
-        double power = 1.0;
-
-        ans = 0.0;
-        for (uint32_t i = 0; i < ceilInt; ++i, power *= factor)
-            ans += power * m_value[i];
-    } catch (const std::exception& e) {
-        OPENFHE_THROW("ConvertToDouble() parse error converting to double");
-    }
-    return ans;
+    static constexpr uint32_t mask{m_limbBitLength - 1};
+    if (m_MSB <= 64)
+        return static_cast<double>(ConvertToInt<uint64_t>());
+    if (m_MSB > static_cast<uint32_t>(std::numeric_limits<double>::max_exponent))
+        return std::numeric_limits<double>::infinity();
+    const uint32_t shift{m_MSB - 63};
+    const uint32_t r{shift & mask};
+    uint32_t i{shift >> m_log2LimbBitLength};
+    uint64_t sticky{(m_value[i] & ((limb_t{1} << r) - 1)) != 0};
+    for (uint32_t j = 0; j < i; ++j)
+        sticky |= (m_value[j] != 0);
+    uint64_t top{static_cast<uint64_t>(m_value[i] >> r)};
+    for (uint32_t bits = m_limbBitLength - r; bits < 63; bits += m_limbBitLength)
+        top |= static_cast<uint64_t>(m_value[++i]) << bits;
+    const uint64_t pattern{static_cast<uint64_t>(std::numeric_limits<double>::max_exponent - 1 + shift)
+                           << (std::numeric_limits<double>::digits - 1)};
+    double twoToShift;
+    std::memcpy(&twoToShift, &pattern, sizeof(twoToShift));
+    return static_cast<double>(static_cast<int64_t>(top | sticky)) * twoToShift;
 }
 
 // TODO

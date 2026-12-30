@@ -33,6 +33,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <string>
 #include <vector>
@@ -1014,6 +1015,46 @@ TEST_F(UTBinInt, power_2_modexp) {
     RUN_ALL_BACKENDS_INT(power_2_modexp, "power_2_modexp")
 }
 
+// a zero modulus throws
+template <typename T>
+void zero_modulus_mod_inverse(const std::string& msg) {
+    EXPECT_THROW(T("7").ModInverse(T("0")), OpenFHEException) << msg;
+    T x("7");
+    EXPECT_THROW(x.ModInverseEq(T("0")), OpenFHEException) << msg;
+}
+
+template <typename T>
+void zero_modulus_mod_exp(const std::string& msg) {
+    EXPECT_THROW(T("7").ModExp(T("5"), T("0")), OpenFHEException) << msg;
+    T x("7");
+    EXPECT_THROW(x.ModExpEq(T("5"), T("0")), OpenFHEException) << msg;
+}
+
+// every power is 0 modulo 1, the power 0 included
+template <typename T>
+void unit_modulus_mod_exp(const std::string& msg) {
+    const T zero(0);
+    const T one(1);
+    for (const char* base : {"0", "1", "7", "2147483629"}) {
+        for (const char* exponent : {"0", "1", "2", "5"}) {
+            EXPECT_EQ(zero, T(base).ModExp(T(exponent), one)) << msg << " " << base << "^" << exponent;
+            T x(base);
+            EXPECT_EQ(zero, x.ModExpEq(T(exponent), one)) << msg << " " << base << "^" << exponent;
+        }
+    }
+}
+
+TEST_F(UTBinInt, zero_and_unit_modulus) {
+    RUN_BIG_BACKENDS_INT4(zero_modulus_mod_inverse, "zero_modulus_mod_inverse")
+    RUN_BIG_BACKENDS_INT6(zero_modulus_mod_inverse, "zero_modulus_mod_inverse")
+    RUN_NATIVE_BACKENDS_INT(zero_modulus_mod_inverse, "zero_modulus_mod_inverse")
+    RUN_BIG_BACKENDS_INT4(zero_modulus_mod_exp, "zero_modulus_mod_exp")
+    RUN_BIG_BACKENDS_INT6(zero_modulus_mod_exp, "zero_modulus_mod_exp")
+    RUN_BIG_BACKENDS_INT4(unit_modulus_mod_exp, "unit_modulus_mod_exp")
+    RUN_BIG_BACKENDS_INT6(unit_modulus_mod_exp, "unit_modulus_mod_exp")
+    RUN_NATIVE_BACKENDS_INT(unit_modulus_mod_exp, "unit_modulus_mod_exp")
+}
+
 template <typename T>
 void shift(const std::string& msg) {
     /****************************/
@@ -1403,6 +1444,31 @@ static void be4_conv_to_double_out_of_range_test() {
 
 TEST_F(UTBinInt, be4_conv_to_double_out_of_range) {
     be4_conv_to_double_out_of_range_test();
+}
+
+// the conversion to double rounds to nearest, ties to even
+static void be4_conv_to_double_rounding_test() {
+    const M4Integer one(1);
+    const double p53 = std::ldexp(1.0, 53);
+    const double p64 = std::ldexp(1.0, 64);
+    const double p464 = std::ldexp(1.0, 464);
+    EXPECT_EQ(((one << 53) + one).ConvertToDouble(), p53);
+    EXPECT_EQ(((one << 53) + M4Integer(3)).ConvertToDouble(), p53 + 4.0);
+    EXPECT_EQ(((one << 64) + (one << 11)).ConvertToDouble(), p64);
+    EXPECT_EQ(((one << 64) + (one << 11) + one).ConvertToDouble(), p64 + 4096.0);
+    EXPECT_EQ(((one << 64) + (one << 12) + (one << 11)).ConvertToDouble(), p64 + 8192.0);
+    EXPECT_EQ(((one << 464) + (one << 411)).ConvertToDouble(), p464);
+    EXPECT_EQ(((one << 464) + (one << 411) + one).ConvertToDouble(), p464 + std::ldexp(1.0, 412));
+
+    const M4Integer top(one << 1024);
+    EXPECT_EQ((top - (one << 971)).ConvertToDouble(), std::numeric_limits<double>::max());
+    EXPECT_EQ((top - (one << 970) - one).ConvertToDouble(), std::numeric_limits<double>::max());
+    EXPECT_TRUE(std::isinf((top - (one << 970)).ConvertToDouble()));
+    EXPECT_TRUE(std::isinf((top - one).ConvertToDouble()));
+}
+
+TEST_F(UTBinInt, be4_conv_to_double_rounding) {
+    be4_conv_to_double_rounding_test();
 }
 
 // the modulus of an in-place operation may be the object itself
