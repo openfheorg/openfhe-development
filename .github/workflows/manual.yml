@@ -106,7 +106,7 @@ on:
 
 jobs:
   call:
-    uses: openfheorg/openfhe-development/.github/workflows/generic_workflow.yml@github-ci
+    uses: openfheorg/openfhe-development/.github/workflows/generic_workflow.yml@github-ci-parallel
     with:
       runner: ${{ vars.RUNNER }}
       compiler: "${{ inputs.compiler }}"
