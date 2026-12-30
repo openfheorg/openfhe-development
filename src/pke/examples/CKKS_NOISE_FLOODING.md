@@ -98,4 +98,29 @@ $\mathsf{EXEC}\textunderscore\mathsf{NOISE}\textunderscore\mathsf{ESTIMATION}$
 mode, so the estimate $\mathsf{ct}.t$ is measured for the result that is actually
 flooded.
 
+# Threshold Decryption
+In threshold decryption (`MultipartyDecryptLead`, `MultipartyDecryptMain` and
+`MultipartyDecryptFusion`) every party adds the noise to its decryption share, and the
+two execution modes apply to the shares.
+
+The error of a ciphertext is larger under a joint key of $k$ parties than under the key
+of one party, by $\tfrac{1}{2} \log_2 k$ bits for a fresh encryption. The
+$\mathsf{EXEC}\textunderscore\mathsf{NOISE}\textunderscore\mathsf{ESTIMATION}$ run
+therefore has to use a joint key of the same number of parties as the
+$\mathsf{EXEC}\textunderscore\mathsf{EVALUATION}$ run and decrypt with the threshold
+functions. The estimate is the value that `GetLogError` returns for the plaintext of
+`MultipartyDecryptFusion`.
+
+In the $\mathsf{EXEC}\textunderscore\mathsf{NOISE}\textunderscore\mathsf{ESTIMATION}$
+mode a decryption share carries only noise with the standard deviation of the encryption
+error (3.19 by default). It is added before the share of a ciphertext with a pending
+rescale is rescaled, and it changes the estimate by less than 0.01 bits at ring
+dimension $2^{14}$. Such a share is not protected by flooding noise. As in the single-key
+case, the estimation run has to use keys that are independent of the keys of the actual
+computation.
+
+In the $\mathsf{EXEC}\textunderscore\mathsf{EVALUATION}$ mode every share carries the
+full flooding noise, so the fused result carries noise with standard deviation
+$\sqrt{k}\sigma$.
+
 [^1]:The formula for $\sigma$ in Corollary 2 of [the state of the art in noise flooding security](https://link.springer.com/chapter/10.1007/978-3-031-15802-5_20) has an incorrect $\sqrt{2n}$ factor since the indistinguishablility game is played over the coefficient embedding.

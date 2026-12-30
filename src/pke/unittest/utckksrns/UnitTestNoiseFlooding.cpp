@@ -754,6 +754,79 @@ class UTCKKSRNS_NOISE_FLOODING : public ::testing::TestWithParam<TEST_CASE_UTCKK
 };
 
 //===========================================================================================================
+// decrypts a fresh ciphertext, all of whose slots hold 0.5, with the threshold functions of numParties key holders,
+// after multiplying it by factor if that is not 1 (the product carries a pending rescale); reference receives the
+// decryption of the same ciphertext with the sum of their secret shares
+static Plaintext ThresholdDecryptFresh(const CryptoContext<DCRTPoly>& cc, uint32_t numParties,
+                                       Plaintext* reference = nullptr, double factor = 1) {
+    cc->Enable(PKE);
+    cc->Enable(KEYSWITCH);
+    cc->Enable(LEVELEDSHE);
+    cc->Enable(MULTIPARTY);
+    std::vector<KeyPair<DCRTPoly>> keyPairs{cc->KeyGen()};
+    for (uint32_t i = 1; i < numParties; ++i)
+        keyPairs.push_back(cc->MultipartyKeyGen(keyPairs.back().publicKey));
+    auto ciphertext = cc->Encrypt(keyPairs.back().publicKey,
+                                  cc->MakeCKKSPackedPlaintext(std::vector<double>(cc->GetRingDimension() / 2, 0.5)));
+    if (factor != 1)
+        ciphertext = cc->EvalMult(ciphertext, factor);
+
+    std::vector<Ciphertext<DCRTPoly>> shares{cc->MultipartyDecryptLead({ciphertext}, keyPairs[0].secretKey)[0]};
+    for (uint32_t i = 1; i < numParties; ++i)
+        shares.push_back(cc->MultipartyDecryptMain({ciphertext}, keyPairs[i].secretKey)[0]);
+    Plaintext result;
+    cc->MultipartyDecryptFusion(shares, &result);
+
+    if (reference) {
+        DCRTPoly s = keyPairs[0].secretKey->GetPrivateElement();
+        for (uint32_t i = 1; i < numParties; ++i)
+            s += keyPairs[i].secretKey->GetPrivateElement();
+        auto jointKey = std::make_shared<PrivateKeyImpl<DCRTPoly>>(cc);
+        jointKey->SetPrivateElement(s);
+        cc->Decrypt(jointKey, ciphertext, reference);
+    }
+    return result;
+}
+
+// in EXEC_NOISE_ESTIMATION mode the threshold functions give the noise estimate of the ciphertext under the joint key
+TEST(UTCKKSRNS_NOISE_FLOODING_THRESHOLD, NoiseEstimate) {
+    const uint32_t ringDim = 1 << 14;
+    for (uint32_t numParties : {2, 4}) {
+        SCOPED_TRACE(::testing::Message() << numParties << " parties");
+        CCParams<CryptoContextCKKSRNS> parameters;
+        parameters.SetSecurityLevel(HEStd_NotSet);
+        parameters.SetRingDim(ringDim);
+        parameters.SetMultiplicativeDepth(1);
+        parameters.SetScalingTechnique(FIXEDAUTO);
+        parameters.SetScalingModSize(SMODSIZE);
+        parameters.SetFirstModSize(FMODSIZE);
+        parameters.SetDecryptionNoiseMode(NOISE_FLOODING_DECRYPT);
+        parameters.SetExecutionMode(EXEC_NOISE_ESTIMATION);
+
+        Plaintext reference;
+        const double estimate =
+                ThresholdDecryptFresh(GenCryptoContext(parameters), numParties, &reference)->GetLogError();
+        EXPECT_NEAR(estimate, reference->GetLogError(), 0.01);
+        // error of a fresh encryption under a joint key of numParties ternary shares, in the unit of GetLogError
+        EXPECT_NEAR(estimate, 0.5 * std::log2(3.19 * 3.19 * (1 + 4.0 * numParties * ringDim / 3)) - 0.5, 0.1);
+        CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
+
+        // a result with a pending rescale whose error is below the noise of a share
+        const double scaled =
+                ThresholdDecryptFresh(GenCryptoContext(parameters), numParties, &reference, 0.001)->GetLogError();
+        EXPECT_NEAR(scaled, reference->GetLogError(), 0.5);
+        CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
+
+        parameters.SetExecutionMode(EXEC_EVALUATION);
+        parameters.SetNoiseEstimate(estimate);
+        auto result = ThresholdDecryptFresh(GenCryptoContext(parameters), numParties);
+        result->SetLength(1);
+        EXPECT_NEAR(result->GetRealPackedValue()[0], 0.5, 0.0001);
+        CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
+    }
+}
+
+//===========================================================================================================
 TEST_P(UTCKKSRNS_NOISE_FLOODING, CKKSRNS) {
     setupSignals();
     auto test = GetParam();

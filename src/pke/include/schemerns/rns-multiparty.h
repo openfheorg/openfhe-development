@@ -81,8 +81,10 @@ class MultipartyRNS : public MultipartyBase<DCRTPoly> {
     /**
      * Threshold FHE: "Partial" decryption computed by all parties except for the lead one. Returns s*c_1, adjusted by
      * AdjustDecryptionShareInPlace(), plus flooding noise: uniform noise expanded from the last towers in
-     * NOISE_FLOODING_MULTIPARTY mode, Gaussian noise from the flooding generator in NOISE_FLOODING_DECRYPT mode, or
-     * fixed Gaussian noise otherwise.
+     * NOISE_FLOODING_MULTIPARTY mode, Gaussian noise from the flooding generator in NOISE_FLOODING_DECRYPT mode with
+     * EXEC_EVALUATION, or fixed Gaussian noise otherwise. In NOISE_FLOODING_DECRYPT mode with EXEC_NOISE_ESTIMATION the
+     * noise has the standard deviation of the encryption error and is added before the adjustment, so that it is
+     * rescaled with the share and leaves the noise estimate of the fused result unchanged.
      *
      * @param ciphertext ciphertext that is being decrypted.
      * @param privateKey secret key share used for decryption.

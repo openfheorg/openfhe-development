@@ -43,6 +43,8 @@ For an input ciphertext $c mod QP$, the decryption shares by each party $i$ are 
 
 IND-CPA^D mode can be used to instantiate threshold FHE for the mode similar to NOISE_FLOODING_MULTIPARTY. Please look at [the CKKS noise flooding example](https://github.com/openfheorg/openfhe-development/blob/main/src/pke/examples/ckks-noise-flooding.cpp) for more details.
 
+The noise estimate for this mode has to be measured under a joint key of the same number of parties as the actual computation, by running the threshold decryption in the EXEC_NOISE_ESTIMATION mode with keys that are independent of the keys of the actual computation. Every decryption share then carries the full flooding noise in the EXEC_EVALUATION mode. See the section "Threshold Decryption" of [CKKS_NOISE_FLOODING.MD](https://github.com/openfheorg/openfhe-development/blob/main/src/pke/examples/CKKS_NOISE_FLOODING.md).
+
 # Threshold decryption with Aborts:
 
 In addition to the multiparty modes that can be set in the parameters for Threshold FHE, there is an aborts option to get a $t$-out-of-N threshold decryption where $t > N/2 + 1$. This can be achieved with an additional secret sharing step after keygen by each party. We use the aborts approach described [here](https://eprint.iacr.org/2011/613.pdf) to use a secret sharing scheme to allow $t$ out of $N$ decryption. The secret sharing and recovery (of an aborted party) are done using the `ShareKeys` and `RecoverSharedKey` functions respectively. Using this approach, we are able to decrypt a ciphertext computed using the joint evaluation keys of $N$ parties even if upto $N-t$ parties drop out from the network. We consider two secret sharing options with the aborts approach:
