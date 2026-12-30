@@ -15,7 +15,8 @@ else()
 endif()
 
 add_custom_target(testall
-    COMMAND "${CMAKE_COMMAND}" "-DTEST_CONFIG=$<CONFIG>" -P "${PROJECT_SOURCE_DIR}/test/RunTests.cmake"
+    COMMAND "${CMAKE_COMMAND}" "-DTEST_CONFIG=$<CONFIG>" "-DTEST_JOBS=${CTEST_PARALLEL_LEVEL}"
+            -P "${PROJECT_SOURCE_DIR}/test/RunTests.cmake"
     WORKING_DIRECTORY "${PROJECT_BINARY_DIR}"
     USES_TERMINAL
     VERBATIM)

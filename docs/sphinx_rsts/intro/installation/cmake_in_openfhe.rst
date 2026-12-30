@@ -100,6 +100,7 @@ The table below shows the current list of options, definition for the option, an
   WITH_MALLOC_TUNING            Tune glibc malloc to retain freed memory for reuse (higher performance, higher resident memory; see AllocTrim())                                                      ON
   WITH_OPENMP                   Use OpenMP to enable <omp.h>                                                                                                                                          ON
   WITH_TEST_DISCOVERY           Run individual PKE and BinFHE cases with CTest on native builds using CMake 3.23 or newer                                                                             ON
+  CTEST_PARALLEL_LEVEL          Number of unit tests testall runs at once; the environment variable of the same name overrides it                                                                     ""
   WITH_NATIVEOPT                Use machine-specific optimizations (major speedup for clang)                                                                                                          OFF
   WITH_NUMA_INTERLEAVE          Interleave memory across NUMA nodes at library load (multi-socket Linux only; no effect elsewhere)                                                                    ON
   WITH_DEFAULT_DIAGNOSTIC_SINK  Build the built-in diagnostic sink into the library; OFF leaves it free of std::cerr/std::cout and the application supplies the sink (static builds)                  ON
@@ -292,12 +293,14 @@ This does not enforce a memory limit. The core binary runs alone with its normal
 OpenMP settings so that the concurrency tests can use multiple threads.
 
 By default, ``testall`` uses the physical core count, capped by the available
-processor count. Set ``CTEST_PARALLEL_LEVEL`` to a positive integer at run time
-to limit concurrency on shared or memory-constrained machines and in containers
-with CPU quotas. The build tool's ``-j`` option
-controls compilation separately. For example, from the build directory::
+processor count. Set ``CTEST_PARALLEL_LEVEL`` to a positive integer to limit
+concurrency on shared or memory-constrained machines and in containers with CPU
+quotas. Pass it to CMake to keep the value in the build tree, or set it in the
+environment for a single run; the environment variable takes precedence. The
+build tool's ``-j`` option controls compilation separately. For example::
 
-    CTEST_PARALLEL_LEVEL=4 make testall
+    cmake -DCTEST_PARALLEL_LEVEL=4 ..
+    CTEST_PARALLEL_LEVEL=8 make testall
 
 After building the tests, run a module or rerun failures directly with CTest::
 

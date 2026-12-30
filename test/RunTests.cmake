@@ -1,5 +1,9 @@
 # Resolve the budget when testall runs, including in an existing build tree.
+# The environment variable overrides the value given to CMake.
 set(jobs "$ENV{CTEST_PARALLEL_LEVEL}")
+if(jobs STREQUAL "")
+    set(jobs "${TEST_JOBS}")
+endif()
 if(jobs STREQUAL "")
     cmake_host_system_information(RESULT jobs QUERY NUMBER_OF_PHYSICAL_CORES)
     include(ProcessorCount)
