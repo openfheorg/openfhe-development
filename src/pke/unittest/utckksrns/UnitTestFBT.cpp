@@ -747,19 +747,18 @@ class UTCKKSRNS_FBT : public ::testing::TestWithParam<TEST_CASE_FBT> {
 
             // N values exercise the default numValues (0), which stands for N under full packing
             const uint32_t numValues = (t.numSlots == t.ringDim) ? 0 : t.numSlots;
-            if (binaryLUT)
-                cc->EvalFBTSetup(coeffint, numSlotsCKKS, t.PInput, t.POutput, t.Bigq, keyPair.publicKey, {0, 0}, t.lvlb,
-                                 t.levelsAvailableAfterBootstrap, 0, t.order, numValues);
-            else
-                cc->EvalFBTSetup(coeffcomp, numSlotsCKKS, t.PInput, t.POutput, t.Bigq, keyPair.publicKey, {0, 0},
-                                 t.lvlb, t.levelsAvailableAfterBootstrap, 0, t.order, numValues);
+            const auto setup = [&](bool precompute) {
+                if (binaryLUT)
+                    cc->EvalFBTSetup(coeffint, numSlotsCKKS, t.PInput, t.POutput, t.Bigq, keyPair.publicKey, {0, 0},
+                                     t.lvlb, t.levelsAvailableAfterBootstrap, 0, t.order, numValues, precompute);
+                else
+                    cc->EvalFBTSetup(coeffcomp, numSlotsCKKS, t.PInput, t.POutput, t.Bigq, keyPair.publicKey, {0, 0},
+                                     t.lvlb, t.levelsAvailableAfterBootstrap, 0, t.order, numValues, precompute);
+            };
 
-#ifdef BENCH
-            stop = std::chrono::high_resolution_clock::now();
-            std::cerr << "FuncBootstrapping Setup: " << std::chrono::duration<double>(stop - start).count() << " s\n";
-            start = std::chrono::high_resolution_clock::now();
-#endif
-
+            // the keys are generated after a setup without the plaintexts of the matrices, as a party that does not
+            // evaluate would generate them
+            setup(false);
             cc->EvalBootstrapKeyGen(keyPair.secretKey, numSlotsCKKS);
             cc->EvalMultKeyGen(keyPair.secretKey);
 
@@ -785,13 +784,30 @@ class UTCKKSRNS_FBT : public ::testing::TestWithParam<TEST_CASE_FBT> {
             auto ctxt = SchemeletRLWEMP::ConvertRLWEToCKKS(*cc, ctxtBFV, keyPair.publicKey, t.Bigq, numSlotsCKKS,
                                                            depth - (t.levelsAvailableBeforeBootstrap > 0));
 
-            Ciphertext<DCRTPoly> ctxtAfterFBT;
-            if (binaryLUT)
-                ctxtAfterFBT =
-                        cc->EvalFBT(ctxt, coeffint, t.PInput.GetMSB() - 1, ep->GetModulus(), t.scaleTHI, 0, t.order);
-            else
-                ctxtAfterFBT =
-                        cc->EvalFBT(ctxt, coeffcomp, t.PInput.GetMSB() - 1, ep->GetModulus(), t.scaleTHI, 0, t.order);
+            const auto evalFBT = [&]() {
+                return binaryLUT ? cc->EvalFBT(ctxt, coeffint, t.PInput.GetMSB() - 1, ep->GetModulus(), t.scaleTHI, 0,
+                                               t.order) :
+                                   cc->EvalFBT(ctxt, coeffcomp, t.PInput.GetMSB() - 1, ep->GetModulus(), t.scaleTHI, 0,
+                                               t.order);
+            };
+
+            // the evaluation needs the plaintexts
+            EXPECT_THROW(evalFBT(), OpenFHEException)
+                    << failmsg << " evaluation without the plaintexts of the matrices not rejected";
+
+#ifdef BENCH
+            start = std::chrono::high_resolution_clock::now();
+#endif
+
+            setup(true);
+
+#ifdef BENCH
+            stop = std::chrono::high_resolution_clock::now();
+            std::cerr << "FuncBootstrapping Setup: " << std::chrono::duration<double>(stop - start).count() << " s\n";
+            start = std::chrono::high_resolution_clock::now();
+#endif
+
+            auto ctxtAfterFBT = evalFBT();
 
             auto polys = SchemeletRLWEMP::ConvertCKKSToRLWE(ctxtAfterFBT, t.Q);
 

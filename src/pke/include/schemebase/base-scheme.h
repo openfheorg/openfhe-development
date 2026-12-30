@@ -1566,9 +1566,10 @@ class SchemeBase {
 
     void EvalFEFuncBootstrapSetup(const CryptoContextImpl<Element>& cc,
                                   const std::vector<uint32_t>& levelBudget = {5, 4},
-                                  const std::vector<uint32_t>& dim1 = {0, 0}, uint32_t slots = 0) {
+                                  const std::vector<uint32_t>& dim1 = {0, 0}, uint32_t slots = 0,
+                                  bool precompute = true) {
         VerifyFHEEnabled(__func__);
-        m_FHE->EvalFEFuncBootstrapSetup(cc, levelBudget, dim1, slots);
+        m_FHE->EvalFEFuncBootstrapSetup(cc, levelBudget, dim1, slots, precompute);
     }
 
     Ciphertext<Element> EvalFEFuncBootstrap(ConstCiphertext<Element>& ciphertext,
@@ -1594,10 +1595,11 @@ class SchemeBase {
                       uint32_t numSlots, const BigInteger& PIn, const BigInteger& POut, const BigInteger& Bigq,
                       const PublicKey<DCRTPoly>& pubKey, const std::vector<uint32_t>& dim1,
                       const std::vector<uint32_t>& levelBudget, uint32_t lvlsAfterBoot = 0,
-                      uint32_t depthLeveledComputation = 0, size_t order = 1, uint32_t numValues = 0) {
+                      uint32_t depthLeveledComputation = 0, size_t order = 1, uint32_t numValues = 0,
+                      bool precompute = true) {
         VerifyFHEEnabled(__func__);
         m_FHE->EvalFBTSetup(cc, coeffs, numSlots, PIn, POut, Bigq, pubKey, dim1, levelBudget, lvlsAfterBoot,
-                            depthLeveledComputation, order, numValues);
+                            depthLeveledComputation, order, numValues, precompute);
     }
 
     template <typename VectorDataType>
