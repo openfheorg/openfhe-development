@@ -520,27 +520,19 @@ mubintvec<ubint_el_t>& mubintvec<ubint_el_t>::MultiplyAndRoundEq(const ubint_el_
 template <class ubint_el_t>
 mubintvec<ubint_el_t> mubintvec<ubint_el_t>::DivideAndRound(const ubint_el_t& q) const {
     auto ans(*this);
-    auto mv{m_modulus};
-    auto halfQ{m_modulus >> 1};
-    for (size_t i = 0; i < ans.m_data.size(); ++i) {
-        if (ans[i] > halfQ) {
-            auto&& tmp{mv - ans[i]};
-            ans[i] = mv - tmp.DivideAndRound(q);
-        } else {
-            ans[i] = ans[i].DivideAndRoundEq(q);
-        }
-    }
+    ans.DivideAndRoundEq(q);
     return ans;
 }
 
 template <class ubint_el_t>
 mubintvec<ubint_el_t>& mubintvec<ubint_el_t>::DivideAndRoundEq(const ubint_el_t& q) {
+    const ubint_el_t zero(0);
     auto mv{m_modulus};
     auto halfQ{m_modulus >> 1};
     for (size_t i = 0; i < m_data.size(); ++i) {
         if (m_data[i] > halfQ) {
-            auto&& tmp{mv - m_data[i]};
-            m_data[i] = mv - tmp.DivideAndRound(q);
+            auto r{(mv - m_data[i]).DivideAndRound(q)};
+            m_data[i] = (r == zero) ? r : mv - r;
         } else {
             m_data[i] = m_data[i].DivideAndRound(q);
         }

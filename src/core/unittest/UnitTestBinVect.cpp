@@ -686,6 +686,49 @@ TEST(UTBinVect, multiply_and_round_power_of_two) {
     RUN_BIG_BACKENDS(multiply_and_round_power_of_two, "multiply_and_round_power_of_two")
 }
 
+// DivideAndRound returns a value below the vector modulus mv: a negative input whose rounded magnitude is 0 maps to 0.
+// The magnitude is rounded to the nearest integer with ties down, as in the scalar DivideAndRound
+template <typename V>
+void divide_and_round_reduced(const std::string& msg) {
+    using Integer = typename V::Integer;
+    const uint32_t maxBits = std::min<uint32_t>(60, NativeInteger::MaxBits() - 4);
+    const uint32_t length = 64;
+    std::mt19937_64 rng(4);
+
+    uint32_t wrong = 0;
+    for (uint32_t i = 0; i < 60; ++i) {
+        auto random = [&rng](uint32_t bits) {
+            const uint64_t top = uint64_t(1) << (bits - 1);
+            return top | (rng() & (top - 1));
+        };
+        const uint64_t mv = random(20 + rng() % (maxBits - 19));
+        const uint64_t q = (i < 6) ? i + 1 : random(2 + rng() % (maxBits - 1));
+        const Integer Q(std::to_string(q));
+
+        V v(length, Integer(std::to_string(mv)));
+        std::vector<uint64_t> x(length);
+        for (uint32_t j = 0; j < length; ++j) {
+            x[j] = (j < 8) ? mv - 1 - j : (j < 16) ? j - 8 : rng() % mv;
+            v.at(j) = Integer(std::to_string(x[j]));
+        }
+        const V a = v.DivideAndRound(Q);
+        v.DivideAndRoundEq(Q);
+
+        for (uint32_t j = 0; j < length; ++j) {
+            const bool negative = x[j] > (mv >> 1);
+            const uint64_t y = negative ? mv - x[j] : x[j];
+            const uint64_t r = y / q + (y % q > q / 2);
+            const Integer expected(std::to_string((negative && r != 0) ? mv - r : r));
+            wrong += (a.at(j) != expected) + (v.at(j) != expected);
+        }
+    }
+    EXPECT_EQ(wrong, 0U) << msg;
+}
+
+TEST(UTBinVect, divide_and_round_reduced) {
+    RUN_ALL_BACKENDS(divide_and_round_reduced, "divide_and_round_reduced")
+}
+
 // NativeVector::MultiplyAndRound maps x to r and q - x to q - r (to 0 for r = 0) with
 // r*q <= x*p + floor(q/2) < (r + 1)*q, for p below and above q
 static void native_multiply_and_round_test() {

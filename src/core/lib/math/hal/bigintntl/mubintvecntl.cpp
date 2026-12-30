@@ -607,28 +607,20 @@ myVecP<myT>& myVecP<myT>::MultiplyAndRoundEq(const myT& p, const myT& q) {
 
 template <class myT>
 myVecP<myT> myVecP<myT>::DivideAndRound(const myT& q) const {
-    ModulusCheck("myVecP::DivideAndRound");
     myVecP ans(*this);
-    myT halfQ(this->m_modulus >> 1);
-    for (size_t i = 0; i < this->GetLength(); i++) {
-        if (ans[i] > halfQ) {
-            myT temp = this->m_modulus - ans[i];
-            ans[i] = this->m_modulus - temp.DivideAndRound(q);
-        } else {
-            ans[i] = ans[i].DivideAndRound(q);
-        }
-    }
+    ans.DivideAndRoundEq(q);
     return ans;
 }
 
 template <class myT>
 myVecP<myT>& myVecP<myT>::DivideAndRoundEq(const myT& q) {
     ModulusCheck("myVecP::DivideAndRound");
+    const myT zero(0);
     myT halfQ(this->m_modulus >> 1);
     for (size_t i = 0; i < this->GetLength(); i++) {
         if ((*this)[i] > halfQ) {
-            myT temp = this->m_modulus - (*this)[i];
-            (*this)[i] = this->m_modulus - temp.DivideAndRound(q);
+            myT temp = (this->m_modulus - (*this)[i]).DivideAndRound(q);
+            (*this)[i] = (temp == zero) ? temp : this->m_modulus - temp;
         } else {
             (*this)[i] = (*this)[i].DivideAndRound(q);
         }
