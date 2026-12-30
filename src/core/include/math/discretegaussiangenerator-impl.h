@@ -40,6 +40,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <random>
 #include <string>
@@ -68,6 +69,8 @@ void DiscreteGaussianGeneratorImpl<VecType>::SetStd(double std) {
         OPENFHE_THROW("Standard deviation cannot exceed 59 bits");
     if ((m_peikert = (m_std < KARNEY_THRESHOLD)))
         this->Initialize();
+    m_sampleBound = m_peikert ? m_vals.size() : static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
+    m_sampleBits = typename VecType::Integer(m_sampleBound).GetMSB();
 }
 
 template <typename VecType>
@@ -150,9 +153,20 @@ std::vector<int64_t> DiscreteGaussianGeneratorImpl<VecType>::GenerateIntVector(u
 }
 
 template <typename VecType>
+uint32_t DiscreteGaussianGeneratorImpl<VecType>::SampleBits(const std::vector<int64_t>& samples) const {
+    if (m_peikert)
+        return m_sampleBits;
+    uint64_t maxAbs{0};
+    for (const int64_t val : samples)
+        maxAbs = std::max(maxAbs, (val < 0) ? uint64_t{0} - static_cast<uint64_t>(val) : static_cast<uint64_t>(val));
+    return typename VecType::Integer(maxAbs).GetMSB();
+}
+
+template <typename VecType>
 typename VecType::Integer DiscreteGaussianGeneratorImpl<VecType>::GenerateInteger(
         const typename VecType::Integer& modulus) const {
-    return Residue(m_peikert ? GenerateInt() : GenerateIntegerKarney(0, m_std), modulus);
+    const int64_t val{m_peikert ? GenerateInt() : GenerateIntegerKarney(0, m_std)};
+    return AboveSamples(modulus) ? Residue(val, modulus) : ReducedResidue(val, modulus);
 }
 
 template <typename VecType>
@@ -160,7 +174,10 @@ VecType DiscreteGaussianGeneratorImpl<VecType>::GenerateVector(uint32_t size,
                                                                const typename VecType::Integer& modulus) const {
     VecType ans(size, modulus);
     const typename VecType::Integer q{modulus};
-    ForEachSample(size, [&ans, &q](uint32_t i, int64_t val) { ans[i] = Residue(val, q); });
+    if (AboveSamples(q))
+        ForEachSample(size, [&ans, &q](uint32_t i, int64_t val) { ans[i] = Residue(val, q); });
+    else
+        ForEachSample(size, [&ans, &q](uint32_t i, int64_t val) { ans[i] = ReducedResidue(val, q); });
     return ans;
 }
 

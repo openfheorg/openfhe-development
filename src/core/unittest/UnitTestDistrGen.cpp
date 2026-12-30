@@ -32,6 +32,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <thread>
 #include <utility>
@@ -691,6 +692,66 @@ void Karney_Variance(const std::string& msg) {
 TEST(UTDistrGen, Karney_Variance) {
     RUN_ALL_BACKENDS(Karney_Variance, "Karney_Variance")
 }
+
+// Gaussian samples that reach the modulus are reduced modulo it, with the inversion table and with Karney's method
+template <typename V>
+void GaussianResidues(const std::string& msg) {
+    struct Case {
+        double stdev;
+        uint64_t modulus;
+    };
+    const uint32_t size = 4096;
+    for (const Case& c : std::vector<Case>{{100, 257}, {0x1p26, 1073741789}, {0x1p29, 1073741789}, {0x1p31, 257}}) {
+        const typename V::Integer modulus(c.modulus);
+        const DiscreteGaussianGeneratorImpl<V> dgg(c.stdev);
+        const V values = dgg.GenerateVector(size, modulus);
+        uint32_t unreduced = 0;
+        for (uint32_t i = 0; i < size; ++i)
+            unreduced += !(values[i] < modulus) + !(dgg.GenerateInteger(modulus) < modulus);
+        EXPECT_EQ(unreduced, 0u) << msg << " standard deviation " << c.stdev << ", modulus " << c.modulus;
+    }
+}
+
+TEST(UTDistrGen, GaussianResidues) {
+    RUN_ALL_BACKENDS(GaussianResidues, "GaussianResidues")
+}
+
+#if NATIVEINT != 32
+// every limb of DCRTPoly(dgg, ...) holds the residue of the same sample, whatever the size of the limb
+void GaussianDCRTPolyResidues() {
+    const uint32_t ringDim = 1024;
+    const uint32_t m = 2 * ringDim;
+    // one limb above every sample, and limbs of 30 and 29 bits
+    const std::vector<NativeInteger> moduli{FirstPrime<NativeInteger>(58, m), LastPrime<NativeInteger>(30, m),
+                                            LastPrime<NativeInteger>(29, m)};
+    std::vector<NativeInteger> roots;
+    for (const auto& q : moduli)
+        roots.push_back(RootOfUnity<NativeInteger>(m, q));
+    const auto params = std::make_shared<ILDCRTParams<BigInteger>>(m, moduli, roots);
+
+    for (double stdev : {3.19, 100.0, 0x1p26, 0x1p28, 0x1p29, 0x1p31, 0x1p40}) {
+        const DCRTPoly::DggType dgg(stdev);
+        const DCRTPoly noise(dgg, params, Format::COEFFICIENT);
+        const auto& first = noise.GetElementAtIndex(0);
+        const NativeInteger q0 = first.GetModulus();
+        uint32_t wrong = 0;
+        for (size_t i = 1; i < moduli.size(); ++i) {
+            const auto& limb = noise.GetElementAtIndex(i);
+            const NativeInteger q = limb.GetModulus();
+            for (uint32_t j = 0; j < ringDim; ++j) {
+                const bool negative = first[j] > (q0 >> 1);
+                const NativeInteger magnitude = (negative ? q0 - first[j] : first[j]).Mod(q);
+                wrong += !(limb[j] == ((negative && magnitude != NativeInteger(0)) ? q - magnitude : magnitude));
+            }
+        }
+        EXPECT_EQ(wrong, 0u) << "standard deviation " << stdev;
+    }
+}
+
+TEST(UTDistrGen, GaussianDCRTPolyResidues) {
+    GaussianDCRTPolyResidues();
+}
+#endif
 
 // a PRNG that replays a fixed sequence of words and counts the draws
 class ReplayPRNG : public PRNG {

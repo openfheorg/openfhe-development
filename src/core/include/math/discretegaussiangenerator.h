@@ -70,6 +70,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <random>
 #include <type_traits>
@@ -144,6 +145,16 @@ class DiscreteGaussianGeneratorImpl {
      * @return     vector of integer values generated with the distribution
      */
     std::vector<int64_t> GenerateIntVector(uint32_t size) const;
+
+    /**
+     * @brief Returns a bit length that the magnitude of none of the given samples of this generator exceeds: the bit
+     * length of the size of the inversion table, or of the largest of the samples when they were drawn with Karney's
+     * method, which has no such bound. Every sample is below a modulus with a larger bit length.
+     *
+     * @param samples samples of GenerateIntVector().
+     * @return the bit length.
+     */
+    uint32_t SampleBits(const std::vector<int64_t>& samples) const;
 
     /**
      * @brief  Returns a generated integer. Uses Peikert's inversion method
@@ -221,6 +232,8 @@ class DiscreteGaussianGeneratorImpl {
     double m_a{0.0};
     std::vector<double> m_vals;
     bool m_peikert{false};
+    uint64_t m_sampleBound{static_cast<uint64_t>(std::numeric_limits<int64_t>::max())};
+    uint32_t m_sampleBits{63};
 
     static constexpr size_t HEAD_SIZE{16};
     static constexpr bool NATIVE_VECTOR{std::is_same_v<VecType, intnat::NativeVectorT<typename VecType::Integer>>};
@@ -260,6 +273,33 @@ class DiscreteGaussianGeneratorImpl {
         } else {
             return (val < 0) ? modulus - typename VecType::Integer(-val) : typename VecType::Integer(val);
         }
+    }
+
+    /**
+     * @brief Whether the modulus is above the magnitude of every sample, so that Residue() applies: above the size
+     * of the inversion table, or above the range of int64_t for Karney's method.
+     *
+     * @param modulus the modulus.
+     * @return true if no sample reaches the modulus.
+     */
+    bool AboveSamples(const typename VecType::Integer& modulus) const {
+        if constexpr (NATIVE_VECTOR)
+            return modulus.template ConvertToInt<typename VecType::Integer::Integer>() > m_sampleBound;
+        else
+            return modulus.GetMSB() > m_sampleBits;
+    }
+
+    /**
+     * @brief Maps a sample to its residue modulo a modulus below 2^63, which the sample may reach or exceed.
+     *
+     * @param val the sample.
+     * @param modulus the modulus.
+     * @return val mod modulus.
+     */
+    static typename VecType::Integer ReducedResidue(int64_t val, const typename VecType::Integer& modulus) {
+        const int64_t q{static_cast<int64_t>(modulus.template ConvertToInt<uint64_t>())};
+        const int64_t r{val % q};
+        return typename VecType::Integer(static_cast<uint64_t>(r + (q & (int64_t{0} - int64_t{r < 0}))));
     }
 
     static double UnnormalizedGaussianPDF(const double& mean, const double& sigma, int32_t x) {
