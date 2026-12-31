@@ -614,7 +614,7 @@ myVecP<myT> myVecP<myT>::DivideAndRound(const myT& q) const {
 
 template <class myT>
 myVecP<myT>& myVecP<myT>::DivideAndRoundEq(const myT& q) {
-    ModulusCheck("myVecP::DivideAndRound");
+    ModulusCheck("myVecP::DivideAndRoundEq");
     const myT zero(0);
     myT halfQ(this->m_modulus >> 1);
     for (size_t i = 0; i < this->GetLength(); i++) {
