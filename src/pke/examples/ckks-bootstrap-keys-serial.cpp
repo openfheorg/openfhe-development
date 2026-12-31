@@ -109,7 +109,10 @@ int main() {
     serverCC->Enable(FHE);
 
     uint32_t numSlots = serverCC->GetRingDimension() / 2;
-    serverCC->EvalBootstrapSetup(levelBudget, {0, 0}, numSlots);
+    // This party generates the keys but does not bootstrap, so it skips the precomputation of the plaintexts of
+    // the linear transforms (precompute = false): EvalBootstrapKeyGen needs the parameters of the setup only and
+    // generates the same keys either way. The same flag is available in EvalFBTSetup and EvalFEFuncBootstrapSetup.
+    serverCC->EvalBootstrapSetup(levelBudget, {0, 0}, numSlots, 0, false);
 
     auto keyPair = serverCC->KeyGen();
     serverCC->EvalMultKeyGen(keyPair.secretKey);
@@ -158,6 +161,7 @@ int main() {
                "Error deserializing secret key");
     ErrorCheck(Serial::DeserializeFromFile(DATAFOLDER + ciphertextLocation, clientCiphertext, SerType::BINARY),
                "Error deserializing ciphertext");
+    // The party that bootstraps needs the plaintexts of the linear transforms
     clientCC->EvalBootstrapSetup(levelBudget, {0, 0}, numSlots);
     const auto bootstrapKeyIndices = clientCC->GetScheme()->EvalBootstrapKeyMapIndices(clientCC, numSlots);
 

@@ -187,18 +187,20 @@ class FHEBase {
     }
 
     /**
-     * Precomputes the encoding/decoding plaintexts for FE (Fourier extension) functional bootstrapping.
-     * Supported only in CKKS, with HYBRID key switching. Shares the bootstrapping precomputation slot
-     * for \p numSlots with EvalBootstrapSetup and EvalFBTSetup.
+     * Sets up FE (Fourier extension) functional bootstrapping and, optionally, precomputes its
+     * encoding/decoding plaintexts. Supported only in CKKS, with HYBRID key switching. Shares the
+     * bootstrapping precomputation slot for \p numSlots with EvalBootstrapSetup and EvalFBTSetup.
      *
      * @param cc the crypto context the precomputation is done for.
      * @param levelBudget levels spent on CoeffsToSlots and SlotsToCoeffs.
      * @param dim1 baby-step dimensions for the two linear transforms (0 = choose automatically).
      * @param numSlots number of slots to be bootstrapped (0 = full packing).
+     * @param precompute flag specifying whether to precompute the plaintexts for encoding and decoding
+     * (not needed to generate the bootstrapping keys).
      */
     virtual void EvalFEFuncBootstrapSetup(const CryptoContextImpl<DCRTPoly>& cc,
                                           const std::vector<uint32_t>& levelBudget, const std::vector<uint32_t>& dim1,
-                                          uint32_t numSlots) {
+                                          uint32_t numSlots, bool precompute) {
         OPENFHE_THROW(NOT_SUPPORTED_SIMPLE_ERROR);
     }
 
@@ -249,7 +251,7 @@ class FHEBase {
 
     /**
      * Sets up CKKS functional bootstrapping of an RLWE ciphertext with plaintext modulus PIn that was
-     * converted to a CKKS ciphertext (SchemeletRLWEMP::ConvertRLWEToCKKS): precomputes the homomorphic
+     * converted to a CKKS ciphertext (SchemeletRLWEMP::ConvertRLWEToCKKS): optionally precomputes the homomorphic
      * encoding/decoding (CoeffsToSlots/SlotsToCoeffs) plaintexts for numSlots slots, including the
      * scalings needed to interpret the input and produce the output modulus. This overload takes
      * complex interpolation coefficients. Supported only in CKKS with HYBRID key switching.
@@ -273,17 +275,20 @@ class FHEBase {
      * full packing, numSlots for sparse packing). With full packing, more than N/2 values occupy both
      * coefficient halves (two ciphertexts are processed) and N/2 values the lower half (one ciphertext),
      * independently of the CKKS data type (see CryptoContextImpl::EvalFBTSetup for when COMPLEX is needed).
+     * @param precompute flag specifying whether to precompute the plaintexts for encoding and decoding
+     * (not needed to generate the bootstrapping keys).
      */
     virtual void EvalFBTSetup(const CryptoContextImpl<Element>& cc, const std::vector<std::complex<double>>& coeffs,
                               uint32_t numSlots, const BigInteger& PIn, const BigInteger& POut, const BigInteger& Bigq,
                               const PublicKey<DCRTPoly>& pubKey, const std::vector<uint32_t>& dim1,
                               const std::vector<uint32_t>& levelBudget, uint32_t lvlsAfterBoot = 0,
-                              uint32_t depthLeveledComputation = 0, size_t order = 1, uint32_t numValues = 0) {
+                              uint32_t depthLeveledComputation = 0, size_t order = 1, uint32_t numValues = 0,
+                              bool precompute = true) {
         OPENFHE_THROW(NOT_SUPPORTED_SIMPLE_ERROR);
     }
     /**
      * Sets up CKKS functional bootstrapping of an RLWE ciphertext with plaintext modulus PIn that was
-     * converted to a CKKS ciphertext (SchemeletRLWEMP::ConvertRLWEToCKKS): precomputes the homomorphic
+     * converted to a CKKS ciphertext (SchemeletRLWEMP::ConvertRLWEToCKKS): optionally precomputes the homomorphic
      * encoding/decoding (CoeffsToSlots/SlotsToCoeffs) plaintexts for numSlots slots, including the
      * scalings needed to interpret the input and produce the output modulus. This overload takes
      * integer interpolation coefficients. Supported only in CKKS with HYBRID key switching.
@@ -307,12 +312,15 @@ class FHEBase {
      * full packing, numSlots for sparse packing). With full packing, more than N/2 values occupy both
      * coefficient halves (two ciphertexts are processed) and N/2 values the lower half (one ciphertext),
      * independently of the CKKS data type (see CryptoContextImpl::EvalFBTSetup for when COMPLEX is needed).
+     * @param precompute flag specifying whether to precompute the plaintexts for encoding and decoding
+     * (not needed to generate the bootstrapping keys).
      */
     virtual void EvalFBTSetup(const CryptoContextImpl<Element>& cc, const std::vector<int64_t>& coeffs,
                               uint32_t numSlots, const BigInteger& PIn, const BigInteger& POut, const BigInteger& Bigq,
                               const PublicKey<DCRTPoly>& pubKey, const std::vector<uint32_t>& dim1,
                               const std::vector<uint32_t>& levelBudget, uint32_t lvlsAfterBoot = 0,
-                              uint32_t depthLeveledComputation = 0, size_t order = 1, uint32_t numValues = 0) {
+                              uint32_t depthLeveledComputation = 0, size_t order = 1, uint32_t numValues = 0,
+                              bool precompute = true) {
         OPENFHE_THROW(NOT_SUPPORTED_SIMPLE_ERROR);
     }
 

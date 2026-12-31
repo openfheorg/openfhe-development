@@ -192,6 +192,17 @@ void CheckBootstrapChainLength(uint32_t L0, uint32_t compositeDegree, uint32_t l
                       ", but the modulus chain supports " + std::to_string(availableDepth) + ". " + depthRemedy);
     }
 }
+
+// The number of towers of the ciphertext entering SlotsToCoeffs, over which the rotation keys used only by that
+// transform are generated (see FindBootstrapRotationIndexTowers). SlotsToCoeffs spends lvlbDec levels and ends
+// either on the towers the modulus raise starts from (StC-first) or on the towers left after the depthBT levels of
+// the bootstrapping (ModRaise-first), so the count follows from the modulus chain and the level budgets alone.
+// Returns 0, for full-size keys, when the chain is too short for the bootstrapping (see CheckBootstrapChainLength).
+uint32_t GetTowersStC(uint32_t L0, uint32_t compositeDegree, uint32_t lvlbDec, bool stcFirst, uint32_t depthBT) {
+    if (stcFirst)
+        return (compositeDegree * (lvlbDec + 1) <= L0) ? compositeDegree * (lvlbDec + 1) : 0;
+    return (compositeDegree * (depthBT + 1) <= L0) ? L0 - compositeDegree * depthBT + compositeDegree * lvlbDec : 0;
+}
 }  // namespace
 
 double FHECKKSRNS::GetModRaiseOverflowBound(const std::shared_ptr<CryptoParametersCKKSRNS>& cryptoParams,
@@ -345,121 +356,10 @@ void FHECKKSRNS::EvalBootstrapSetup(const CryptoContextImpl<DCRTPoly>& cc, const
     precom->m_variant = CKKSBootstrapPrecom::BOOTSTRAP;
     precom->m_paramsEnc = paramsEnc;
     precom->m_paramsDec = paramsDec;
+    precom->m_towersStC = GetTowersStC(L0, compositeDegree, paramsDec.lvlb, BTSlotsEncoding, depthBT);
 
-    if (precompute) {
-        uint32_t m = 4 * slots;
-        uint32_t mmask = m - 1;  // assumes m is power of 2
-        bool isSparse = (M != m);
-
-        // computes indices for all primitive roots of unity
-        std::vector<uint32_t> rotGroup(slots);
-        uint32_t fivePows = 1;
-        for (uint32_t i = 0; i < slots; ++i) {
-            rotGroup[i] = fivePows;
-            fivePows *= 5;
-            fivePows &= mmask;
-        }
-
-        // computes all powers of a primitive root of unity exp(2 * M_PI/m)
-        std::vector<std::complex<double>> ksiPows(m + 1);
-        double ak = 2 * M_PI / m;
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(2))
-        for (uint32_t j = 0; j < m; ++j) {
-            double angle = ak * j;
-            ksiPows[j].real(std::cos(angle));
-            ksiPows[j].imag(std::sin(angle));
-        }
-        ksiPows[m] = ksiPows[0];
-
-        double k = GetModRaiseOverflowBound(cryptoParams, K_UNIFORM);
-
-        double qDouble = GetBigModulus(cryptoParams);
-        double factor = std::ldexp(1.0, static_cast<int>(std::round(std::log2(qDouble))));
-        // For composite scaling, capture the (inexact) overflow normalization SF0/qDouble as a coefficient
-        // close to 1, SF0*post/qDouble, which the CoeffsToSlots/SlotsToCoeffs matrices encode at full
-        // precision and telescope away (scaleDec = 1/scaleEnc*1/k cancels it). The exact power-of-two part
-        // 1/post is applied as the shrink and restored by the integer "scalar" in EvalBootstrap. This
-        // mirrors the FLEXIBLEAUTO scaling structure and avoids the precision loss of folding a tiny
-        // non-power-of-two constant into a single plaintext multiply.
-        double pre;
-        double post = 1.0;
-        if (compositeDegree > 1) {
-            double powP = std::pow(2, cryptoParams->GetPlaintextModulus());
-            post = std::pow(2, std::round(std::log2(qDouble / powP)));
-            pre = cryptoParams->GetScalingFactorReal(0) * post / qDouble;
-        } else {
-            pre = qDouble / factor;
-        }
-        // For composite scaling, fold the exact power-of-two 2^-deg = 1/post shrink into the
-        // CoeffsToSlots matrix (scaleEnc) instead of applying it as a scalar before CoeffsToSlots (see
-        // EvalBootstrap). This keeps the CtS rotations operating on the full-magnitude message, so the
-        // key-switch noise they add scales down together with the signal (2^deg is restored by the
-        // integer "scalar" after the sine) rather than being amplified by 2^deg. scaleDec inverts the
-        // residual c1 only; the exact 2^deg telescopes against the integer restore.
-        double scaleEnc = ((compositeDegree > 1) ? pre / post : pre) / k;
-        double scaleDec = 1.0 / pre;
-        // ModRaise-first: the message reaches the raise at the scaling factor of the bottom level (see
-        // ModRaiseRealignment); StC-first lands on the raised scaling factor through its own SlotsToCoeffs fold
-        if (!precom->m_BTSlotsEncoding)
-            scaleDec /= ModRaiseRealignment(cryptoParams);
-
-        // CoeffsToSlots starts right after the modulus raise, at the raised level
-        uint32_t lEnc = L0 - compositeDegree * precom->m_paramsEnc.lvlb;
-        uint32_t lDec;
-        if (precom->m_BTSlotsEncoding) {
-            // SlotsToCoeffs ends on the towers the modulus raise starts from, with the correction folded in (see
-            // GetStCFirstDecodingScale)
-            lDec = compositeDegree;
-            precom->m_foldedCorrection = GetBootstrapCorrection(cryptoParams);
-            scaleDec *= GetStCFirstDecodingScale(cryptoParams, precom->m_foldedCorrection);
-        } else {
-            lDec = L0 - compositeDegree * depthBT;
-        }
-        // the towers of the ciphertext entering SlotsToCoeffs, for the level of its rotation keys
-        precom->m_towersStC = lDec + compositeDegree * precom->m_paramsDec.lvlb;
-
-        bool isLTBootstrap = (precom->m_paramsEnc.lvlb == 1) && (precom->m_paramsDec.lvlb == 1);
-
-        if (isLTBootstrap) {
-            if (isSparse) {
-                std::vector<std::vector<std::complex<double>>> U0(slots, std::vector<std::complex<double>>(slots));
-                std::vector<std::vector<std::complex<double>>> U0hatT(slots, std::vector<std::complex<double>>(slots));
-                std::vector<std::vector<std::complex<double>>> U1(slots, std::vector<std::complex<double>>(slots));
-                std::vector<std::vector<std::complex<double>>> U1hatT(slots, std::vector<std::complex<double>>(slots));
-                for (uint32_t i = 0; i < slots; ++i) {
-                    for (uint32_t j = 0; j < slots; ++j) {
-                        U0[i][j] = ksiPows[(j * rotGroup[i]) & mmask];
-                        U0hatT[j][i] = std::conj(U0[i][j]);
-                        U1[i][j] = std::complex<double>(0, 1) * U0[i][j];
-                        U1hatT[j][i] = std::conj(U1[i][j]);
-                    }
-                }
-                if (cc.GetCKKSDataType() == REAL || !precom->m_BTSlotsEncoding) {
-                    precom->m_U0Pre = EvalLinearTransformPrecompute(cc, U0, U1, 1, scaleDec, lDec);
-                    precom->m_U0hatTPre = EvalLinearTransformPrecompute(cc, U0hatT, U1hatT, 0, scaleEnc, lEnc);
-                } else {
-                    precom->m_U0Pre = EvalLinearTransformPrecompute(cc, U0, scaleDec, lDec);
-                    precom->m_U0hatTPre = EvalLinearTransformPrecompute(cc, U0hatT, scaleEnc, lEnc);
-                }
-            } else {
-                std::vector<std::vector<std::complex<double>>> U0(slots, std::vector<std::complex<double>>(slots));
-                std::vector<std::vector<std::complex<double>>> U0hatT(slots, std::vector<std::complex<double>>(slots));
-                for (uint32_t i = 0; i < slots; ++i) {
-                    for (uint32_t j = 0; j < slots; ++j) {
-                        U0[i][j] = ksiPows[(j * rotGroup[i]) & mmask];
-                        U0hatT[j][i] = std::conj(U0[i][j]);
-                    }
-                }
-                precom->m_U0Pre = EvalLinearTransformPrecompute(cc, U0, scaleDec, lDec);
-                precom->m_U0hatTPre = EvalLinearTransformPrecompute(cc, U0hatT, scaleEnc, lEnc);
-            }
-        } else {
-            bool flagPack = !(cc.GetCKKSDataType() == REAL || !precom->m_BTSlotsEncoding);
-            precom->m_U0PreFFT = EvalSlotsToCoeffsPrecompute(cc, ksiPows, rotGroup, false, scaleDec, lDec, flagPack);
-            precom->m_U0hatTPreFFT =
-                    EvalCoeffsToSlotsPrecompute(cc, ksiPows, rotGroup, false, scaleEnc, lEnc, flagPack);
-        }
-    }
+    if (precompute)
+        EvalBootstrapPrecompute(cc, slots);
 }
 
 std::shared_ptr<std::map<uint32_t, EvalKey<DCRTPoly>>> FHECKKSRNS::EvalBootstrapKeyGen(
@@ -618,34 +518,10 @@ void FHECKKSRNS::EvalBootstrapPrecompute(const CryptoContextImpl<DCRTPoly>& cc, 
     // entry would fold the regular-bootstrapping K_UNIFORM into its matrices while keeping the rest of
     // its state (m_BTSlotsEncoding, level budgets, no correction factor). A deserialized precomputation
     // loads with the default BOOTSTRAP tag, so the documented deserialize-then-recompute flow passes.
-    auto& p = GetBootPrecom(slots, CKKSBootstrapPrecom::BOOTSTRAP);
+    auto& p = GetBootPrecom(slots, CKKSBootstrapPrecom::BOOTSTRAP, false);
 
     p.m_paramsEnc = GetCollapsedFFTParams(slots, p.m_paramsEnc.lvlb, p.m_paramsEnc.g);
     p.m_paramsDec = GetCollapsedFFTParams(slots, p.m_paramsDec.lvlb, p.m_paramsDec.g);
-
-    uint32_t m = 4 * slots;
-    uint32_t mmask = m - 1;  // assumes m is power of 2
-    bool isSparse = (M != m);
-
-    // computes indices for all primitive roots of unity
-    std::vector<uint32_t> rotGroup(slots);
-    uint32_t fivePows = 1;
-    for (uint32_t i = 0; i < slots; ++i) {
-        rotGroup[i] = fivePows;
-        fivePows *= 5;
-        fivePows &= mmask;
-    }
-
-    // computes all powers of a primitive root of unity exp(2 * M_PI/m)
-    std::vector<std::complex<double>> ksiPows(m + 1);
-    double ak = 2 * M_PI / m;
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(2))
-    for (uint32_t j = 0; j < m; ++j) {
-        double angle = ak * j;
-        ksiPows[j].real(std::cos(angle));
-        ksiPows[j].imag(std::sin(angle));
-    }
-    ksiPows[m] = ksiPows[0];
 
     double k = GetModRaiseOverflowBound(cryptoParams, K_UNIFORM);
 
@@ -684,20 +560,60 @@ void FHECKKSRNS::EvalBootstrapPrecompute(const CryptoContextImpl<DCRTPoly>& cc, 
     CheckBootstrapChainLength(L0, compositeDegree, p.m_paramsEnc.lvlb, p.m_paramsDec.lvlb, p.m_BTSlotsEncoding,
                               depthBT);
 
-    // CoeffsToSlots starts right after the modulus raise, at the raised level
-    uint32_t lEnc = L0 - compositeDegree * p.m_paramsEnc.lvlb;
-    uint32_t lDec;
+    // the towers of the ciphertext entering SlotsToCoeffs are not serialized
+    p.m_towersStC = GetTowersStC(L0, compositeDegree, p.m_paramsDec.lvlb, p.m_BTSlotsEncoding, depthBT);
+
     if (p.m_BTSlotsEncoding) {
         // SlotsToCoeffs ends on the towers the modulus raise starts from, with the correction folded in (see
         // GetStCFirstDecodingScale)
-        lDec = compositeDegree;
         p.m_foldedCorrection = GetBootstrapCorrection(cryptoParams);
         scaleDec *= GetStCFirstDecodingScale(cryptoParams, p.m_foldedCorrection);
-    } else {
-        lDec = L0 - compositeDegree * depthBT;
     }
-    // the towers of the ciphertext entering SlotsToCoeffs, for the level of its rotation keys
-    p.m_towersStC = lDec + compositeDegree * p.m_paramsDec.lvlb;
+
+    EvalEncodingDecodingPrecompute(cc, p, scaleEnc, scaleDec);
+}
+
+void FHECKKSRNS::EvalEncodingDecodingPrecompute(const CryptoContextImpl<DCRTPoly>& cc, CKKSBootstrapPrecom& p,
+                                                double scaleEnc, double scaleDec) const {
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc.GetCryptoParameters());
+
+    uint32_t M = cc.GetCyclotomicOrder();
+    uint32_t slots = p.m_slots;
+
+    uint32_t m = 4 * slots;
+    uint32_t mmask = m - 1;  // assumes m is power of 2
+    bool isSparse = (M != m);
+
+    // computes indices for all primitive roots of unity
+    std::vector<uint32_t> rotGroup(slots);
+    uint32_t fivePows = 1;
+    for (uint32_t i = 0; i < slots; ++i) {
+        rotGroup[i] = fivePows;
+        fivePows *= 5;
+        fivePows &= mmask;
+    }
+
+    // computes all powers of a primitive root of unity exp(2 * M_PI/m)
+    std::vector<std::complex<double>> ksiPows(m + 1);
+    double ak = 2 * M_PI / m;
+#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(2))
+    for (uint32_t j = 0; j < m; ++j) {
+        double angle = ak * j;
+        ksiPows[j].real(std::cos(angle));
+        ksiPows[j].imag(std::sin(angle));
+    }
+    ksiPows[m] = ksiPows[0];
+
+    // compute # of levels to remain when encoding the coefficients
+    // for FLEXIBLEAUTOEXT we do not need extra modulus in auxiliary plaintexts
+    auto st = cryptoParams->GetScalingTechnique();
+    uint32_t L0 = cryptoParams->GetElementParams()->GetParams().size() - (st == FLEXIBLEAUTOEXT);
+    uint32_t compositeDegree = cryptoParams->GetCompositeDegree();
+
+    // CoeffsToSlots starts right after the modulus raise, at the raised level
+    uint32_t lEnc = L0 - compositeDegree * p.m_paramsEnc.lvlb;
+    // SlotsToCoeffs starts at the towers recorded by the setup (see GetTowersStC)
+    uint32_t lDec = p.m_towersStC - compositeDegree * p.m_paramsDec.lvlb;
 
     bool isLTBootstrap = (p.m_paramsEnc.lvlb == 1) && (p.m_paramsDec.lvlb == 1);
 
@@ -1033,7 +949,7 @@ Ciphertext<DCRTPoly> FHECKKSRNS::EvalBootstrap(ConstCiphertext<DCRTPoly>& cipher
     // For FLEXIBLE* the exact power-of-two 1/post is applied as the shrink before CoeffsToSlots (in the
     // normalization of the modulus raise) and restored by the integer "scalar" after the sine. For composite
     // scaling the entire overflow normalization (the exact 2^-deg = 1/post AND the residual c1) is carried by
-    // the CoeffsToSlots/SlotsToCoeffs matrix coefficients (see EvalBootstrapSetup), so no shrink is applied;
+    // the CoeffsToSlots/SlotsToCoeffs matrix coefficients (see EvalBootstrapPrecompute), so no shrink is applied;
     // this keeps the CtS rotations on the full-magnitude message and avoids amplifying their noise by 2^deg.
     double pre = (compositeDegree > 1) ? 1.0 : 1. / post;
     uint64_t scalar = std::llround(post);
@@ -1184,7 +1100,7 @@ Ciphertext<DCRTPoly> FHECKKSRNS::EvalBootstrap(ConstCiphertext<DCRTPoly>& cipher
 
         // scale the message back up after Chebyshev interpolation; for composite scaling this restores
         // the exact power-of-two 2^deg via an integer multiply (the residual ~1 coefficient lives in the
-        // StC matrix, see EvalBootstrapSetup)
+        // StC matrix, see EvalBootstrapPrecompute)
         algo->MultByIntegerInPlace(ctxtEnc, scalar);
 
 #ifdef BOOTSTRAPTIMING
@@ -1256,7 +1172,7 @@ Ciphertext<DCRTPoly> FHECKKSRNS::EvalBootstrap(ConstCiphertext<DCRTPoly>& cipher
 
         // scale the message back up after Chebyshev interpolation; for composite scaling this restores
         // the exact power-of-two 2^deg via an integer multiply (the residual ~1 coefficient lives in the
-        // StC matrix, see EvalBootstrapSetup)
+        // StC matrix, see EvalBootstrapPrecompute)
         algo->MultByIntegerInPlace(ctxtEnc, scalar);
 
 #ifdef BOOTSTRAPTIMING
@@ -1432,7 +1348,7 @@ Ciphertext<DCRTPoly> FHECKKSRNS::EvalBootstrapStCFirstInternal(ConstCiphertext<D
     // For FLEXIBLE* the exact power-of-two 1/post is applied as the shrink before CoeffsToSlots (in the
     // normalization of the modulus raise) and restored by the integer "scalar" after the sine. For composite
     // scaling the entire overflow normalization (the exact 2^-deg = 1/post AND the residual c1) is carried by
-    // the CoeffsToSlots/SlotsToCoeffs matrix coefficients (see EvalBootstrapSetup), so no shrink is applied;
+    // the CoeffsToSlots/SlotsToCoeffs matrix coefficients (see EvalBootstrapPrecompute), so no shrink is applied;
     // this keeps the CtS rotations on the full-magnitude message and avoids amplifying their noise by 2^deg.
     double pre = (compositeDegree > 1) ? 1.0 : 1. / post;
     uint64_t scalar = std::llround(post);
@@ -1481,7 +1397,7 @@ Ciphertext<DCRTPoly> FHECKKSRNS::EvalBootstrapStCFirstInternal(ConstCiphertext<D
     auto ctxtDepleted = ciphertext->Clone();
 
     // The SlotsToCoeffs matrix is encoded for an input with compositeDegree * (lvlb + 1) towers
-    // remaining (lDec in EvalBootstrapSetup), so each level below costs compositeDegree towers.
+    // remaining (see GetTowersStC), so each level below costs compositeDegree towers.
     auto expectedLevel = L0 - compositeDegree * (p.m_paramsDec.lvlb + 1);
 
     if (ctxtDepleted->GetLevel() + compositeDegree * (ctxtDepleted->GetNoiseScaleDeg() - 1) > expectedLevel) {
@@ -1647,7 +1563,7 @@ Ciphertext<DCRTPoly> FHECKKSRNS::EvalBootstrapStCFirstInternal(ConstCiphertext<D
 
     // scale the message back up after Chebyshev interpolation; for composite scaling this restores
     // the exact power-of-two 2^deg via an integer multiply (the residual ~1 coefficient lives in the
-    // StC matrix, see EvalBootstrapSetup)
+    // StC matrix, see EvalBootstrapPrecompute)
     algo->MultByIntegerInPlace(ctxtEnc, scalar);
 
 #ifdef BOOTSTRAPTIMING
@@ -1670,7 +1586,7 @@ Ciphertext<DCRTPoly> FHECKKSRNS::EvalBootstrapStCFirstInternal(ConstCiphertext<D
 
 void FHECKKSRNS::EvalFEFuncBootstrapSetup(const CryptoContextImpl<DCRTPoly>& cc,
                                           const std::vector<uint32_t>& levelBudget, const std::vector<uint32_t>& dim1,
-                                          uint32_t numSlots) {
+                                          uint32_t numSlots, bool precompute) {
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc.GetCryptoParameters());
 
     if (cryptoParams->GetKeySwitchTechnique() != HYBRID)
@@ -1726,30 +1642,10 @@ void FHECKKSRNS::EvalFEFuncBootstrapSetup(const CryptoContextImpl<DCRTPoly>& cc,
     precom->m_variant = CKKSBootstrapPrecom::FEFBT;
     precom->m_paramsEnc = paramsEnc;
     precom->m_paramsDec = paramsDec;
+    precom->m_towersStC = GetTowersStC(L0, compositeDegree, paramsDec.lvlb, true, 0);
 
-    uint32_t m = 4 * slots;
-    uint32_t mmask = m - 1;  // assumes m is power of 2
-    bool isSparse = (M != m);
-
-    // computes indices for all primitive roots of unity
-    std::vector<uint32_t> rotGroup(slots);
-    uint32_t fivePows = 1;
-    for (uint32_t i = 0; i < slots; ++i) {
-        rotGroup[i] = fivePows;
-        fivePows *= 5;
-        fivePows &= mmask;
-    }
-
-    // computes all powers of a primitive root of unity exp(2 * M_PI/m)
-    std::vector<std::complex<double>> ksiPows(m + 1);
-    double ak = 2 * M_PI / m;
-#pragma omp parallel for num_threads(OpenFHEParallelControls.GetThreadLimit(2))
-    for (uint32_t j = 0; j < m; ++j) {
-        double angle = ak * j;
-        ksiPows[j].real(std::cos(angle));
-        ksiPows[j].imag(std::sin(angle));
-    }
-    ksiPows[m] = ksiPows[0];
+    if (!precompute)
+        return;
 
     // K must match the range of the complex-exponential Chebyshev table selected in EvalFEFuncBootstrap;
     // K_UNIFORM_FEFBT covers all composite degrees and ring dimensions, as in regular bootstrapping
@@ -1757,7 +1653,7 @@ void FHECKKSRNS::EvalFEFuncBootstrapSetup(const CryptoContextImpl<DCRTPoly>& cc,
 
     double qDouble = GetBigModulus(cryptoParams);
     double factor = std::ldexp(1.0, static_cast<int>(std::round(std::log2(qDouble))));
-    // Same folding as EvalBootstrapSetup: for composite scaling the (inexact) overflow normalization
+    // Same folding as EvalBootstrapPrecompute: for composite scaling the (inexact) overflow normalization
     // SF0*post/qDouble is captured as a coefficient close to 1 that the CoeffsToSlots/SlotsToCoeffs
     // matrices encode at full precision and telescope away, and the exact power-of-two shrink 1/post is
     // folded into the CoeffsToSlots matrix so the CtS rotations act on the full-magnitude message.
@@ -1776,55 +1672,11 @@ void FHECKKSRNS::EvalFEFuncBootstrapSetup(const CryptoContextImpl<DCRTPoly>& cc,
     double scaleEnc = ((compositeDegree > 1) ? pre / post : pre) / k;
     double scaleDec = 1.0 / pre;
 
-    // CoeffsToSlots starts right after the modulus raise, at the raised level
-    uint32_t lEnc = L0 - compositeDegree * precom->m_paramsEnc.lvlb;
     // SlotsToCoeffs ends on the towers the modulus raise starts from (see GetStCFirstDecodingScale); there is no
     // correction, as the message must reach ModRaise at exactly the scale of the argument of the complex exponential
-    uint32_t lDec = compositeDegree;
     scaleDec *= GetStCFirstDecodingScale(cryptoParams, 0);
-    // the towers of the ciphertext entering SlotsToCoeffs, for the level of its rotation keys
-    precom->m_towersStC = lDec + compositeDegree * precom->m_paramsDec.lvlb;
 
-    bool isLTBootstrap = (precom->m_paramsEnc.lvlb == 1) && (precom->m_paramsDec.lvlb == 1);
-
-    if (isLTBootstrap) {
-        if (isSparse) {
-            std::vector<std::vector<std::complex<double>>> U0(slots, std::vector<std::complex<double>>(slots));
-            std::vector<std::vector<std::complex<double>>> U0hatT(slots, std::vector<std::complex<double>>(slots));
-            std::vector<std::vector<std::complex<double>>> U1(slots, std::vector<std::complex<double>>(slots));
-            std::vector<std::vector<std::complex<double>>> U1hatT(slots, std::vector<std::complex<double>>(slots));
-            for (uint32_t i = 0; i < slots; ++i) {
-                for (uint32_t j = 0; j < slots; ++j) {
-                    U0[i][j] = ksiPows[(j * rotGroup[i]) & mmask];
-                    U0hatT[j][i] = std::conj(U0[i][j]);
-                    U1[i][j] = std::complex<double>(0, 1) * U0[i][j];
-                    U1hatT[j][i] = std::conj(U1[i][j]);
-                }
-            }
-            if (cc.GetCKKSDataType() == REAL) {
-                precom->m_U0Pre = EvalLinearTransformPrecompute(cc, U0, U1, 1, scaleDec, lDec);
-                precom->m_U0hatTPre = EvalLinearTransformPrecompute(cc, U0hatT, U1hatT, 0, scaleEnc, lEnc);
-            } else {
-                precom->m_U0Pre = EvalLinearTransformPrecompute(cc, U0, scaleDec, lDec);
-                precom->m_U0hatTPre = EvalLinearTransformPrecompute(cc, U0hatT, scaleEnc, lEnc);
-            }
-        } else {
-            std::vector<std::vector<std::complex<double>>> U0(slots, std::vector<std::complex<double>>(slots));
-            std::vector<std::vector<std::complex<double>>> U0hatT(slots, std::vector<std::complex<double>>(slots));
-            for (uint32_t i = 0; i < slots; ++i) {
-                for (uint32_t j = 0; j < slots; ++j) {
-                    U0[i][j] = ksiPows[(j * rotGroup[i]) & mmask];
-                    U0hatT[j][i] = std::conj(U0[i][j]);
-                }
-            }
-            precom->m_U0Pre = EvalLinearTransformPrecompute(cc, U0, scaleDec, lDec);
-            precom->m_U0hatTPre = EvalLinearTransformPrecompute(cc, U0hatT, scaleEnc, lEnc);
-        }
-    } else {
-        bool flagPack = !(cc.GetCKKSDataType() == REAL);
-        precom->m_U0PreFFT = EvalSlotsToCoeffsPrecompute(cc, ksiPows, rotGroup, false, scaleDec, lDec, flagPack);
-        precom->m_U0hatTPreFFT = EvalCoeffsToSlotsPrecompute(cc, ksiPows, rotGroup, false, scaleEnc, lEnc, flagPack);
-    }
+    EvalEncodingDecodingPrecompute(cc, *precom, scaleEnc, scaleDec);
 }
 
 FHECKKSRNS::StCFirstRaiseScaling FHECKKSRNS::GetStCFirstRaiseScaling(
@@ -3934,7 +3786,7 @@ void FHECKKSRNS::EvalFBTSetupInternal(const CryptoContextImpl<DCRTPoly>& cc, con
                                       const BigInteger& Bigq, const PublicKey<DCRTPoly>& pubKey,
                                       const std::vector<uint32_t>& dim1, const std::vector<uint32_t>& levelBudget,
                                       uint32_t lvlsAfterBoot, uint32_t depthLeveledComputation, size_t order,
-                                      uint32_t numValues) {
+                                      uint32_t numValues, bool precompute) {
     const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc.GetCryptoParameters());
     if (cryptoParams->GetKeySwitchTechnique() != HYBRID)
         OPENFHE_THROW("CKKS Functional Bootstrapping is only supported for the Hybrid key switching method.");
@@ -3958,28 +3810,6 @@ void FHECKKSRNS::EvalFBTSetupInternal(const CryptoContextImpl<DCRTPoly>& cc, con
         OPENFHE_THROW("The level budget is too large. Please set it to be at least one and at most log(slots).");
     if (levelBudget[0] < 1 || levelBudget[1] < 1)
         OPENFHE_THROW("The level budget cannot be zero. Please set it to be at least one and at most log(slots).");
-
-    uint32_t m = 4 * slots;
-    uint32_t mmask = m - 1;  // assumes m is power of 2
-
-    // computes indices for all primitive roots of unity
-    std::vector<uint32_t> rotGroup(slots);
-    uint32_t fivePows = 1;
-    for (uint32_t i = 0; i < slots; ++i) {
-        rotGroup[i] = fivePows;
-        fivePows *= 5;
-        fivePows &= mmask;
-    }
-
-    // computes all powers of a primitive root of unity exp(2 * M_PI/m)
-    std::vector<std::complex<double>> ksiPows(m + 1);
-    double ak = 2 * M_PI / m;
-    for (uint32_t j = 0; j < m; ++j) {
-        double angle = ak * j;
-        ksiPows[j].real(std::cos(angle));
-        ksiPows[j].imag(std::sin(angle));
-    }
-    ksiPows[m] = ksiPows[0];
 
     auto skd = cryptoParams->GetSecretKeyDist();
     double k = GetModRaiseOverflowBound(cryptoParams, K_UNIFORM_FBT);
@@ -4066,41 +3896,10 @@ void FHECKKSRNS::EvalFBTSetupInternal(const CryptoContextImpl<DCRTPoly>& cc, con
     precom->m_FBTComplexPacking = fullPacking && (numValues == 0 || numValues > slots);
     precom->m_paramsEnc = GetCollapsedFFTParams(slots, levelBudget[0], dim1[0]);
     precom->m_paramsDec = GetCollapsedFFTParams(slots, levelBudget[1], dim1[1]);
+    precom->m_towersStC = GetTowersStC(L0, compositeDegree, levelBudget[1], false, depthBT);
 
-    // each level consists of compositeDegree towers; CoeffsToSlots starts right after the modulus raise
-    uint32_t lEnc = L0 - compositeDegree * levelBudget[0];
-    uint32_t lDec = L0 - compositeDegree * depthBT;
-    // the towers of the ciphertext entering SlotsToCoeffs, for the level of its rotation keys
-    precom->m_towersStC = lDec + compositeDegree * levelBudget[1];
-
-    bool isLTBootstrap = (levelBudget[0] == 1) && (levelBudget[1] == 1);
-    if (isLTBootstrap) {
-        // allocate all vectors
-        std::vector<std::vector<std::complex<double>>> U0(slots, std::vector<std::complex<double>>(slots));
-        std::vector<std::vector<std::complex<double>>> U1(slots, std::vector<std::complex<double>>(slots));
-        std::vector<std::vector<std::complex<double>>> U0hatT(slots, std::vector<std::complex<double>>(slots));
-        std::vector<std::vector<std::complex<double>>> U1hatT(slots, std::vector<std::complex<double>>(slots));
-
-        for (uint32_t i = 0; i < slots; ++i) {
-            for (uint32_t j = 0; j < slots; ++j) {
-                U0[i][j] = ksiPows[(j * rotGroup[i]) & mmask];
-                U0hatT[j][i] = std::conj(U0[i][j]);
-                U1[i][j] = std::complex<double>(0, 1) * U0[i][j];
-                U1hatT[j][i] = std::conj(U1[i][j]);
-            }
-        }
-
-        if (M == m) {
-            precom->m_U0hatTPre = EvalLinearTransformPrecompute(cc, U0hatT, scaleEnc, lEnc);
-            precom->m_U0Pre = EvalLinearTransformPrecompute(cc, U0, scaleDec, lDec);
-        } else {
-            precom->m_U0hatTPre = EvalLinearTransformPrecompute(cc, U0hatT, U1hatT, 0, scaleEnc, lEnc);
-            precom->m_U0Pre = EvalLinearTransformPrecompute(cc, U0, U1, 1, scaleDec, lDec);
-        }
-    } else {
-        precom->m_U0hatTPreFFT = EvalCoeffsToSlotsPrecompute(cc, ksiPows, rotGroup, false, scaleEnc, lEnc);
-        precom->m_U0PreFFT = EvalSlotsToCoeffsPrecompute(cc, ksiPows, rotGroup, false, scaleDec, lDec);
-    }
+    if (precompute)
+        EvalEncodingDecodingPrecompute(cc, *precom, scaleEnc, scaleDec);
 }
 
 void FHECKKSRNS::EvalFBTSetup(const CryptoContextImpl<DCRTPoly>& cc,
@@ -4108,18 +3907,18 @@ void FHECKKSRNS::EvalFBTSetup(const CryptoContextImpl<DCRTPoly>& cc,
                               const BigInteger& PIn, const BigInteger& POut, const BigInteger& Bigq,
                               const PublicKey<DCRTPoly>& pubKey, const std::vector<uint32_t>& dim1,
                               const std::vector<uint32_t>& levelBudget, uint32_t lvlsAfterBoot,
-                              uint32_t depthLeveledComputation, size_t order, uint32_t numValues) {
+                              uint32_t depthLeveledComputation, size_t order, uint32_t numValues, bool precompute) {
     EvalFBTSetupInternal(cc, coefficients, numSlots, PIn, POut, Bigq, pubKey, dim1, levelBudget, lvlsAfterBoot,
-                         depthLeveledComputation, order, numValues);
+                         depthLeveledComputation, order, numValues, precompute);
 }
 
 void FHECKKSRNS::EvalFBTSetup(const CryptoContextImpl<DCRTPoly>& cc, const std::vector<int64_t>& coefficients,
                               uint32_t numSlots, const BigInteger& PIn, const BigInteger& POut, const BigInteger& Bigq,
                               const PublicKey<DCRTPoly>& pubKey, const std::vector<uint32_t>& dim1,
                               const std::vector<uint32_t>& levelBudget, uint32_t lvlsAfterBoot,
-                              uint32_t depthLeveledComputation, size_t order, uint32_t numValues) {
+                              uint32_t depthLeveledComputation, size_t order, uint32_t numValues, bool precompute) {
     EvalFBTSetupInternal(cc, coefficients, numSlots, PIn, POut, Bigq, pubKey, dim1, levelBudget, lvlsAfterBoot,
-                         depthLeveledComputation, order, numValues);
+                         depthLeveledComputation, order, numValues, precompute);
 }
 
 Ciphertext<DCRTPoly> FHECKKSRNS::EvalHomDecoding(ConstCiphertext<DCRTPoly>& ciphertext, uint64_t postScaling,

@@ -561,7 +561,9 @@ class UTCKKSRNS_FEFBT : public ::testing::TestWithParam<TEST_CASE_UTCKKSRNS_FEFB
         try {
             CryptoContext<Element> cc(UnitTestGenerateContext(testData.params));
 
-            cc->EvalFEFuncBootstrapSetup(testData.levelBudget, testData.dim1, testData.slots);
+            // the keys are generated after a setup without the plaintexts of the matrices, as a party that does not
+            // evaluate would generate them
+            cc->EvalFEFuncBootstrapSetup(testData.levelBudget, testData.dim1, testData.slots, false);
 
             auto keyPair = cc->KeyGen();
             cc->EvalBootstrapKeyGen(keyPair.secretKey, testData.slots);
@@ -572,6 +574,12 @@ class UTCKKSRNS_FEFBT : public ::testing::TestWithParam<TEST_CASE_UTCKKSRNS_FEFB
             Plaintext plaintext =
                     cc->MakeCKKSPackedPlaintext(input, 1, FEFBTEncodeLevel(cc, testData), nullptr, testData.slots);
             auto ciphertext = cc->Encrypt(keyPair.publicKey, plaintext);
+
+            // the evaluation needs the plaintexts
+            EXPECT_THROW(cc->EvalFEFuncBootstrap(ciphertext, GetCoefficients(testData.functionType)), OpenFHEException)
+                    << failmsg << " evaluation without the plaintexts of the matrices not rejected.";
+            cc->EvalFEFuncBootstrapSetup(testData.levelBudget, testData.dim1, testData.slots);
+
             auto resultCt = cc->EvalFEFuncBootstrap(ciphertext, GetCoefficients(testData.functionType));
 
             Plaintext result;

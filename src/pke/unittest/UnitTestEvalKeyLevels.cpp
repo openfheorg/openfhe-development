@@ -50,7 +50,9 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <iostream>
+#include <map>
 #include <set>
 #include <sstream>
 #include <string>
@@ -627,8 +629,10 @@ TEST(UTGENERAL_EVAL_KEY_LEVELS, BFVNotSupported) {
 // Bootstrapping keys: each rotation key is generated over the towers of the largest ciphertext it is applied to,
 // per level of CoeffsToSlots (from the raised level L0 down) and of SlotsToCoeffs (from lDec + lvlbDec down, see
 // the setups); an index shared by several levels or both transforms gets the larger key.
-// Checked for ModRaise-first and StC-first regular bootstrapping and for FE functional bootstrapping with
-// sparse packing, so that the rotation by slots (shared by the partial sums of both levels) is in the key set.
+// Checked for ModRaise-first and StC-first regular bootstrapping, for functional bootstrapping and for FE
+// functional bootstrapping with sparse packing, so that the rotation by slots (shared by the partial sums of both
+// levels) is in the key set. The levels do not depend on the plaintexts of the transforms, so every setup is run
+// with and without their precomputation and has to give the same keys.
 namespace {
 
 constexpr uint32_t BOOT_RING_DIM = 1 << 10;
@@ -707,6 +711,52 @@ void CheckBootstrapKeyLevels(const CryptoContext<DCRTPoly>& cc, const KeyPair<DC
     EXPECT_EQ(towersQ(keyMap.at(autoSlots)), towersCtS) << failmsg;
 }
 
+// the number of Q towers of every automorphism key of a secret key, by automorphism index
+std::map<uint32_t, uint32_t> KeyTowers(const CryptoContext<DCRTPoly>& cc, const KeyPair<DCRTPoly>& kp) {
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc->GetCryptoParameters());
+    const uint32_t sizeP = cryptoParams->GetParamsP()->GetParams().size();
+    std::map<uint32_t, uint32_t> towers;
+    for (const auto& [autoIndex, key] :
+         CryptoContextImpl<DCRTPoly>::GetEvalAutomorphismKeyMap(kp.secretKey->GetKeyTag()))
+        towers[autoIndex] = key->GetAVector()[0].GetNumOfElements() - sizeP;
+    return towers;
+}
+
+// Generates the bootstrapping keys after one setup, run with and without the precomputation of the plaintexts, and
+// checks the levels of both key sets and that they are the same. towersStC gives the towers of the ciphertext
+// entering SlotsToCoeffs from L0, the towers of the raised level (without the extra modulus of FLEXIBLEAUTOEXT).
+void CheckBootstrapKeyLevelsOfSetup(
+        ScalingTechnique st, uint32_t depth, bool feFBT,
+        const std::function<void(const CryptoContext<DCRTPoly>&, const KeyPair<DCRTPoly>&, bool)>& setup,
+        const std::function<uint32_t(uint32_t)>& towersStC, const std::string& failmsg) {
+    try {
+        std::map<uint32_t, uint32_t> towersPrecomputed;
+        for (const bool precompute : {true, false}) {
+            const std::string msg = failmsg + (precompute ? "" : " without precomputation");
+            auto cc = MakeBootstrapContext(st, depth, feFBT);
+            auto kp = cc->KeyGen();
+            setup(cc, kp, precompute);
+            cc->EvalBootstrapKeyGen(kp.secretKey, BOOT_SLOTS);
+
+            const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc->GetCryptoParameters());
+            const uint32_t L0 = cryptoParams->GetElementParams()->GetParams().size() - (st == FLEXIBLEAUTOEXT);
+            CheckBootstrapKeyLevels(cc, kp, L0, towersStC(L0), msg);
+
+            if (precompute)
+                towersPrecomputed = KeyTowers(cc, kp);
+            else
+                EXPECT_EQ(KeyTowers(cc, kp), towersPrecomputed) << msg;
+
+            CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
+        }
+    } catch (std::exception& e) {
+        std::cerr << "Exception thrown from " << failmsg << ": " << e.what() << std::endl;
+        EXPECT_TRUE(0 == 1) << failmsg;
+    } catch (...) {
+        UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
+    }
+}
+
 }  // namespace
 
 TEST(UTGENERAL_EVAL_KEY_LEVELS, BootstrapKeysAtLevel) {
@@ -718,52 +768,43 @@ TEST(UTGENERAL_EVAL_KEY_LEVELS, BootstrapKeysAtLevel) {
     const uint32_t depthBT = FHECKKSRNS::GetBootstrapDepth(BOOT_LEVEL_BUDGET, UNIFORM_TERNARY);
     const uint32_t depth = 2 + depthBT;
 
+    // the towers of the ciphertext entering SlotsToCoeffs: lDec + lvlbDec, with lDec = 1 for StC-first
+    // (SlotsToCoeffs ends on the tower the modulus raise starts from) and L0 - depthBT for ModRaise-first
     for (const bool stcFirst : {false, true}) {
         for (const auto st : techniques) {
-            const std::string failmsg = std::string("BootstrapKeysAtLevel ") +
-                                        (stcFirst ? "StC-first " : "ModRaise-first ") + std::to_string(st);
-            try {
-                auto cc = MakeBootstrapContext(st, depth, false);
-                cc->EvalBootstrapSetup(BOOT_LEVEL_BUDGET, {0, 0}, BOOT_SLOTS, 0, true, stcFirst);
-                auto kp = cc->KeyGen();
-                cc->EvalBootstrapKeyGen(kp.secretKey, BOOT_SLOTS);
-
-                // the towers of the ciphertext entering SlotsToCoeffs: lDec + lvlbDec, with lDec = 1 for StC-first
-                // (SlotsToCoeffs ends on the tower the modulus raise starts from) and L0 - depthBT for ModRaise-first,
-                // where L0 excludes the extra modulus of FLEXIBLEAUTOEXT
-                const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc->GetCryptoParameters());
-                const uint32_t L0 = cryptoParams->GetElementParams()->GetParams().size() - (st == FLEXIBLEAUTOEXT);
-                const uint32_t towersStC = (stcFirst ? 1 : L0 - depthBT) + BOOT_LEVEL_BUDGET[1];
-                CheckBootstrapKeyLevels(cc, kp, L0, towersStC, failmsg);
-
-                CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
-            } catch (std::exception& e) {
-                std::cerr << "Exception thrown from " << failmsg << ": " << e.what() << std::endl;
-                EXPECT_TRUE(0 == 1) << failmsg;
-            } catch (...) {
-                UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
-            }
+            CheckBootstrapKeyLevelsOfSetup(
+                    st, depth, false,
+                    [stcFirst](const CryptoContext<DCRTPoly>& cc, const KeyPair<DCRTPoly>&, bool precompute) {
+                        cc->EvalBootstrapSetup(BOOT_LEVEL_BUDGET, {0, 0}, BOOT_SLOTS, 0, precompute, stcFirst);
+                    },
+                    [stcFirst, depthBT](uint32_t L0) { return (stcFirst ? 1 : L0 - depthBT) + BOOT_LEVEL_BUDGET[1]; },
+                    std::string("BootstrapKeysAtLevel ") + (stcFirst ? "StC-first " : "ModRaise-first ") +
+                            std::to_string(st));
         }
     }
 
 #if NATIVEINT != 128
     // FE functional bootstrapping: SlotsToCoeffs runs first, on the depleted input (lDec = 1)
-    const std::string failmsg = "BootstrapKeysAtLevel FE functional bootstrapping";
-    try {
-        auto cc = MakeBootstrapContext(FLEXIBLEAUTO, depth, true);
-        cc->EvalFEFuncBootstrapSetup(BOOT_LEVEL_BUDGET, {0, 0}, BOOT_SLOTS);
-        auto kp = cc->KeyGen();
-        cc->EvalBootstrapKeyGen(kp.secretKey, BOOT_SLOTS);
-        const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersCKKSRNS>(cc->GetCryptoParameters());
-        const uint32_t L0 = cryptoParams->GetElementParams()->GetParams().size();
-        CheckBootstrapKeyLevels(cc, kp, L0, 1 + BOOT_LEVEL_BUDGET[1], failmsg);
-        CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
-    } catch (std::exception& e) {
-        std::cerr << "Exception thrown from " << failmsg << ": " << e.what() << std::endl;
-        EXPECT_TRUE(0 == 1) << failmsg;
-    } catch (...) {
-        UNIT_TEST_HANDLE_ALL_EXCEPTIONS;
-    }
+    CheckBootstrapKeyLevelsOfSetup(
+            FLEXIBLEAUTO, depth, true,
+            [](const CryptoContext<DCRTPoly>& cc, const KeyPair<DCRTPoly>&, bool precompute) {
+                cc->EvalFEFuncBootstrapSetup(BOOT_LEVEL_BUDGET, {0, 0}, BOOT_SLOTS, precompute);
+            },
+            [](uint32_t) { return 1 + BOOT_LEVEL_BUDGET[1]; }, "BootstrapKeysAtLevel FE functional bootstrapping");
+
+    // functional bootstrapping of a Boolean look-up table: SlotsToCoeffs runs last, lDec = L0 - depthFBT
+    const std::vector<int64_t> coeffs = {1, -1};
+    const BigInteger P(2);
+    const BigInteger Bigq(BigInteger(1) << 59);
+    const uint32_t depthFBT = FHECKKSRNS::GetFBTDepth(BOOT_LEVEL_BUDGET, coeffs, P, 1, UNIFORM_TERNARY);
+    CheckBootstrapKeyLevelsOfSetup(
+            FLEXIBLEAUTO, 2 + depthFBT, false,
+            [&](const CryptoContext<DCRTPoly>& cc, const KeyPair<DCRTPoly>& kp, bool precompute) {
+                cc->EvalFBTSetup(coeffs, BOOT_SLOTS, P, P, Bigq, kp.publicKey, {0, 0}, BOOT_LEVEL_BUDGET, 2, 0, 1, 0,
+                                 precompute);
+            },
+            [depthFBT](uint32_t L0) { return L0 - depthFBT + BOOT_LEVEL_BUDGET[1]; },
+            "BootstrapKeysAtLevel functional bootstrapping");
 #endif
 }
 

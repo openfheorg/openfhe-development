@@ -97,8 +97,10 @@ class CKKSBootstrapPrecom {
 
     /// number of RNS towers of the ciphertext entering SlotsToCoeffs, lDec + compositeDegree * m_paramsDec.lvlb for
     /// the lDec of the setup (the Q towers of the first-level SlotsToCoeffs plaintexts). The rotation keys used only
-    /// by SlotsToCoeffs are generated over this many towers (see EvalBootstrapKeyGen); 0 means not recorded, and
-    /// those keys are then generated full-size. Not serialized, for the same reason as m_variant.
+    /// by SlotsToCoeffs are generated over this many towers (see EvalBootstrapKeyGen). Recorded by every setup, with
+    /// or without the precomputation of the plaintexts; 0 means not recorded (a deserialized precomputation, or a
+    /// modulus chain too short for the bootstrapping), and those keys are then generated full-size. Not serialized,
+    /// for the same reason as m_variant.
     uint32_t m_towersStC = 0;
 
     /// Linear map U0; used in decoding
@@ -214,7 +216,8 @@ class FHECKKSRNS : public FHERNS {
      * the modulus raise and undone afterwards (0 = heuristic default depending on the ring dimension, the number of
      * slots and the scaling technique; used only in the 64-bit build)
      * @param precompute whether to encode the linear transform plaintexts now (otherwise EvalBootstrapPrecompute
-     * has to be called before EvalBootstrap)
+     * has to be called before EvalBootstrap). EvalBootstrapKeyGen does not need them: it generates the same keys,
+     * over the same numbers of towers, either way
      * @param BTSlotsEncoding true to select the slots-encoding variant (EvalBootstrapStCFirst), in which the
      * approximate modular reduction is applied to the message values themselves; false for the regular variant
      */
@@ -277,18 +280,21 @@ class FHECKKSRNS : public FHERNS {
 
   public:
     /**
-     * Sets up FE (Fourier extension) functional bootstrapping for a given number of slots and precomputes the
-     * plaintexts of its SlotsToCoeffs and CoeffsToSlots transforms. Requires HYBRID key switching and the 64-bit
-     * build. The precomputation occupies the same slot-count entry as EvalBootstrapSetup and EvalFBTSetup, so a
-     * context holds the precomputation of only one of them per number of slots.
+     * Sets up FE (Fourier extension) functional bootstrapping for a given number of slots and, optionally,
+     * precomputes the plaintexts of its SlotsToCoeffs and CoeffsToSlots transforms. Requires HYBRID key switching and
+     * the 64-bit build. The precomputation occupies the same slot-count entry as EvalBootstrapSetup and EvalFBTSetup,
+     * so a context holds the precomputation of only one of them per number of slots.
      *
      * @param cc the crypto context the parameters are set up for
      * @param levelBudget levels spent on CoeffsToSlots and SlotsToCoeffs, respectively
      * @param dim1 baby-step dimensions for the two linear transforms (0 = chosen automatically)
      * @param numSlots number of slots to be bootstrapped (0 = full packing, N/2 slots)
+     * @param precompute whether to encode the linear transform plaintexts. EvalBootstrapKeyGen does not need them
+     * (it generates the same keys either way); the evaluation does, so the party that evaluates calls the setup
+     * with precompute = true
      */
     void EvalFEFuncBootstrapSetup(const CryptoContextImpl<DCRTPoly>& cc, const std::vector<uint32_t>& levelBudget,
-                                  const std::vector<uint32_t>& dim1, uint32_t numSlots) override;
+                                  const std::vector<uint32_t>& dim1, uint32_t numSlots, bool precompute) override;
 
     /**
      * Refreshes a ciphertext and evaluates a function on it in one pass by evaluating the Fourier extension of
@@ -335,9 +341,10 @@ class FHECKKSRNS : public FHERNS {
     /**
      * Sets up CKKS functional bootstrapping of a look-up table for a given number of slots: computes the depth of
      * the procedure, the scalings folded into the homomorphic encoding and decoding matrices (including the
-     * division by the modulus-raise overflow bound K) and precomputes the plaintexts of those matrices. Requires
-     * HYBRID key switching, the 64-bit build and one of the FIXED*, FLEXIBLE* or COMPOSITESCALING* techniques. The
-     * precomputation occupies the same slot-count entry as EvalBootstrapSetup and EvalFEFuncBootstrapSetup.
+     * division by the modulus-raise overflow bound K) and, optionally, precomputes the plaintexts of those matrices.
+     * Requires HYBRID key switching, the 64-bit build and one of the FIXED*, FLEXIBLE* or COMPOSITESCALING*
+     * techniques. The precomputation occupies the same slot-count entry as EvalBootstrapSetup and
+     * EvalFEFuncBootstrapSetup.
      *
      * @param cc the crypto context the parameters are set up for
      * @param coefficients trigonometric Hermite interpolation coefficients of the look-up table (only their number
@@ -358,19 +365,24 @@ class FHECKKSRNS : public FHERNS {
      * packing, numSlots for sparse packing). With full packing, more than N/2 values occupy both coefficient halves
      * (two ciphertexts are processed) and N/2 values the lower half (one ciphertext), independently of the CKKS data
      * type (see CryptoContextImpl::EvalFBTSetup for when COMPLEX is needed).
+     * @param precompute whether to encode the linear transform plaintexts. EvalBootstrapKeyGen does not need them
+     * (it generates the same keys either way); the evaluation does, so the party that evaluates calls the setup
+     * with precompute = true
      */
     void EvalFBTSetup(const CryptoContextImpl<DCRTPoly>& cc, const std::vector<std::complex<double>>& coefficients,
                       uint32_t numSlots, const BigInteger& PIn, const BigInteger& POut, const BigInteger& Bigq,
                       const PublicKey<DCRTPoly>& pubKey, const std::vector<uint32_t>& dim1,
                       const std::vector<uint32_t>& levelBudget, uint32_t lvlsAfterBoot = 0,
-                      uint32_t depthLeveledComputation = 0, size_t order = 1, uint32_t numValues = 0) override;
+                      uint32_t depthLeveledComputation = 0, size_t order = 1, uint32_t numValues = 0,
+                      bool precompute = true) override;
 
     /**
      * Sets up CKKS functional bootstrapping of a look-up table for a given number of slots: computes the depth of
      * the procedure, the scalings folded into the homomorphic encoding and decoding matrices (including the
-     * division by the modulus-raise overflow bound K) and precomputes the plaintexts of those matrices. Requires
-     * HYBRID key switching, the 64-bit build and one of the FIXED*, FLEXIBLE* or COMPOSITESCALING* techniques. The
-     * precomputation occupies the same slot-count entry as EvalBootstrapSetup and EvalFEFuncBootstrapSetup.
+     * division by the modulus-raise overflow bound K) and, optionally, precomputes the plaintexts of those matrices.
+     * Requires HYBRID key switching, the 64-bit build and one of the FIXED*, FLEXIBLE* or COMPOSITESCALING*
+     * techniques. The precomputation occupies the same slot-count entry as EvalBootstrapSetup and
+     * EvalFEFuncBootstrapSetup.
      *
      * @param cc the crypto context the parameters are set up for
      * @param coefficients integer trigonometric Hermite interpolation coefficients of the look-up table, e.g., [f(1),
@@ -392,12 +404,16 @@ class FHECKKSRNS : public FHERNS {
      * packing, numSlots for sparse packing). With full packing, more than N/2 values occupy both coefficient halves
      * (two ciphertexts are processed) and N/2 values the lower half (one ciphertext), independently of the CKKS data
      * type (see CryptoContextImpl::EvalFBTSetup for when COMPLEX is needed).
+     * @param precompute whether to encode the linear transform plaintexts. EvalBootstrapKeyGen does not need them
+     * (it generates the same keys either way); the evaluation does, so the party that evaluates calls the setup
+     * with precompute = true
      */
     void EvalFBTSetup(const CryptoContextImpl<DCRTPoly>& cc, const std::vector<int64_t>& coefficients,
                       uint32_t numSlots, const BigInteger& PIn, const BigInteger& POut, const BigInteger& Bigq,
                       const PublicKey<DCRTPoly>& pubKey, const std::vector<uint32_t>& dim1,
                       const std::vector<uint32_t>& levelBudget, uint32_t lvlsAfterBoot = 0,
-                      uint32_t depthLeveledComputation = 0, size_t order = 1, uint32_t numValues = 0) override;
+                      uint32_t depthLeveledComputation = 0, size_t order = 1, uint32_t numValues = 0,
+                      bool precompute = true) override;
 
     /**
      * Functional bootstrapping of a look-up table: modulus raise, CoeffsToSlots, approximation of the complex
@@ -1150,8 +1166,10 @@ class FHECKKSRNS : public FHERNS {
 
     // The bootstrapping variants fold different uniform-secret overflow bounds K into the
     // CoeffsToSlots matrix (K_UNIFORM, K_UNIFORM_FBT, K_UNIFORM_FEFBT), so a precomputation can
-    // only be consumed by the variant whose setup generated it.
-    CKKSBootstrapPrecom& GetBootPrecom(uint32_t slots, CKKSBootstrapPrecom::BootstrapVariant variant) const {
+    // only be consumed by the variant whose setup generated it. An evaluation also needs the plaintexts of the
+    // matrices, which a setup without precomputation (or a deserialization) leaves out.
+    CKKSBootstrapPrecom& GetBootPrecom(uint32_t slots, CKKSBootstrapPrecom::BootstrapVariant variant,
+                                       bool precomputed = true) const {
         auto& precom = GetBootPrecom(slots);
         if (precom.m_variant != variant) {
             constexpr const char* setupName[] = {"EvalBootstrapSetup", "EvalFBTSetup", "EvalFEFuncBootstrapSetup"};
@@ -1160,8 +1178,27 @@ class FHECKKSRNS : public FHERNS {
                           ": regular, functional and FE functional bootstrapping fold different overflow bounds K "
                           "into the CoeffsToSlots matrix and cannot share precomputations.");
         }
+        if (precomputed && precom.m_U0hatTPre.empty() && precom.m_U0hatTPreFFT.empty())
+            OPENFHE_THROW("The plaintexts of the CoeffsToSlots and SlotsToCoeffs matrices for " +
+                          std::to_string(slots) +
+                          " slots have not been precomputed: call the bootstrapping setup with precompute = true, "
+                          "or EvalBootstrapPrecompute for regular bootstrapping.");
         return precom;
     }
+
+    /**
+     * Encodes the plaintexts of the CoeffsToSlots and SlotsToCoeffs matrices of a precomputation, for all the
+     * bootstrapping variants: a single linear transform per direction when both level budgets are 1, and one set of
+     * plaintexts per level of the FFT-like decomposition otherwise. The levels of the plaintexts follow from the
+     * modulus chain, the level budgets and m_towersStC, which the setup has recorded.
+     *
+     * @param cc the crypto context
+     * @param precom the precomputation, with its parameters set
+     * @param scaleEnc factor folded into the CoeffsToSlots matrix
+     * @param scaleDec factor folded into the SlotsToCoeffs matrix
+     */
+    void EvalEncodingDecodingPrecompute(const CryptoContextImpl<DCRTPoly>& cc, CKKSBootstrapPrecom& precom,
+                                        double scaleEnc, double scaleDec) const;
 
     //------------------------------------------------------------------------------
     // Find Rotation Indices
@@ -1318,7 +1355,8 @@ class FHECKKSRNS : public FHERNS {
                               uint32_t numSlots, const BigInteger& PIn, const BigInteger& POut, const BigInteger& Bigq,
                               const PublicKey<DCRTPoly>& pubKey, const std::vector<uint32_t>& dim1,
                               const std::vector<uint32_t>& levelBudget, uint32_t lvlsAfterBoot = 0,
-                              uint32_t depthLeveledComputation = 0, size_t order = 1, uint32_t numValues = 0);
+                              uint32_t depthLeveledComputation = 0, size_t order = 1, uint32_t numValues = 0,
+                              bool precompute = true);
 
     template <typename VectorDataType>
     Ciphertext<DCRTPoly> EvalHermiteTrigSeriesInternal(ConstCiphertext<DCRTPoly>& ciphertext,

@@ -3957,7 +3957,8 @@ class CryptoContextImpl : public Serializable {
      * @param dim1             Inner dimensions for baby-step giant-step routine.
      * @param slots            Number of slots to be bootstrapped.
      * @param correctionFactor Internal rescaling factor to improve precision (only for NATIVE_SIZE=64; 0 = default).
-     * @param precompute       Whether to precompute plaintexts for encoding/decoding.
+     * @param precompute       Whether to precompute plaintexts for encoding/decoding. A party that only generates
+     *                         the keys (EvalBootstrapKeyGen) can pass false: the keys are the same either way.
      * @param BTSlotsEncoding  Whether the approximate modular reduction happens over the message being in slots or coefficients
      */
     void EvalBootstrapSetup(const std::vector<uint32_t>& levelBudget = {5, 4},
@@ -4038,8 +4039,9 @@ class CryptoContextImpl : public Serializable {
     }
 
     /**
-     * @brief Precomputes the encoding/decoding plaintexts for FE functional bootstrapping. Supported only in
-     *        CKKS, with HYBRID key switching and FirstModSize == ScalingModSize + 1.
+     * @brief Sets the parameters of FE functional bootstrapping and, optionally, precomputes its
+     *        encoding/decoding plaintexts. Supported only in CKKS, with HYBRID key switching and
+     *        FirstModSize == ScalingModSize + 1.
      *
      * Shares the bootstrapping precomputation slot for @p slots with EvalBootstrapSetup and EvalFBTSetup, so
      * a context can hold the precomputation for only one of them per slot count.
@@ -4047,10 +4049,14 @@ class CryptoContextImpl : public Serializable {
      * @param levelBudget  Levels spent on CoeffsToSlots and SlotsToCoeffs.
      * @param dim1         Baby-step dimensions for the two linear transforms (0 = choose automatically).
      * @param slots        Number of slots to be bootstrapped (0 = full packing).
+     * @param precompute   Whether to precompute plaintexts for encoding/decoding. A party that only generates
+     *                     the keys (EvalBootstrapKeyGen) can pass false: the keys are the same either way. The
+     *                     party that evaluates calls this method with precompute = true.
      */
     void EvalFEFuncBootstrapSetup(const std::vector<uint32_t>& levelBudget = {5, 4},
-                                  const std::vector<uint32_t>& dim1 = {0, 0}, uint32_t slots = 0) {
-        GetScheme()->EvalFEFuncBootstrapSetup(*this, levelBudget, dim1, slots);
+                                  const std::vector<uint32_t>& dim1 = {0, 0}, uint32_t slots = 0,
+                                  bool precompute = true) {
+        GetScheme()->EvalFEFuncBootstrapSetup(*this, levelBudget, dim1, slots, precompute);
     }
 
     /**
@@ -4113,8 +4119,8 @@ class CryptoContextImpl : public Serializable {
 
     /**
      * @brief Sets up CKKS functional bootstrapping of a look-up table (see CKKS_FUNCTIONAL_BOOTSTRAPING.md):
-     *        computes its depth and precomputes the homomorphic encoding and decoding matrices with the required
-     *        scalings folded in. Supported only in CKKS with HYBRID key switching (64-bit build). Shares the
+     *        computes its depth and, optionally, precomputes the homomorphic encoding and decoding matrices with the
+     *        required scalings folded in. Supported only in CKKS with HYBRID key switching (64-bit build). Shares the
      *        precomputation entry for @p numSlots with EvalBootstrapSetup and EvalFEFuncBootstrapSetup.
      *
      * @param coeffs                   Trigonometric Hermite interpolation coefficients of the look-up table
@@ -4141,15 +4147,19 @@ class CryptoContextImpl : public Serializable {
      *                                 complex plaintexts are encoded or the CKKS ciphertext is decrypted before
      *                                 EvalHomDecoding (REAL encoding zeroes the imaginary parts and REAL
      *                                 decryption treats them as noise).
+     * @param precompute               Whether to precompute plaintexts for encoding/decoding. A party that only
+     *                                 generates the keys (EvalBootstrapKeyGen) can pass false: the keys are the
+     *                                 same either way. The party that evaluates calls this method with
+     *                                 precompute = true.
      */
     template <typename VectorDataType>
     void EvalFBTSetup(const std::vector<VectorDataType>& coeffs, uint32_t numSlots, const BigInteger& PIn,
                       const BigInteger& POut, const BigInteger& Bigq, const PublicKey<DCRTPoly>& pubKey,
                       const std::vector<uint32_t>& dim1, const std::vector<uint32_t>& levelBudget,
                       uint32_t lvlsAfterBoot = 0, uint32_t depthLeveledComputation = 0, size_t order = 1,
-                      uint32_t numValues = 0) {
+                      uint32_t numValues = 0, bool precompute = true) {
         m_scheme->EvalFBTSetup(*this, coeffs, numSlots, PIn, POut, Bigq, pubKey, dim1, levelBudget, lvlsAfterBoot,
-                               depthLeveledComputation, order, numValues);
+                               depthLeveledComputation, order, numValues, precompute);
     }
 
     /**
