@@ -64,9 +64,16 @@ Ciphertext<DCRTPoly> MultipartyRNS::MultipartyDecryptShare(ConstCiphertext<DCRTP
     if (lead)
         b += cv[0];
 
+    const bool estimation = cryptoParams->GetDecryptionNoiseMode() == NOISE_FLOODING_DECRYPT &&
+                            cryptoParams->GetExecutionMode() == EXEC_NOISE_ESTIMATION;
+    if (estimation)
+        b += DCRTPoly(cryptoParams->GetDiscreteGaussianGenerator(), b.GetParams(), Format::EVALUATION);
+
     auto result = ciphertext->CloneEmpty();
     result->SetElement(std::move(b));
     AdjustDecryptionShareInPlace(result);
+    if (estimation)
+        return result;
 
     DCRTPoly& share = result->GetElements()[0];
     const auto params = share.GetParams();
