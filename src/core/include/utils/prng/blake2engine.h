@@ -66,10 +66,11 @@ class Blake2Engine : public PRNG {
      *        If there is no value for the counter, then pass zero as the counter value.
      *        Each block of PRNG_BUFFER_SIZE samples is blake2xb(key = seed, input = counter); the counter is
      *        incremented after every block, so the same seed and counter reproduce the same sample stream.
-     * @param seed the 512-bit seed, used as the BLAKE2 key; wiped from the object by the destructor
+     * @param seed the 512-bit seed, used as the BLAKE2 key; the engine keeps the key prepared for the hash
+     *        function, and the destructor wipes it
      * @param counter initial value of the block counter hashed as the input message
      */
-    explicit Blake2Engine(const blake2_seed_array_t& seed, uint64_t counter) : m_seed{seed}, m_counter{counter} {}
+    explicit Blake2Engine(const blake2_seed_array_t& seed, uint64_t counter);
 
     ~Blake2Engine();
 
@@ -98,8 +99,8 @@ class Blake2Engine : public PRNG {
     // Index in m_buffer corresponding to the current PRNG sample
     size_t m_bufferIndex{PRNG_BUFFER_SIZE};
 
-    // the seed for the hash function
-    blake2_seed_array_t m_seed{};
+    // the seed, prepared as the key of the hash function
+    std::array<uint64_t, 8> m_key{};
 
     // counter used as input to the hash function; gets incremented after each call
     uint64_t m_counter{0};

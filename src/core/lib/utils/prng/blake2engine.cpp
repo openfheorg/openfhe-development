@@ -38,22 +38,27 @@
 #include "utils/diagnostic_output.h"
 #include "utils/exception.h"
 #include "utils/memory.h"
-#include "utils/prng/blake2.h"
+#include "utils/prng/blake2xb-simd.h"
 
 namespace default_prng {
 
+Blake2Engine::Blake2Engine(const blake2_seed_array_t& seed, uint64_t counter) : m_counter{counter} {
+    if (Blake2xbKeySetup(m_key, m_buffer.size() * sizeof(PRNG::result_type), static_cast<const void*>(seed.data()),
+                         seed.size() * sizeof(PRNG::result_type)) != 0) {
+        OPENFHE_THROW("PRNG: blake2xb failed");
+    }
+}
+
 Blake2Engine::~Blake2Engine() {
-    // IMPORTANT: re-init seed for security reasons
-    const size_t bytes_to_clear = (m_seed.size() * sizeof(m_seed[0]));
-    lbcrypto::secure_memset(m_seed.data(), 0, bytes_to_clear);
+    // IMPORTANT: re-init the key for security reasons
+    lbcrypto::secure_memset(m_key.data(), 0, sizeof(m_key));
 }
 
 void Blake2Engine::Generate() {
     // m_counter is the input to the hash function
     // m_buffer is the output
-    if (blake2xb(static_cast<void*>(m_buffer.data()), m_buffer.size() * sizeof(PRNG::result_type), &m_counter,
-                 sizeof(m_counter), static_cast<const void*>(m_seed.data()),
-                 m_seed.size() * sizeof(PRNG::result_type)) != 0) {
+    if (Blake2xbSimd(static_cast<void*>(m_buffer.data()), m_buffer.size() * sizeof(PRNG::result_type), &m_counter,
+                     sizeof(m_counter), m_key) != 0) {
         OPENFHE_THROW("PRNG: blake2xb failed");
     }
     m_counter++;

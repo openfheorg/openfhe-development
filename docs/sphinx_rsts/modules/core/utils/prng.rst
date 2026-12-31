@@ -11,6 +11,8 @@ Implemented PRNG hash function
 
 - The default cryptographic hash function in OpenFHE is based off of `Blake2b <https://blake2.net>`_, which allows fast hashing.
 
+- The engine fills its buffer with BLAKE2Xb, keyed with the seed and applied to a block counter. On x86-64 processors the output blocks are computed four at a time with AVX2 and eight at a time with AVX-512. The generated values do not depend on which implementation runs.
+
 .. _for_existing_example:
 
 Building and testing an external PRNG engine (existing example)
