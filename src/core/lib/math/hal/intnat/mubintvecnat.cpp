@@ -608,17 +608,8 @@ NativeVectorT<IntegerType>& NativeVectorT<IntegerType>::MultiplyAndRoundEq(const
 
 template <class IntegerType>
 NativeVectorT<IntegerType> NativeVectorT<IntegerType>::DivideAndRound(const IntegerType& q) const {
-    auto halfQ{m_modulus.m_value >> 1};
-    auto mv{m_modulus};
     auto ans(*this);
-    for (size_t i = 0; i < ans.m_data.size(); ++i) {
-        if (ans[i].m_value > halfQ) {
-            auto&& tmp{mv - ans[i]};
-            ans[i] = mv - tmp.DivideAndRound(q);
-        } else {
-            ans[i] = ans[i].DivideAndRound(q);
-        }
-    }
+    ans.DivideAndRoundEq(q);
     return ans;
 }
 
@@ -628,8 +619,8 @@ NativeVectorT<IntegerType>& NativeVectorT<IntegerType>::DivideAndRoundEq(const I
     auto mv{m_modulus};
     for (size_t i = 0; i < m_data.size(); ++i) {
         if (m_data[i].m_value > halfQ) {
-            auto&& tmp{mv - m_data[i]};
-            m_data[i] = mv - tmp.DivideAndRound(q);
+            auto r{(mv - m_data[i]).DivideAndRound(q)};
+            m_data[i] = (r.m_value == 0) ? r : mv - r;
         } else {
             m_data[i] = m_data[i].DivideAndRound(q);
         }

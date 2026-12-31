@@ -541,12 +541,13 @@ BigVectorFixedT<IntegerType> BigVectorFixedT<IntegerType>::DivideAndRound(const 
 
 template <class IntegerType>
 BigVectorFixedT<IntegerType>& BigVectorFixedT<IntegerType>::DivideAndRoundEq(const IntegerType& q) {
+    const IntegerType zero(0);
     IntegerType halfQ(this->m_modulus >> 1);
     IntegerType temp;
     for (uint32_t i = 0; i < this->m_length; i++) {
         if (this->m_data[i] > halfQ) {
-            temp = this->m_modulus - this->m_data[i];
-            this->m_data[i] = this->m_modulus - temp.DivideAndRound(q);
+            temp = (this->m_modulus - this->m_data[i]).DivideAndRound(q);
+            this->m_data[i] = (temp == zero) ? temp : this->m_modulus - temp;
         } else {
             this->m_data[i].DivideAndRoundEq(q);
         }
