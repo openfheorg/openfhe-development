@@ -1286,10 +1286,13 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
      */
     NativeIntegerT ModExp(const NativeIntegerT& b, const NativeIntegerT& mod) const {
         if (mod.GetMSB() <= MaxModulusBits<NativeInt>::value) {
+            // every power is 0 modulo 1; the Barrett multiplication needs a modulus of at least 2
+            if (mod.m_value == 1)
+                return {};
             NativeIntegerT t{m_value % mod.m_value};
             NativeIntegerT p{b.m_value};
             NativeIntegerT mu{mod.ComputeMu()};
-            NativeIntegerT r{static_cast<NativeInt>(mod.m_value != 1)};
+            NativeIntegerT r{1};
             if (p.m_value & 0x1)
                 r.ModMulFastEq(t, mod, mu);
             while (p.m_value >>= 1) {
