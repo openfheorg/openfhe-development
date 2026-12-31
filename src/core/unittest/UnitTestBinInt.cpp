@@ -1487,6 +1487,14 @@ static void be4_modulus_aliasing_test() {
         t = x;
         EXPECT_EQ(t.ModEq(t), M4Integer(0));
     }
+    // a zero modulus throws when it is the object itself, as it does otherwise
+    const M4Integer b(5);
+    M4Integer zero(0);
+    EXPECT_THROW(zero.ModAddEq(b, zero), OpenFHEException);
+    EXPECT_THROW(zero.ModSubEq(b, zero), OpenFHEException);
+    EXPECT_THROW(zero.ModMulEq(b, zero), OpenFHEException);
+    EXPECT_THROW(zero.ModMulEq(b, zero, M4Integer(1)), OpenFHEException);
+    EXPECT_THROW(zero.ModEq(zero), OpenFHEException);
 }
 
 TEST_F(UTBinInt, be4_modulus_aliasing) {
