@@ -36,12 +36,17 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "UnitTestCCParams.h"
 #include "UnitTestCryptoContext.h"
 #include "UnitTestUtils.h"
+#include "gen-cryptocontext.h"
 #include "include/gtest/gtest.h"
+#include "scheme/bfvrns/gen-cryptocontext-bfvrns.h"
+#include "scheme/bgvrns/gen-cryptocontext-bgvrns.h"
+#include "scheme/ckksrns/gen-cryptocontext-ckksrns.h"
 #include "utils/exception.h"
 
 using namespace lbcrypto;
@@ -1016,3 +1021,114 @@ TEST_P(UTGENERAL_MULTIPARTY, Multiparty) {
 }
 
 INSTANTIATE_TEST_SUITE_P(UnitTests, UTGENERAL_MULTIPARTY, ::testing::ValuesIn(testCases), testName);
+
+//===========================================================================================================
+// Threshold FHE: one call over all prior keys generates each summation and rotation key once
+namespace {
+
+template <typename Scheme>
+CryptoContext<DCRTPoly> MakeAutomorphismContext(KeySwitchTechnique ksTech, uint32_t batchSize) {
+    constexpr bool isCKKSScheme = std::is_same_v<Scheme, CryptoContextCKKSRNS>;
+
+    CCParams<Scheme> parameters;
+    parameters.SetMultiplicativeDepth(2);
+    parameters.SetSecurityLevel(HEStd_NotSet);
+    parameters.SetRingDim(1 << 8);
+    parameters.SetBatchSize(batchSize);
+    parameters.SetKeySwitchTechnique(ksTech);
+    if (ksTech == BV)
+        parameters.SetDigitSize(15);
+    if constexpr (isCKKSScheme)
+        parameters.SetScalingModSize(45);
+    else
+        parameters.SetPlaintextModulus(65537);
+
+    auto cc = GenCryptoContext(parameters);
+    cc->Enable(PKE);
+    cc->Enable(KEYSWITCH);
+    cc->Enable(LEVELEDSHE);
+    cc->Enable(ADVANCEDSHE);
+    cc->Enable(MULTIPARTY);
+    return cc;
+}
+
+template <typename Scheme>
+void TestAutomorphismKeysForAllIndices(KeySwitchTechnique ksTech, const std::string& failmsg) {
+    constexpr bool isCKKSScheme = std::is_same_v<Scheme, CryptoContextCKKSRNS>;
+    const std::vector<int64_t> input = {1, 2, 3, 4, 5, 6, 7, 8};
+    const std::vector<int32_t> rotations = {1, 2, 3};
+
+    auto cc = MakeAutomorphismContext<Scheme>(ksTech, input.size());
+
+    auto kp1 = cc->KeyGen();
+    const std::string& tag1 = kp1.secretKey->GetKeyTag();
+    cc->EvalSumKeyGen(kp1.secretKey);
+    const size_t numSumKeys = cc->GetEvalAutomorphismKeyMap(tag1).size();
+    cc->EvalAtIndexKeyGen(kp1.secretKey, rotations);
+    auto keysA = CryptoContextImpl<DCRTPoly>::GetEvalAutomorphismKeyMapPtr(tag1);
+    ASSERT_LT(keysA->size(), numSumKeys + rotations.size()) << failmsg << ": the index sets must overlap";
+
+    auto kp2 = cc->MultipartyKeyGen(kp1.publicKey);
+    const std::string& tag2 = kp2.publicKey->GetKeyTag();
+    auto keysB = cc->MultiEvalAutomorphismKeyGen(kp2.secretKey, keysA);
+    ASSERT_EQ(keysB->size(), keysA->size()) << failmsg;
+    for (const auto& [index, key] : *keysA) {
+        auto it = keysB->find(index);
+        ASSERT_TRUE(it != keysB->end()) << failmsg << " at index " << index;
+        EXPECT_EQ(it->second->GetKeyTag(), tag2) << failmsg << " at index " << index;
+        EXPECT_TRUE(it->second->GetAVector() == key->GetAVector()) << failmsg << " at index " << index;
+    }
+
+    auto keysJoin = cc->MultiAddEvalAutomorphismKeys(keysA, keysB, tag2);
+    CryptoContextImpl<DCRTPoly>::InsertEvalAutomorphismKey(keysJoin, tag2);
+
+    Plaintext ptxt;
+    if constexpr (isCKKSScheme)
+        ptxt = cc->MakeCKKSPackedPlaintext(std::vector<double>(input.begin(), input.end()));
+    else
+        ptxt = cc->MakePackedPlaintext(input);
+    auto ct = cc->Encrypt(kp2.publicKey, ptxt);
+
+    auto decrypt = [&](const Ciphertext<DCRTPoly>& ciphertext) {
+        auto partial1 = cc->MultipartyDecryptLead({ciphertext}, kp1.secretKey);
+        auto partial2 = cc->MultipartyDecryptMain({ciphertext}, kp2.secretKey);
+        Plaintext result;
+        cc->MultipartyDecryptFusion({partial1[0], partial2[0]}, &result);
+        result->SetLength(input.size());
+        std::vector<int64_t> values(input.size());
+        for (size_t i = 0; i < values.size(); ++i) {
+            if constexpr (isCKKSScheme)
+                values[i] = std::llround(result->GetRealPackedValue()[i]);
+            else
+                values[i] = result->GetPackedValue()[i];
+        }
+        return values;
+    };
+
+    EXPECT_EQ(decrypt(cc->EvalSum(ct, input.size()))[0], 36) << failmsg << " summation";
+    for (int32_t rotation : rotations) {
+        const auto result = decrypt(cc->EvalRotate(ct, rotation));
+        for (size_t i = 0; i + rotation < input.size(); ++i)
+            EXPECT_EQ(result[i], input[i + rotation]) << failmsg << " rotation " << rotation << " at slot " << i;
+    }
+
+    auto emptyMap = std::make_shared<std::map<uint32_t, EvalKey<DCRTPoly>>>();
+    EXPECT_THROW(cc->MultiEvalAutomorphismKeyGen(kp2.secretKey, emptyMap), OpenFHEException) << failmsg;
+    EXPECT_THROW(cc->MultiEvalAutomorphismKeyGen(kp2.secretKey, nullptr), OpenFHEException) << failmsg;
+    EXPECT_THROW(cc->MultiEvalAutomorphismKeyGen(nullptr, keysA), OpenFHEException) << failmsg;
+
+    CryptoContextImpl<DCRTPoly>::ClearEvalAutomorphismKeys();
+    CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
+}
+
+}  // namespace
+
+TEST(UTGENERAL_MULTIPARTY_AUTOMORPHISM, KeysForAllIndices) {
+    setupSignals();
+    for (auto ksTech : {BV, HYBRID}) {
+        const std::string suffix = (ksTech == BV) ? " BV" : " HYBRID";
+        TestAutomorphismKeysForAllIndices<CryptoContextCKKSRNS>(ksTech, "CKKS" + suffix);
+        TestAutomorphismKeysForAllIndices<CryptoContextBFVRNS>(ksTech, "BFV" + suffix);
+        TestAutomorphismKeysForAllIndices<CryptoContextBGVRNS>(ksTech, "BGV" + suffix);
+    }
+}

@@ -470,10 +470,12 @@ void RunCKKS() {
     // Generate evalmult key part for A
     auto evalMultKey = cc->KeySwitchGen(kp1.secretKey, kp1.secretKey);
 
-    // Generate evalsum key part for A
+    // Generate evalsum and rotation key parts for A. Both are automorphism keys and are stored in the same map
+    const std::vector<int32_t> rotations = {2, -1};
     cc->EvalSumKeyGen(kp1.secretKey);
-    auto evalSumKeys =
-            std::make_shared<std::map<uint32_t, EvalKey<DCRTPoly>>>(cc->GetEvalSumKeyMap(kp1.secretKey->GetKeyTag()));
+    cc->EvalRotateKeyGen(kp1.secretKey, rotations);
+    auto evalAutoKeys = std::make_shared<std::map<uint32_t, EvalKey<DCRTPoly>>>(
+            cc->GetEvalAutomorphismKeyMap(kp1.secretKey->GetKeyTag()));
 
     std::cout << "Round 1 of key generation completed." << std::endl;
 
@@ -494,12 +496,13 @@ void RunCKKS() {
               << std::endl;
     auto evalMultBAB = cc->MultiMultEvalKey(kp2.secretKey, evalMultAB, kp2.publicKey->GetKeyTag());
 
-    auto evalSumKeysB = cc->MultiEvalSumKeyGen(kp2.secretKey, evalSumKeys, kp2.publicKey->GetKeyTag());
+    // Generate the evalsum and rotation key parts for B with one call, so that a key needed for both is generated once
+    auto evalAutoKeysB = cc->MultiEvalAutomorphismKeyGen(kp2.secretKey, evalAutoKeys);
 
-    std::cout << "Joint evaluation summation key for (s_a + s_b) is generated..." << std::endl;
-    auto evalSumKeysJoin = cc->MultiAddEvalSumKeys(evalSumKeys, evalSumKeysB, kp2.publicKey->GetKeyTag());
+    std::cout << "Joint evaluation summation and rotation keys for (s_a + s_b) are generated..." << std::endl;
+    auto evalAutoKeysJoin = cc->MultiAddEvalAutomorphismKeys(evalAutoKeys, evalAutoKeysB, kp2.publicKey->GetKeyTag());
 
-    cc->InsertEvalSumKey(evalSumKeysJoin);
+    cc->InsertEvalAutomorphismKey(evalAutoKeysJoin);
 
     std::cout << "Round 2 of key generation completed." << std::endl;
 
@@ -634,4 +637,20 @@ void RunCKKS() {
                  "\n"
               << std::endl;
     std::cout << plaintextMultipartyEvalSum << std::endl;
+
+    for (int32_t rotation : rotations) {
+        auto ciphertextRotate = cc->EvalRotate(ciphertext3, rotation);
+
+        ciphertextPartial1 = cc->MultipartyDecryptLead({ciphertextRotate}, kp1.secretKey);
+
+        ciphertextPartial2 = cc->MultipartyDecryptMain({ciphertextRotate}, kp2.secretKey);
+
+        Plaintext plaintextMultipartyRotate;
+        cc->MultipartyDecryptFusion({ciphertextPartial1[0], ciphertextPartial2[0]}, &plaintextMultipartyRotate);
+
+        plaintextMultipartyRotate->SetLength(plaintext1->GetLength());
+
+        std::cout << "\n Fused result after the Rotation of ciphertext 3 by " << rotation << ": \n" << std::endl;
+        std::cout << plaintextMultipartyRotate << std::endl;
+    }
 }
