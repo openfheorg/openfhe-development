@@ -36,6 +36,7 @@
 #include "encoding/coefpackedencoding.h"
 
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "constants.h"
@@ -56,7 +57,6 @@ static inline void encodeVec(P& poly, const PlaintextModulus& mod, int64_t lb, i
 
         if (value[i] < 0) {
             if (isBFVRNS(schemeID)) {
-                // TODO: Investigate why this doesn't work with q instead of t.
                 uint64_t adjustedVal{mod - static_cast<uint64_t>(llabs(value[i]))};
                 poly[i] = typename P::Integer(adjustedVal);
             } else {
@@ -87,6 +87,14 @@ bool CoefPackedEncoding::Encode() {
 
         if (m_typeFlag == IsDCRTPoly) {
             m_encodedVectorDCRT = m_encodedVector;
+            if (isBFVRNS(this->GetSchemeID())) {
+                for (auto& tower : m_encodedVectorDCRT.GetAllElements()) {
+                    NativeVector values(tower.GetValues());
+                    values.SetModulus(NativeInteger(mod));
+                    values.SwitchModulus(tower.GetModulus());
+                    tower.SetValues(std::move(values), Format::COEFFICIENT);
+                }
+            }
             m_encodedVectorDCRT = m_encodedVectorDCRT.Times(m_scalingFactorInt);
             m_encodedVectorDCRT.SetFormat(Format::EVALUATION);
         }

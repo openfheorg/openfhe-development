@@ -571,18 +571,18 @@ class DCRTPolyImpl final : public DCRTPolyInterface<DCRTPolyImpl<VecType>, VecTy
     std::shared_ptr<Params> GetExtendedCRTBasis(const std::shared_ptr<Params>& paramsP) const override;
 
     /**
-     * @brief Scales the element by Q/t in place (BFV plaintext encoding); see DCRTPolyInterface::TimesQovert. Every
-     * coefficient m of tower i becomes [[m*(-Q)]_t * t^{-1}]_{q_i}.
+     * @brief Sets the element to m scaled by Q/t (BFV plaintext encoding); see DCRTPolyInterface::TimesQovert. For
+     * every coefficient of m, tower i becomes [[m*(-Q)]_t * t^{-1}]_{q_i}.
      *
-     * @param paramsQ element parameters of the basis Q; not used, the current towers define the basis.
+     * @param m one tower of the plaintext polynomial, with a modulus q above t. A coefficient above q/2 stands for
+     * the negative value m - q, which has to be at least -t; any other coefficient is taken as is.
      * @param tInvModq precomputed values for [t^{-1}]_{q_i}; throws if fewer than the number of towers.
      * @param t the plaintext modulus.
      * @param NegQModt precomputed value for [-Q]_t.
      * @param NegQModtPrecon NTL-specific precomputation for NegQModt.
      */
-    void TimesQovert(const std::shared_ptr<Params>& paramsQ, const std::vector<NativeInteger>& tInvModq,
-                     const NativeInteger& t, const NativeInteger& NegQModt,
-                     const NativeInteger& NegQModtPrecon) override;
+    void TimesQovert(const PolyType& m, const std::vector<NativeInteger>& tInvModq, const NativeInteger& t,
+                     const NativeInteger& NegQModt, const NativeInteger& NegQModtPrecon) override;
 
     /**
      * @brief Approximate CRT basis switching {X}_Q -> {X + alpha*Q}_P for a small alpha; see

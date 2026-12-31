@@ -132,7 +132,7 @@ bool PackedEncoding::Encode() {
             this->PackNativeVector(m_encodingParams->GetPlaintextModulus(), m_encodedVectorDCRT.GetCyclotomicOrder(),
                                    &tempVector);
             // Switches from plaintext modulus to the modulus of the first RNS limb
-            tempVector.SetModulus(q);
+            tempVector.SwitchModulus(q);
             NativePoly firstElement = this->GetElement<DCRTPoly>().GetElementAtIndex(0);
             firstElement.SetValues(std::move(tempVector), Format::COEFFICIENT);
 
@@ -143,11 +143,7 @@ bool PackedEncoding::Encode() {
             for (size_t j = 1; j < nativeParams.size(); j++) {
                 const NativeInteger& qj = nativeParams[j]->GetModulus();
                 NativeVector values(firstElement.GetValues());
-                values.SetModulus(qj);
-                if (qj < NativeInteger(mod)) {
-                    for (uint32_t i = 0; i < values.GetLength(); ++i)
-                        values[i].ModEq(qj);
-                }
+                values.SwitchModulus(qj);
                 NativePoly tempPoly(nativeParams[j], Format::COEFFICIENT);
                 tempPoly.SetValues(std::move(values), Format::COEFFICIENT);
                 m_encodedVectorDCRT.SetElementAtIndex(j, std::move(tempPoly));
@@ -155,7 +151,6 @@ bool PackedEncoding::Encode() {
             // Setting the first limb at the end make sure firstElement is available during the main loop
             m_encodedVectorDCRT.SetElementAtIndex(0, std::move(firstElement));
             m_encodedVectorDCRT.SetFormat(Format::EVALUATION);
-            m_towersFromFirst = true;
         }
     } else {
         BigVector temp(this->GetElementRingDimension(), BigInteger(this->GetElementModulus()));
@@ -210,6 +205,9 @@ bool PackedEncoding::Decode() {
             this->GetElement<NativePoly>().SetValuesToZero();
         } else {
             NativePoly firstElement = this->GetElement<DCRTPoly>().GetElementAtIndex(0);
+            NativeVector coefficients(firstElement.GetValues(), NativeInteger(ptm));
+            coefficients.SetModulus(firstElement.GetModulus());
+            firstElement.SetValues(std::move(coefficients), firstElement.GetFormat());
             this->Unpack(&firstElement, ptm);
             firstElement = firstElement.Times(scfInv);
             firstElement = firstElement.Mod(ptm);

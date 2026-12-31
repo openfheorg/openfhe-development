@@ -141,13 +141,10 @@ Ciphertext<DCRTPoly> PKEBFVRNS::Encrypt(DCRTPoly ptxt, const PrivateKey<DCRTPoly
     std::vector<NativeInteger> tInvModq = cryptoParams->GettInvModq();
     if (cryptoParams->GetEncryptionTechnique() == EXTENDED) {
         encParams = cryptoParams->GetParamsQr();
-        ptxt.SetFormat(Format::COEFFICIENT);
-        Poly bigPtxt = ptxt.CRTInterpolate();
-        DCRTPoly plain(bigPtxt, encParams);
-        ptxt = plain;
         tInvModq = cryptoParams->GettInvModqr();
     }
-    ptxt.SetFormat(Format::COEFFICIENT);
+    NativePoly m(std::move(ptxt.GetAllElements()[0]));
+    m.SetFormat(Format::COEFFICIENT);
 
     std::shared_ptr<std::vector<DCRTPoly>> ba = EncryptZeroCore(privateKey, encParams);
 
@@ -161,12 +158,13 @@ Ciphertext<DCRTPoly> PKEBFVRNS::Encrypt(DCRTPoly ptxt, const PrivateKey<DCRTPoly
 
     const NativeInteger t = cryptoParams->GetPlaintextModulus();
 
-    ptxt.TimesQovert(encParams, tInvModq, t, NegQModt, NegQModtPrecon);
+    DCRTPoly scaled(encParams, Format::COEFFICIENT, UninitializedTag{});
+    scaled.TimesQovert(m, tInvModq, t, NegQModt, NegQModtPrecon);
     if (cryptoParams->GetEncryptionTechnique() == EXTENDED) {
-        ScaleQrToQ(*ba, ptxt, *cryptoParams);
+        ScaleQrToQ(*ba, scaled, *cryptoParams);
     } else {
-        ptxt.SetFormat(Format::EVALUATION);
-        (*ba)[0] += ptxt;
+        scaled.SetFormat(Format::EVALUATION);
+        (*ba)[0] += scaled;
     }
 
     ciphertext->SetElements(std::move(*ba));
@@ -192,13 +190,10 @@ Ciphertext<DCRTPoly> PKEBFVRNS::Encrypt(DCRTPoly ptxt, const PublicKey<DCRTPoly>
     std::vector<NativeInteger> tInvModq = cryptoParams->GettInvModq();
     if (cryptoParams->GetEncryptionTechnique() == EXTENDED) {
         encParams = cryptoParams->GetParamsQr();
-        ptxt.SetFormat(Format::COEFFICIENT);
-        Poly bigPtxt = ptxt.CRTInterpolate();
-        DCRTPoly plain(bigPtxt, encParams);
-        ptxt = plain;
         tInvModq = cryptoParams->GettInvModqr();
     }
-    ptxt.SetFormat(Format::COEFFICIENT);
+    NativePoly m(std::move(ptxt.GetAllElements()[0]));
+    m.SetFormat(Format::COEFFICIENT);
 
     std::shared_ptr<std::vector<DCRTPoly>> ba = EncryptZeroCore(publicKey, encParams);
 
@@ -212,12 +207,13 @@ Ciphertext<DCRTPoly> PKEBFVRNS::Encrypt(DCRTPoly ptxt, const PublicKey<DCRTPoly>
 
     const NativeInteger t = cryptoParams->GetPlaintextModulus();
 
-    ptxt.TimesQovert(encParams, tInvModq, t, NegQModt, NegQModtPrecon);
+    DCRTPoly scaled(encParams, Format::COEFFICIENT, UninitializedTag{});
+    scaled.TimesQovert(m, tInvModq, t, NegQModt, NegQModtPrecon);
     if (cryptoParams->GetEncryptionTechnique() == EXTENDED) {
-        ScaleQrToQ(*ba, ptxt, *cryptoParams);
+        ScaleQrToQ(*ba, scaled, *cryptoParams);
     } else {
-        ptxt.SetFormat(Format::EVALUATION);
-        (*ba)[0] += ptxt;
+        scaled.SetFormat(Format::EVALUATION);
+        (*ba)[0] += scaled;
     }
 
     ciphertext->SetElements(std::move(*ba));

@@ -1021,20 +1021,21 @@ class DCRTPolyInterface : public ILElement<DerivedType, BigVecType> {
     virtual std::shared_ptr<Params> GetExtendedCRTBasis(const std::shared_ptr<Params>& paramsP) const = 0;
 
     /**
-     * @brief Scales the element by Q/t in place, as used to encode a BFV plaintext into a ciphertext: each coefficient
-     * m (assumed reduced modulo t) of every tower becomes [[m*(-Q)]_t * t^{-1}]_{q_i}, which equals ceil(Q*m/t) mod
-     * q_i, where Q is the product of the current tower moduli and t the plaintext modulus.
+     * @brief Sets the element to the polynomial m scaled by Q/t, as used to encode a BFV plaintext into a
+     * ciphertext: for each coefficient of m, tower i becomes [[m*(-Q)]_t * t^{-1}]_{q_i}, which equals ceil(Q*m/t)
+     * mod q_i, where Q is the product of the current tower moduli and t the plaintext modulus. The towers of a BFV
+     * plaintext all hold the same signed coefficients, so one of them is passed as m. The element and m are in
+     * COEFFICIENT format; the previous values of the element are not read.
      *
-     * @param paramsQ element parameters of the basis Q (not used by the default implementation, whose current
-     * towers define the basis).
+     * @param m one tower of the plaintext polynomial, with a modulus q above t. A coefficient above q/2 stands for
+     * the negative value m - q, which has to be at least -t; any other coefficient is taken as is.
      * @param tInvModq precomputed values for [t^{-1}]_{q_i}.
      * @param t the plaintext modulus.
      * @param NegQModt precomputed value for [-Q]_t.
      * @param NegQModtPrecon NTL-specific precomputation for NegQModt.
      */
-    virtual void TimesQovert(const std::shared_ptr<Params>& paramsQ, const std::vector<NativeInteger>& tInvModq,
-                             const NativeInteger& t, const NativeInteger& NegQModt,
-                             const NativeInteger& NegQModtPrecon) = 0;
+    virtual void TimesQovert(const TowerType& m, const std::vector<NativeInteger>& tInvModq, const NativeInteger& t,
+                             const NativeInteger& NegQModt, const NativeInteger& NegQModtPrecon) = 0;
 
     /**
      * @brief Performs approximate CRT basis switching:

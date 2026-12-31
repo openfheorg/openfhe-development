@@ -148,9 +148,10 @@ void EvalNoiseBFV(PrivateKey<DCRTPoly> privateKey, ConstCiphertext<DCRTPoly> cip
     const NativeInteger t = cryptoParams->GetPlaintextModulus();
     std::vector<NativeInteger> tInvModq = cryptoParams->GettInvModq();
 
-    DCRTPoly plain = ptxt->GetElement<DCRTPoly>();
-    plain.SetFormat(Format::COEFFICIENT);
-    plain.TimesQovert(encParams, tInvModq, t, NegQModt, NegQModtPrecon);
+    NativePoly m(ptxt->GetElement<DCRTPoly>().GetElementAtIndex(0));
+    m.SetFormat(Format::COEFFICIENT);
+    DCRTPoly plain(encParams, Format::COEFFICIENT, UninitializedTag{});
+    plain.TimesQovert(m, tInvModq, t, NegQModt, NegQModtPrecon);
     plain.SetFormat(Format::EVALUATION);
     DCRTPoly res;
     res = b - plain;
