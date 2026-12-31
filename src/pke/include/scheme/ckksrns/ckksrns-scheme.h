@@ -81,8 +81,9 @@ class SchemeCKKSRNS : public SchemeRNS {
     }
 
     /**
-     * Enables a feature by instantiating the corresponding CKKS capability object (PKE, KEYSWITCH, PRE,
-     * LEVELEDSHE, ADVANCEDSHE, MULTIPARTY, FHE or SCHEMESWITCH) if it is not enabled yet.
+     * Enables a feature by instantiating the corresponding CKKS capability object (PKE, PRE, LEVELEDSHE,
+     * ADVANCEDSHE, MULTIPARTY, FHE or SCHEMESWITCH) if it is not enabled yet. KEYSWITCH is set up separately by
+     * SetKeySwitchingTechnique().
      *
      * @param feature the feature to enable
      */

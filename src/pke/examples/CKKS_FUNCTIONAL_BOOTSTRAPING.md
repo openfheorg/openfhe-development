@@ -99,7 +99,7 @@ needs to be specified. If this intermediate computation requires rotations, then
 order in CKKS slots, the RLWE input needs to be bit reversed if multiple levels are used for encoding and decoding. Then
 `EvalFBTNoDecoding` should be called, the intermediate computation applied and finally, `EvalHomDecoding` should be called.
 
-The features that need to be enabled for CKKS functional bootstrapping are PKE, KEYSWITCH, LEVELEDSHE, ADVANCEDSHE and FHE.
+The features that need to be enabled for CKKS functional bootstrapping are PKE, LEVELEDSHE, ADVANCEDSHE and FHE.
 
 **Multi-Value Bootstrapping**
 
@@ -241,7 +241,7 @@ which take the target function f, the interval [-B, B] and the degree d, and pri
 declaration together with the precision it achieves. The example contains the coefficient vectors for its three functions.
 
 **OpenFHE functions**
-The features that need to be enabled are PKE, KEYSWITCH, LEVELEDSHE, ADVANCEDSHE and FHE. Then:
+The features that need to be enabled are PKE, LEVELEDSHE, ADVANCEDSHE and FHE. Then:
 - `FHECKKSRNS::GetFEFBTDepth` returns the multiplicative depth consumed by the FE functional bootstrapping for a given level
 budget, coefficient vector and secret key distribution. As in regular CKKS bootstrapping, it accounts for the
 level the normalization after the modulus raise no longer consumes, which the OverModRaise extra limb absorbs (see
