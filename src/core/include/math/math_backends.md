@@ -28,10 +28,12 @@ You can do either:
 
 - **Deprecated**: this backend will be removed in a future release. Use `MATHBACKEND 4`, which supports the same
   operations without a compile-time limit on the size of `BigInteger`.
-- Max size of `BigInteger` will be `BitIntegerBitLength` (defined in `backend.h) which has a default of 3000 bits.
+- Max size of `BigInteger` will be `BigIntegerBitLength` (defined in `math/hal/bigintfxd/ubintfxd.h`), which has a
+  default of 3500 bits, or 8000 bits when `NATIVE_SIZE` is 128.
 - It is advisable to select a value for `BigIntegerBitLength` larger than double the `bitwidth` of the largest (
   ciphertext) modulus.
-- This parameter can be decreased for runtime/space optimization when the largest modulus is under 1500 bits.
+- This parameter can be decreased for runtime/space optimization when double the `bitwidth` of the largest modulus is
+  below the default. It cannot be less than 600 bits.
 
 - **Note**: The underlying implementation is fixed-size array of native ints.
     - Native integer used is defined by the `typedef` using `integral_dtype` and MUST be `uint32_t`; using other types
@@ -41,8 +43,8 @@ You can do either:
 
 - No Explicit max size of `BigInteger`
 - Size grows dynamically and is only constrained by memory
-- The implementation requires that `UBINT_32` is defined as is in `ubintdyn.h`
-- **Note**: Setting `UBINT_64` is not supported. It is however a open work item.
+- The limb type is chosen at compile time in `math/hal/bigintdyn/ubintdyn.h`: `uint64_t` when `NATIVE_SIZE` is 64 or
+  128 and the compiler has a 128-bit integer type, and `uint32_t` otherwise.
 
 ### MATHBACKEND 6
 

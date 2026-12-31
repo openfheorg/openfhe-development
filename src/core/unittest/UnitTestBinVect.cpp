@@ -359,6 +359,19 @@ TEST(UTBinVect, ModReduceEqTest) {
     RUN_ALL_BACKENDS(ModReduceEqTest, "ModReduceEqTest")
 }
 
+// a vector whose modulus was never set cannot be reduced
+template <typename V>
+void ModReduceEqUnsetModulusTest(const std::string& msg) {
+    V m(4);
+    for (uint32_t i = 0; i < 4; ++i)
+        m[i] = typename V::Integer(i + 3);
+    EXPECT_THROW(m.ModReduceEq(), OpenFHEException) << msg;
+}
+
+TEST(UTBinVect, ModReduceEqUnsetModulusTest) {
+    RUN_ALL_BACKENDS(ModReduceEqUnsetModulusTest, "ModReduceEqUnsetModulusTest")
+}
+
 // --------------- TESTING METHOD MODEXP FOR ALL CONDITIONS  ---------------
 /*   The method "Mod Exp" operates on Big Vector m, BigIntegers n,q
         Returns:  (m^n)mod q

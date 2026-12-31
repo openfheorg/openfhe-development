@@ -571,8 +571,11 @@ class ubint final : public lbcrypto::BigIntegerInterface<ubint<limb_t>> {
     template <typename T = limb_t>
     ubint& ModMulEq(const ubint& b, const ubint& modulus,
                     typename std::enable_if_t<!std::is_same_v<T, Dlimb_t>, bool> = true) {
-        if (this == &modulus)
+        if (this == &modulus) {
+            if (m_MSB == 0)
+                OPENFHE_THROW("ModMulEq() using zero modulus");
             return *this = ubint();
+        }
         if (*this >= modulus)
             this->ubint::ModEq(modulus);
         if (b >= modulus)
@@ -601,8 +604,11 @@ class ubint final : public lbcrypto::BigIntegerInterface<ubint<limb_t>> {
     }
 
     ubint& ModMulEq(const ubint& b, const ubint& modulus, const ubint& mu) {
-        if (this == &modulus)
+        if (this == &modulus) {
+            if (m_MSB == 0)
+                OPENFHE_THROW("ModMulEq() using zero modulus");
             return *this = ubint();
+        }
         if (*this >= modulus)
             this->ubint::ModEq(modulus, mu);
         if (b >= modulus)

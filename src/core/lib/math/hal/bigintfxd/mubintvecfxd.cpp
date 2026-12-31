@@ -243,6 +243,8 @@ BigVectorFixedT<IntegerType>& BigVectorFixedT<IntegerType>::ModEq(const IntegerT
 
 template <class IntegerType>
 BigVectorFixedT<IntegerType>& BigVectorFixedT<IntegerType>::ModReduceEq() {
+    if (m_modulus == IntegerType(0))
+        OPENFHE_THROW("ModReduceEq() using zero modulus");
     for (uint32_t i = 0; i < m_length; ++i)
         m_data[i].ModEq(m_modulus);
     return *this;

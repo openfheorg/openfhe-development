@@ -518,7 +518,7 @@ class NativeVectorT final : public lbcrypto::BigVectorInterface<NativeVectorT<In
     NativeVectorT& MultAccEqNoCheck(const NativeVectorT& a, const NativeVectorT& b);
 
     /**
-     * Reduces every element modulo the vector's own modulus.
+     * Reduces every element modulo the vector's own modulus. Throws if the modulus is not set.
      *
      * @return is the reduced vector.
      */
