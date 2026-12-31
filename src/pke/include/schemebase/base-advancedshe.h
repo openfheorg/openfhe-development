@@ -41,6 +41,7 @@
 #include <vector>
 
 #include "ciphertext-fwd.h"
+#include "cryptocontext-fwd.h"
 #include "encoding/plaintext-fwd.h"
 #include "key/evalkey-fwd.h"
 #include "key/privatekey-fwd.h"
@@ -49,6 +50,16 @@
 #include "utils/inttypes.h"
 
 namespace lbcrypto {
+
+/**
+ * @brief A plaintext matrix encoded for EvalLinearTransform; created by EvalLinearTransformPrecompute
+ */
+struct LinearTransformPrecom {
+    /** the encoded diagonals of the matrix, one per rotation index */
+    std::vector<ReadOnlyPlaintext> diagonals;
+    /** number of baby steps the diagonals are encoded for */
+    uint32_t dim1;
+};
 
 template <class Element>
 class MultipartyBase;
@@ -763,6 +774,44 @@ class AdvancedSHEBase {
     //------------------------------------------------------------------------------
     // LINEAR TRANSFORMATION
     //------------------------------------------------------------------------------
+
+    /**
+     * Rotation indices whose keys EvalLinearTransform needs.
+     *
+     * @param slots number of rows and columns of the matrix
+     * @param dim1 number of baby steps (0 = chosen automatically)
+     * @return the rotation indices
+     */
+    virtual std::vector<int32_t> FindLinearTransformRotationIndices(uint32_t slots, uint32_t dim1) const {
+        OPENFHE_THROW(NOT_IMPLEMENTED_ERROR);
+    }
+
+    /**
+     * Encodes the diagonals of a square matrix for EvalLinearTransform.
+     *
+     * @param cc the crypto context
+     * @param matrix the square matrix, as a vector of rows
+     * @param dim1 number of baby steps (0 = chosen automatically)
+     * @param level level of the ciphertexts the transform is applied to
+     * @return the encoded diagonals
+     */
+    virtual std::shared_ptr<LinearTransformPrecom> EvalLinearTransformPrecompute(
+            const CryptoContextImpl<Element>& cc, const std::vector<std::vector<std::complex<double>>>& matrix,
+            uint32_t dim1, uint32_t level) const {
+        OPENFHE_THROW(NOT_IMPLEMENTED_ERROR);
+    }
+
+    /**
+     * Multiplies a plaintext matrix by an encrypted vector.
+     *
+     * @param ciphertext the encrypted vector
+     * @param precom the matrix encoded by EvalLinearTransformPrecompute
+     * @return the encrypted product
+     */
+    virtual Ciphertext<Element> EvalLinearTransform(ConstCiphertext<Element>& ciphertext,
+                                                    const std::shared_ptr<LinearTransformPrecom>& precom) const {
+        OPENFHE_THROW(NOT_IMPLEMENTED_ERROR);
+    }
 
     //------------------------------------------------------------------------------
     // Other Methods for Bootstrap

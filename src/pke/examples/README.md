@@ -36,6 +36,7 @@ File Listing
 - [interactive-bootstrapping.cpp](interactive-bootstrapping.cpp): two examples of $2$-party interactive bootstrapping (the second one is with Chebyshev interpolation)
 - [iterative-ckks-bootstrapping.cpp](iterative-ckks-bootstrapping.cpp): demonstrates how to run multiple iterations of CKKS bootstrapping to improve precision
 - [iterative-ckks-bootstrapping-composite-scaling.cpp](iterative-ckks-bootstrapping-composite-scaling.cpp): double-precision CKKS bootstrapping in the CKKS composite scaling mode
+- [linear-transform.cpp](linear-transform.cpp): demonstrates the product of a plaintext matrix and an encrypted vector using CKKS
 - [linearwsum-evaluation.cpp](linearwsum-evaluation.cpp): demonstrates the evaluation of a linear weighted sum using CKKS
 - [polynomial-evaluation.cpp](polynomial-evaluation.cpp): demonstrates an evaluation of a polynomial (power series) using CKKS
 - [polynomial-evaluation-high-precision-composite-scaling.cpp](polynomial-evaluation-high-precision-composite-scaling.cpp): high-precision (80-bit scaling factor) power series evaluation in the CKKS composite scaling mode

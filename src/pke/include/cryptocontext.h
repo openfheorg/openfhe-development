@@ -3461,6 +3461,97 @@ class CryptoContextImpl : public Serializable {
     Ciphertext<Element> EvalMerge(const std::vector<Ciphertext<Element>>& ciphertextVec) const;
 
     //------------------------------------------------------------------------------
+    // Advanced SHE LINEAR TRANSFORMATION
+    //------------------------------------------------------------------------------
+
+    /**
+     * Product of a plaintext matrix and an encrypted vector (CKKS with HYBRID key switching only):
+     * 1. EvalLinearTransformKeyGen: generates the rotation keys
+     * 2. EvalLinearTransformPrecompute: encodes the matrix
+     * 3. EvalLinearTransform: multiplies the matrix by a ciphertext
+     * These methods do not need the FHE feature or any bootstrapping setup.
+     */
+
+    /**
+     * @brief Returns the indices of the rotation keys needed by EvalLinearTransform, e.g., to generate them with
+     * EvalRotateKeyGen or MultiEvalAtIndexKeyGen. Supported only in CKKS.
+     *
+     * @param slots  Number of rows and columns of the matrix (a power of two).
+     * @param dim1   Number of baby steps (0 = the square root of slots, rounded up).
+     * @return Rotation indices: 1, ..., dim1.
+     */
+    std::vector<int32_t> FindLinearTransformRotationIndices(uint32_t slots, uint32_t dim1 = 0) const {
+        VerifyCKKSScheme(__func__);
+        return m_scheme->FindLinearTransformRotationIndices(slots, dim1);
+    }
+
+    /**
+     * @brief Generates the rotation keys for EvalLinearTransform. The keys depend only on slots and dim1, so all
+     * matrices of the same size share them. Supported only in CKKS.
+     *
+     * @param privateKey  Private key used for key generation.
+     * @param slots       Number of rows and columns of the matrix (a power of two).
+     * @param dim1        Number of baby steps (0 = the square root of slots, rounded up); must be the value passed
+     *                    to EvalLinearTransformPrecompute. The transform takes one key and one hoisted rotation per
+     *                    baby step and one full rotation for each of the slots/dim1 giant steps but the first, so a
+     *                    larger value trades memory for fewer full rotations.
+     * @param levels      Number of RNS limbs to drop from the generated keys (see EvalRotateKeyGen); at most the
+     *                    level the matrix is encoded at.
+     */
+    void EvalLinearTransformKeyGen(const PrivateKey<Element> privateKey, uint32_t slots, uint32_t dim1 = 0,
+                                   uint32_t levels = 0) {
+        EvalAtIndexKeyGen(privateKey, FindLinearTransformRotationIndices(slots, dim1), levels);
+    }
+
+    /**
+     * @brief Encodes a square matrix for EvalLinearTransform. The result holds one plaintext per row, encoded over
+     * the extended basis P*Q, and can be applied to any number of ciphertexts. Supported only in CKKS.
+     *
+     * @param matrix  Square matrix as a vector of rows; its size must be a power of two and equal to the number of
+     *                slots of the ciphertexts it is applied to.
+     * @param dim1    Number of baby steps (see EvalLinearTransformKeyGen).
+     * @param level   Level the ciphertexts are multiplied at: their GetLevel(), plus one level if their noise scale
+     *                degree is 2 and the scaling technique is not FIXEDMANUAL. Ciphertexts at a lower level are
+     *                brought to this one; a ciphertext at a higher level is rejected.
+     * @return Encoded matrix.
+     */
+    std::shared_ptr<LinearTransformPrecom> EvalLinearTransformPrecompute(
+            const std::vector<std::vector<std::complex<double>>>& matrix, uint32_t dim1 = 0, uint32_t level = 0) const {
+        VerifyCKKSScheme(__func__);
+        return m_scheme->EvalLinearTransformPrecompute(*this, matrix, dim1, level);
+    }
+
+    /**
+     * @brief Encodes a square matrix of real numbers for EvalLinearTransform; see the overload for complex numbers.
+     */
+    std::shared_ptr<LinearTransformPrecom> EvalLinearTransformPrecompute(const std::vector<std::vector<double>>& matrix,
+                                                                         uint32_t dim1 = 0, uint32_t level = 0) const {
+        std::vector<std::vector<std::complex<double>>> complexMatrix;
+        complexMatrix.reserve(matrix.size());
+        for (const auto& row : matrix)
+            complexMatrix.emplace_back(row.begin(), row.end());
+        return EvalLinearTransformPrecompute(complexMatrix, dim1, level);
+    }
+
+    /**
+     * @brief Multiplies a plaintext matrix by an encrypted vector: slot i of the result is the inner product of row
+     * i of the matrix and the slots of the input. Supported only in CKKS.
+     *
+     * The noise scale degree grows by one, as in a multiplication by a plaintext: with FIXEDMANUAL the result has to
+     * be rescaled by the caller.
+     *
+     * @param ciphertext  Encrypted vector.
+     * @param precom      Matrix encoded by EvalLinearTransformPrecompute.
+     * @return Encrypted product.
+     */
+    Ciphertext<Element> EvalLinearTransform(ConstCiphertext<Element>& ciphertext,
+                                            const std::shared_ptr<LinearTransformPrecom>& precom) const {
+        VerifyCKKSScheme(__func__);
+        ValidateCiphertext(ciphertext);
+        return m_scheme->EvalLinearTransform(ciphertext, precom);
+    }
+
+    //------------------------------------------------------------------------------
     // PRE Wrapper
     //------------------------------------------------------------------------------
 
