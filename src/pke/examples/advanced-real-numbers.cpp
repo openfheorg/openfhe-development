@@ -539,8 +539,8 @@ void HybridKeySwitchingDemo1() {
     //               << paramsQP->GetParams()[i]->GetModulus() << std::endl;
     //   }
     // }
-    // auto QBitLength = cc->GetModulus().GetLengthForBase(2);
-    // auto PBitLength = P.GetLengthForBase(2);
+    // auto QBitLength = cc->GetModulus().GetMSB();
+    // auto PBitLength = P.GetMSB();
     // std::cout << "\nQ = " << cc->GetModulus() << " (bit length: " << QBitLength
     //           << ")" << std::endl;
     // std::cout << "P = " << P << " (bit length: " << PBitLength << ")"
@@ -652,8 +652,8 @@ void HybridKeySwitchingDemo2() {
     //               << paramsQP->GetParams()[i]->GetModulus() << std::endl;
     //   }
     // }
-    // auto QBitLength = cc->GetModulus().GetLengthForBase(2);
-    // auto PBitLength = P.GetLengthForBase(2);
+    // auto QBitLength = cc->GetModulus().GetMSB();
+    // auto PBitLength = P.GetMSB();
     // std::cout << "\nQ = " << cc->GetModulus() << " (bit length: " << QBitLength
     //           << ")" << std::endl;
     // std::cout << "P = " << P << " (bit length: " << PBitLength << ")"

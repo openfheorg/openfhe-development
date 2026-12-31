@@ -35,14 +35,18 @@
   Currently implementation based on uint32_t and uint64_t is supported. a native double the base integer size is also needed.
  */
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <memory>
 #include <utility>
 
 #include "config_core.h"
 #ifdef WITH_BE4
 
     #include <iostream>
+    #include <limits>
     #include <string>
     #include <vector>
 
@@ -53,109 +57,427 @@
 
 namespace bigintdyn {
 
-// Sum and Carry algorithm with radix 2^m_bitLength.
+namespace {
+
+template <typename limb_t>
+using DoubleLimb = typename DataTypes<limb_t>::DoubleType;
+
+// work space for the limb kernels: on the stack unless the operands are large
+template <typename limb_t>
+class LimbScratch {
+  public:
+    explicit LimbScratch(size_t size) {
+        if (size > STACK_LIMBS) {
+            m_heap.reset(new limb_t[size]);
+            m_data = m_heap.get();
+        }
+    }
+
+    limb_t* data() noexcept {
+        return m_data;
+    }
+
+  private:
+    static constexpr size_t STACK_LIMBS{128};
+    limb_t m_stack[STACK_LIMBS];
+    std::unique_ptr<limb_t[]> m_heap;
+    limb_t* m_data{m_stack};
+};
+
+// The kernels below work on little-endian limb arrays. An array that holds a value has no leading
+// zero limbs, except for the value zero, which is one zero limb.
+
+template <typename limb_t>
+size_t TrimLimbs(const limb_t* a, size_t n) noexcept {
+    while (n > 1 && a[n - 1] == 0)
+        --n;
+    return n;
+}
+
+template <typename limb_t>
+int CompareLimbs(const limb_t* a, size_t an, const limb_t* b, size_t bn) noexcept {
+    if (an != bn)
+        return an < bn ? -1 : 1;
+    for (size_t i = an; i-- > 0;) {
+        if (a[i] != b[i])
+            return a[i] < b[i] ? -1 : 1;
+    }
+    return 0;
+}
+
+// r = a + b for an >= bn; r has an limbs and the carry is returned. r may be a or b.
+template <typename limb_t>
+limb_t AddLimbs(limb_t* r, const limb_t* a, size_t an, const limb_t* b, size_t bn) noexcept {
+    constexpr uint32_t limbBits{sizeof(limb_t) * 8};
+    using Dlimb_t = DoubleLimb<limb_t>;
+    Dlimb_t ofl{0};
+    size_t i{0};
+    for (; i < bn; ++i, ofl >>= limbBits)
+        r[i] = static_cast<limb_t>(ofl += static_cast<Dlimb_t>(a[i]) + b[i]);
+    for (; i < an; ++i, ofl >>= limbBits)
+        r[i] = static_cast<limb_t>(ofl += a[i]);
+    return static_cast<limb_t>(ofl);
+}
+
+// r = a - b for a >= b; r has an limbs. r may be a or b.
+template <typename limb_t>
+void SubLimbs(limb_t* r, const limb_t* a, size_t an, const limb_t* b, size_t bn) noexcept {
+    constexpr uint32_t limbBits{sizeof(limb_t) * 8};
+    using Dlimb_t = DoubleLimb<limb_t>;
+    Dlimb_t borrow{0};
+    size_t i{0};
+    for (; i < bn; ++i) {
+        const Dlimb_t d{static_cast<Dlimb_t>(a[i]) - b[i] - borrow};
+        r[i] = static_cast<limb_t>(d);
+        borrow = (d >> limbBits) & 0x1;
+    }
+    for (; i < an; ++i) {
+        const Dlimb_t d{static_cast<Dlimb_t>(a[i]) - borrow};
+        r[i] = static_cast<limb_t>(d);
+        borrow = (d >> limbBits) & 0x1;
+    }
+}
+
+// r = a * b; r has an + bn limbs and is neither a nor b
+template <typename limb_t>
+void MulLimbs(limb_t* r, const limb_t* a, size_t an, const limb_t* b, size_t bn) noexcept {
+    constexpr uint32_t limbBits{sizeof(limb_t) * 8};
+    using Dlimb_t = DoubleLimb<limb_t>;
+    Dlimb_t ofl{0};
+    const Dlimb_t b0{b[0]};
+    for (size_t j = 0; j < an; ++j, ofl >>= limbBits)
+        r[j] = static_cast<limb_t>(ofl += b0 * a[j]);
+    r[an] = static_cast<limb_t>(ofl);
+    for (size_t i = 1; i < bn; ++i) {
+        const Dlimb_t bi{b[i]};
+        limb_t* ri{r + i};
+        ofl = 0;
+        for (size_t j = 0; j < an; ++j, ofl >>= limbBits)
+            ri[j] = static_cast<limb_t>(ofl += bi * a[j] + ri[j]);
+        ri[an] = static_cast<limb_t>(ofl);
+    }
+}
+
+// Division of two limbs by one with a precomputed reciprocal: Moller and Granlund, "Improved
+// division by invariant integers" (IEEE Transactions on Computers, 2011), Algorithm 4. B is the limb base.
+
+// floor((B^2 - 1) / d) - B for a d with its high-order bit set
+template <typename limb_t>
+limb_t Reciprocal(limb_t d) noexcept {
+    constexpr uint32_t limbBits{sizeof(limb_t) * 8};
+    using Dlimb_t = DoubleLimb<limb_t>;
+    const limb_t dinv{static_cast<limb_t>(~d)};
+    return static_cast<limb_t>(((static_cast<Dlimb_t>(dinv) << limbBits) | static_cast<limb_t>(-1)) / d);
+}
+
+// quotient of (u1 * B + u0) / d for u1 < d, a d with its high-order bit set and v = Reciprocal(d);
+// the remainder goes to r
+template <typename limb_t>
+limb_t Div2By1(limb_t u1, limb_t u0, limb_t d, limb_t v, limb_t& r) noexcept {
+    constexpr uint32_t limbBits{sizeof(limb_t) * 8};
+    using Dlimb_t = DoubleLimb<limb_t>;
+    const Dlimb_t q{static_cast<Dlimb_t>(v) * u1 + ((static_cast<Dlimb_t>(u1) << limbBits) | u0)};
+    limb_t q1{static_cast<limb_t>((q >> limbBits) + 1)};
+    limb_t rem{static_cast<limb_t>(u0 - q1 * d)};
+    // this correction is as likely as not: applied with a mask instead of a branch
+    const limb_t mask{static_cast<limb_t>(-static_cast<limb_t>(rem > static_cast<limb_t>(q)))};
+    q1 = static_cast<limb_t>(q1 + mask);
+    rem = static_cast<limb_t>(rem + (mask & d));
+    if (rem >= d) {
+        ++q1;
+        rem = static_cast<limb_t>(rem - d);
+    }
+    r = rem;
+    return q1;
+}
+
+// q = u / v for a nonzero one-limb v, and u mod v is returned; q has m limbs and may be u
+template <typename limb_t>
+limb_t DivRemByLimb(limb_t* q, const limb_t* u, size_t m, limb_t v) noexcept {
+    constexpr uint32_t limbBits{sizeof(limb_t) * 8};
+    const uint32_t shift{limbBits - lbcrypto::GetMSB(v)};
+    const limb_t d{static_cast<limb_t>(v << shift)};
+    const limb_t dinv{Reciprocal(d)};
+    limb_t r{0};
+    if (shift == 0) {
+        for (size_t i = m; i-- > 0;)
+            q[i] = Div2By1(r, u[i], d, dinv, r);
+        return r;
+    }
+    const uint32_t rshift{limbBits - shift};
+    r = static_cast<limb_t>(u[m - 1] >> rshift);
+    for (size_t i = m; i-- > 1;)
+        q[i] = Div2By1(r, static_cast<limb_t>((u[i] << shift) | (u[i - 1] >> rshift)), d, dinv, r);
+    q[0] = Div2By1(r, static_cast<limb_t>(u[0] << shift), d, dinv, r);
+    return static_cast<limb_t>(r >> shift);
+}
+
+template <typename limb_t>
+limb_t RemByLimb(const limb_t* u, size_t m, limb_t v) noexcept {
+    constexpr uint32_t limbBits{sizeof(limb_t) * 8};
+    const uint32_t shift{limbBits - lbcrypto::GetMSB(v)};
+    const limb_t d{static_cast<limb_t>(v << shift)};
+    const limb_t dinv{Reciprocal(d)};
+    limb_t r{0};
+    if (shift == 0) {
+        for (size_t i = m; i-- > 0;)
+            Div2By1(r, u[i], d, dinv, r);
+        return r;
+    }
+    const uint32_t rshift{limbBits - shift};
+    r = static_cast<limb_t>(u[m - 1] >> rshift);
+    for (size_t i = m; i-- > 1;)
+        Div2By1(r, static_cast<limb_t>((u[i] << shift) | (u[i - 1] >> rshift)), d, dinv, r);
+    Div2By1(r, static_cast<limb_t>(u[0] << shift), d, dinv, r);
+    return static_cast<limb_t>(r >> shift);
+}
+
+// r = x >> shift for an n-limb x and a shift below the limb width; r may be x
+template <typename limb_t>
+void RShiftLimbs(limb_t* r, const limb_t* x, size_t n, uint32_t shift) noexcept {
+    constexpr uint32_t limbBits{sizeof(limb_t) * 8};
+    if (shift == 0) {
+        std::copy(x, x + n, r);
+        return;
+    }
+    using Dlimb_t = DoubleLimb<limb_t>;
+    const uint32_t lshift{limbBits - shift};
+    Dlimb_t ofl{static_cast<limb_t>(x[0] >> shift)};
+    for (size_t i = 1; i < n; ++i, ofl >>= limbBits)
+        r[i - 1] = static_cast<limb_t>(ofl |= static_cast<Dlimb_t>(x[i]) << lshift);
+    r[n - 1] = static_cast<limb_t>(ofl);
+}
+
+// r = x << shift for an n-limb x and a shift below the limb width; the bits shifted out of x[n-1]
+// are returned. r may be x.
+template <typename limb_t>
+limb_t LShiftLimbs(limb_t* r, const limb_t* x, size_t n, uint32_t shift) noexcept {
+    constexpr uint32_t limbBits{sizeof(limb_t) * 8};
+    using Dlimb_t = DoubleLimb<limb_t>;
+    Dlimb_t ofl{0};
+    for (size_t i = 0; i < n; ++i, ofl >>= limbBits)
+        r[i] = static_cast<limb_t>(ofl |= static_cast<Dlimb_t>(x[i]) << shift);
+    return static_cast<limb_t>(ofl);
+}
+
+/* Knuth's Algorithm D for an m-limb dividend u and an n-limb divisor v, with m >= n >= 2 and a
+ nonzero v[n-1]. The divisor is shifted left until its high-order bit is set and the dividend
+ is shifted by the same amount; that shift is returned. The m - n + 1 quotient limbs go to q
+ unless q is null (leading zero limbs are possible). The remainder, still shifted, is left in
+ un[0..n-1]. un has m + 1 limbs and vn has n limbs; neither overlaps u, v or q.
+ The shifted divisor is kept negated, as B^n minus its value (B is the limb base), so that each
+ step multiplies and adds: x - q * v = x + q * (B^n - v) - q * B^n. */
+template <typename limb_t>
+uint32_t DivRemKnuth(limb_t* q, limb_t* un, limb_t* vn, const limb_t* u, size_t m, const limb_t* v, size_t n) noexcept {
+    constexpr uint32_t limbBits{sizeof(limb_t) * 8};
+    using Dlimb_t = DoubleLimb<limb_t>;
+    const uint32_t shift{limbBits - lbcrypto::GetMSB(v[n - 1])};
+    if (shift == 0) {
+        std::copy(v, v + n, vn);
+        std::copy(u, u + m, un);
+        un[m] = 0;
+    } else {
+        const uint32_t rshift{limbBits - shift};
+        for (size_t i = n - 1; i > 0; --i)
+            vn[i] = static_cast<limb_t>((v[i] << shift) | (v[i - 1] >> rshift));
+        vn[0] = static_cast<limb_t>(v[0] << shift);
+        un[m] = static_cast<limb_t>(u[m - 1] >> rshift);
+        for (size_t i = m - 1; i > 0; --i)
+            un[i] = static_cast<limb_t>((u[i] << shift) | (u[i - 1] >> rshift));
+        un[0] = static_cast<limb_t>(u[0] << shift);
+    }
+
+    const limb_t vh{vn[n - 1]};
+    const limb_t vhinv{Reciprocal(vh)};
+    const Dlimb_t vl{vn[n - 2]};
+    limb_t carry{1};
+    for (size_t i = 0; i < n; ++i) {
+        vn[i] = static_cast<limb_t>(~vn[i] + carry);
+        carry &= static_cast<limb_t>(vn[i] == 0);
+    }
+
+    for (size_t j = m - n + 1; j-- > 0;) {
+        limb_t* uj{un + j};
+        // the quotient limb is estimated from the two high-order limbs; uj[n] <= vh, and for
+        // uj[n] == vh the estimate is B - 1
+        Dlimb_t qhat{static_cast<limb_t>(-1)};
+        Dlimb_t rhat{static_cast<Dlimb_t>(uj[n - 1]) + vh};
+        if (uj[n] < vh) {
+            limb_t r;
+            qhat = Div2By1(uj[n], uj[n - 1], vh, vhinv, r);
+            rhat = r;
+        }
+        while (!(rhat >> limbBits) && (qhat * vl > ((rhat << limbBits) | uj[n - 2]))) {
+            --qhat;
+            rhat += vh;
+        }
+
+        limb_t qj{static_cast<limb_t>(qhat)};
+        Dlimb_t ofl{0};
+        for (size_t i = 0; i < n; ++i, ofl >>= limbBits)
+            uj[i] = static_cast<limb_t>(ofl += static_cast<Dlimb_t>(qj) * vn[i] + uj[i]);
+        // the estimate was one too large if the difference is negative: uj[n] + ofl - qj < 0
+        if (static_cast<Dlimb_t>(uj[n]) + ofl < qj) {
+            --qj;
+            SubLimbs(uj, uj, n, vn, n);
+        }
+        if (q)
+            q[j] = qj;
+    }
+    return shift;
+}
+
+// quotient q and remainder r of u / v for a nonzero v. q and r may be null; r may be u or v, q may not.
+// The results can have leading zero limbs.
+template <typename limb_t>
+void DivRem(std::vector<limb_t>* q, std::vector<limb_t>* r, const std::vector<limb_t>& u,
+            const std::vector<limb_t>& v) {
+    const size_t m{u.size()};
+    const size_t n{v.size()};
+    if (m < n) {
+        if (q)
+            q->assign(1, 0);
+        if (r && r != &u)
+            *r = u;
+        return;
+    }
+    if (m == 1) {
+        const limb_t u0{u[0]};
+        const limb_t v0{v[0]};
+        if (q) {
+            q->resize(1);
+            (*q)[0] = u0 / v0;
+        }
+        if (r) {
+            r->resize(1);
+            (*r)[0] = u0 % v0;
+        }
+        return;
+    }
+    if (n == 1) {
+        limb_t rem;
+        if (q) {
+            q->resize(m);
+            rem = DivRemByLimb(q->data(), u.data(), m, v[0]);
+        } else {
+            rem = RemByLimb(u.data(), m, v[0]);
+        }
+        if (r)
+            r->assign(1, rem);
+        return;
+    }
+    LimbScratch<limb_t> work(m + 1 + n);
+    limb_t* un{work.data()};
+    if (q)
+        q->resize(m - n + 1);
+    const uint32_t shift{DivRemKnuth(q ? q->data() : nullptr, un, un + m + 1, u.data(), m, v.data(), n)};
+    if (r) {
+        r->resize(n);
+        RShiftLimbs(r->data(), un, n, shift);
+    }
+}
+
+// r = a * b mod modulus; r may be a or b
+template <typename limb_t>
+void ModMulLimbs(std::vector<limb_t>& r, const std::vector<limb_t>& a, const std::vector<limb_t>& b,
+                 const std::vector<limb_t>& modulus) {
+    if (modulus.size() == 1 && modulus[0] == 0)
+        OPENFHE_THROW("Mod() using zero modulus");
+    const size_t an{a.size()};
+    const size_t bn{b.size()};
+    const size_t n{modulus.size()};
+    const size_t m{an + bn};
+    LimbScratch<limb_t> work(2 * m + 1 + n);
+    limb_t* prod{work.data()};
+    if (an >= bn)
+        MulLimbs(prod, a.data(), an, b.data(), bn);
+    else
+        MulLimbs(prod, b.data(), bn, a.data(), an);
+    const size_t pn{TrimLimbs(prod, m)};
+    if (CompareLimbs(prod, pn, modulus.data(), n) < 0) {
+        r.assign(prod, prod + pn);
+    } else if (n == 1) {
+        r.assign(1, RemByLimb(prod, pn, modulus[0]));
+    } else {
+        limb_t* un{prod + m};
+        const uint32_t shift{DivRemKnuth<limb_t>(nullptr, un, un + pn + 1, prod, pn, modulus.data(), n)};
+        r.resize(n);
+        RShiftLimbs(r.data(), un, n, shift);
+    }
+}
+
+}  // namespace
+
 template <typename limb_t>
 ubint<limb_t> ubint<limb_t>::Add(const ubint& b) const {
-    const ubint* A = this;
-    auto sizeA = m_value.size();
-    const ubint* B = &b;
-    auto sizeB = b.m_value.size();
-    if (sizeA < sizeB) {
-        std::swap(A, B);
-        std::swap(sizeA, sizeB);
+    static constexpr uint32_t mask{m_limbBitLength - 1};
+    const bool swap{m_value.size() < b.m_value.size()};
+    const ubint& A{swap ? b : *this};
+    const ubint& B{swap ? *this : b};
+    const size_t sizeA{A.m_value.size()};
+    // the sum fits in sizeA limbs unless the larger operand fills its high-order limb
+    if (std::max(A.m_MSB, B.m_MSB) & mask) {
+        ubint ans(A);
+        AddLimbs(ans.m_value.data(), ans.m_value.data(), sizeA, B.m_value.data(), B.m_value.size());
+        ans.SetMSB();
+        return ans;
     }
-
-    if (B->m_MSB == 0)
-        return *A;
-
     std::vector<limb_t> r(sizeA + 1);
-    Dlimb_t c{0};
-    for (size_t i = 0; i < sizeA; ++i, c >>= m_limbBitLength) {
-        auto av = static_cast<Dlimb_t>(A->m_value[i]);
-        auto bv = static_cast<Dlimb_t>(i < sizeB ? B->m_value[i] : 0);
-        r[i] = static_cast<limb_t>(c += av + bv);
-    }
-    r[sizeA] = static_cast<limb_t>(c);
+    r[sizeA] = AddLimbs(r.data(), A.m_value.data(), sizeA, B.m_value.data(), B.m_value.size());
     return ubint(std::move(r));
 }
 
 template <typename limb_t>
 ubint<limb_t>& ubint<limb_t>::AddEq(const ubint& b) {
-    const ubint* A = this;
-    auto sizeA = m_value.size();
-    const ubint* B = &b;
-    auto sizeB = B->m_value.size();
-    if (sizeA < sizeB) {
-        std::swap(A, B);
-        std::swap(sizeA, sizeB);
+    const size_t sizeA{m_value.size()};
+    const size_t sizeB{b.m_value.size()};
+    limb_t carry;
+    if (sizeA >= sizeB) {
+        carry = AddLimbs(m_value.data(), m_value.data(), sizeA, b.m_value.data(), sizeB);
+    } else {
+        m_value.reserve(sizeB);
+        m_value.resize(sizeB);
+        carry = AddLimbs(m_value.data(), b.m_value.data(), sizeB, m_value.data(), sizeA);
     }
-
-    if (B->m_MSB == 0)
-        return *this = *A;
-
-    std::vector<limb_t> r(sizeA + 1);
-    Dlimb_t c{0};
-    for (size_t i = 0; i < sizeA; ++i, c >>= m_limbBitLength) {
-        auto av = static_cast<Dlimb_t>(A->m_value[i]);
-        auto bv = static_cast<Dlimb_t>(i < sizeB ? B->m_value[i] : 0);
-        r[i] = static_cast<limb_t>(c += av + bv);
+    if (carry) {
+        m_value.reserve(m_value.size() + 1);
+        m_value.push_back(carry);
     }
-    r[sizeA] = static_cast<limb_t>(c);
-    m_value = std::move(r);
-    ubint<limb_t>::NormalizeLimbs();
+    SetMSB();
     return *this;
 }
 
-// TODO: convert to vector constructor method
+// returns 0 if b is not below *this, as there is no support for negative numbers
 template <typename limb_t>
 ubint<limb_t> ubint<limb_t>::Sub(const ubint& b) const {
-    // return 0 if b is higher than *this as there is no support for negative numbers
     if (*this <= b)
         return ubint();
-    ubint result(*this);
-    for (size_t i = 0; i < b.m_value.size(); ++i) {
-        if (result.m_value[i] < b.m_value[i]) {  // carryover condition need to
-                                                 // borrow from higher limbs.
-            size_t cntr{i};
-            result.m_value[cntr] += (m_MaxLimb - b.m_value[cntr]) + 1;
-            // set all the zero limbs to all FFs (propagate the 1)
-            while (0 == result.m_value[++cntr])
-                result.m_value[cntr] = m_MaxLimb;
-            // and eventually borrow 1 from the first nonzero limb we find
-            result.m_value[cntr]--;
-        } else {  // usual subtraction condition
-            result.m_value[i] -= b.m_value[i];
-        }
-    }
-    result.NormalizeLimbs();
-    return result;
+    if (m_value.size() == 1)
+        return ubint(static_cast<limb_t>(m_value[0] - b.m_value[0]));
+    ubint ans(*this);
+    SubLimbs(ans.m_value.data(), ans.m_value.data(), ans.m_value.size(), b.m_value.data(), b.m_value.size());
+    ans.NormalizeLimbs();
+    return ans;
 }
 
-// TODO: convert to vector constructor method
 template <typename limb_t>
 ubint<limb_t>& ubint<limb_t>::SubEq(const ubint& b) {
     if (*this <= b) {
         m_MSB = 0;
-        m_value[0] = 0;
         m_value.resize(1);
+        m_value[0] = 0;
         return *this;
     }
-    for (size_t i = 0; i < b.m_value.size(); ++i) {
-        if (m_value[i] < b.m_value[i]) {
-            size_t cntr{i};
-            m_value[cntr] += (m_MaxLimb - b.m_value[cntr]) + 1;
-            while (0 == m_value[++cntr])
-                m_value[cntr] = m_MaxLimb;
-            m_value[cntr]--;
-        } else {
-            m_value[i] -= b.m_value[i];
-        }
+    if (m_value.size() == 1) {
+        m_value[0] -= b.m_value[0];
+        m_MSB = lbcrypto::GetMSB(m_value[0]);
+        return *this;
     }
-    ubint<limb_t>::NormalizeLimbs();
+    SubLimbs(m_value.data(), m_value.data(), m_value.size(), b.m_value.data(), b.m_value.size());
+    NormalizeLimbs();
     return *this;
 }
 
-// Multiply operation: usual school book shift and add after multiplication
 template <typename limb_t>
 ubint<limb_t> ubint<limb_t>::Mul(const ubint& b) const {
     if (m_MSB == 0 || b.m_MSB == 0)
@@ -165,27 +487,12 @@ ubint<limb_t> ubint<limb_t>::Mul(const ubint& b) const {
     if (m_MSB == 1)
         return b;
 
-    const ubint* A = this;
-    auto aSize = m_value.size();
-    const ubint* B = &b;
-    auto bSize = b.m_value.size();
-    if (aSize < bSize) {
-        std::swap(A, B);
-        std::swap(aSize, bSize);
-    }
-
-    ubint ans;
-    for (size_t i = 0; i < bSize; ++i) {
-        std::vector<limb_t> c(i + aSize + 1);
-        Dlimb_t limbb = static_cast<Dlimb_t>(B->m_value[i]);
-        Dlimb_t ofl{0};
-        for (size_t j = 0; j < aSize; ++j, ofl >>= m_limbBitLength)
-            c[i + j] = static_cast<limb_t>(ofl += limbb * A->m_value[j]);
-        c[i + aSize] = static_cast<limb_t>(ofl);
-
-        ans = std::move(ans.Add(ubint(std::move(c))));
-    }
-    return ans;
+    const bool swap{m_value.size() < b.m_value.size()};
+    const auto& A{swap ? b.m_value : m_value};
+    const auto& B{swap ? m_value : b.m_value};
+    std::vector<limb_t> r(A.size() + B.size());
+    MulLimbs(r.data(), A.data(), A.size(), B.data(), B.size());
+    return ubint(std::move(r));
 }
 
 template <typename limb_t>
@@ -196,9 +503,11 @@ ubint<limb_t> ubint<limb_t>::DividedBy(const ubint& b) const {
         return ubint();
     if (b.m_MSB == m_MSB)
         return (*this < b) ? ubint() : ubint(1);
-    ubint ans;
-    divq_vect(ans, *this, b);
-    return ans;
+    if (m_value.size() == 1)
+        return ubint(static_cast<limb_t>(m_value[0] / b.m_value[0]));
+    std::vector<limb_t> q;
+    DivRem<limb_t>(&q, nullptr, m_value, b.m_value);
+    return ubint(std::move(q));
 }
 
 template <typename limb_t>
@@ -218,9 +527,16 @@ ubint<limb_t>& ubint<limb_t>::DividedByEq(const ubint& b) {
         m_value[0] = quotient;
         return *this;
     }
-    ubint ans;
-    divq_vect(ans, *this, b);
-    return *this = std::move(ans);
+    if (m_value.size() == 1) {
+        m_value[0] /= b.m_value[0];
+        m_MSB = lbcrypto::GetMSB(m_value[0]);
+        return *this;
+    }
+    std::vector<limb_t> q;
+    DivRem<limb_t>(&q, nullptr, m_value, b.m_value);
+    m_value = std::move(q);
+    NormalizeLimbs();
+    return *this;
 }
 
 template <typename limb_t>
@@ -240,17 +556,7 @@ template <typename limb_t>
 ubint<limb_t> ubint<limb_t>::MultiplyAndRound(const ubint& p, const ubint& q) const {
     if (q.m_MSB == 0)
         OPENFHE_THROW("MultiplyAndRound() Divisor is zero");
-    auto t{ubint<limb_t>::Mul(p)};
-    ubint halfQ(q >> 1);
-    if (t <= halfQ)
-        return ubint();
-    if ((t.m_MSB == halfQ.m_MSB) || ((t.m_MSB == q.m_MSB) && (t.m_value.back() < q.m_value.back())))
-        return ubint(1);
-    ubint ans, rv;
-    divqr_vect(ans, rv, t, q);
-    if (rv > halfQ)
-        return ans.Add(ubint(1));
-    return ans;
+    return ubint<limb_t>::Mul(p).DivideAndRound(q);
 }
 
 template <typename limb_t>
@@ -263,9 +569,11 @@ ubint<limb_t> ubint<limb_t>::DivideAndRound(const ubint& q) const {
     if ((m_MSB == halfQ.m_MSB) || ((m_MSB == q.m_MSB) && (m_value.back() < q.m_value.back())))
         return ubint(1);
     ubint ans, rv;
-    divqr_vect(ans, rv, *this, q);
+    DivRem<limb_t>(&ans.m_value, &rv.m_value, m_value, q.m_value);
+    ans.NormalizeLimbs();
+    rv.NormalizeLimbs();
     if (rv > halfQ)
-        return ans.Add(ubint(1));
+        ans.AddEq(ubint(1));
     return ans;
 }
 
@@ -277,9 +585,11 @@ ubint<limb_t> ubint<limb_t>::Mod(const ubint& modulus) const {
         return *this;
     if (modulus.m_MSB == 2 && modulus.m_value[0] == 2)
         return ubint(m_value[0] & 0x1);
-    ubint ans;
-    divr_vect(ans, *this, modulus);
-    return ans;
+    if (m_value.size() == 1)
+        return ubint(static_cast<limb_t>(m_value[0] % modulus.m_value[0]));
+    std::vector<limb_t> r;
+    DivRem<limb_t>(nullptr, &r, m_value, modulus.m_value);
+    return ubint(std::move(r));
 }
 
 template <typename limb_t>
@@ -294,33 +604,39 @@ ubint<limb_t>& ubint<limb_t>::ModEq(const ubint& modulus) {
         m_MSB = m_value[0];
         return *this;
     }
-    ubint ans;
-    divr_vect(ans, *this, modulus);
-    return *this = std::move(ans);
+    if (m_value.size() == 1) {
+        m_value[0] %= modulus.m_value[0];
+        m_MSB = lbcrypto::GetMSB(m_value[0]);
+        return *this;
+    }
+    if (m_value.capacity() > 2 * modulus.m_value.size()) {
+        std::vector<limb_t> r;
+        DivRem<limb_t>(nullptr, &r, m_value, modulus.m_value);
+        m_value = std::move(r);
+    } else {
+        DivRem<limb_t>(nullptr, &m_value, m_value, modulus.m_value);
+    }
+    NormalizeLimbs();
+    return *this;
 }
 
 template <typename limb_t>
 ubint<limb_t> ubint<limb_t>::ModAdd(const ubint& b, const ubint& modulus) const {
-    ubint bv(b);
-    if (bv >= modulus)
-        bv.ModEq(modulus);
-    ubint av(*this);
-    if (av >= modulus)
-        av.ModEq(modulus);
-    av = av.Add(bv);
-    if (av >= modulus)
-        return av.Sub(modulus);
-    return av;
+    ubint ans(*this);
+    ans.ModAddEq(b, modulus);
+    return ans;
 }
 
 template <typename limb_t>
 ubint<limb_t>& ubint<limb_t>::ModAddEq(const ubint& b, const ubint& modulus) {
-    ubint bv(b);
-    if (bv >= modulus)
-        bv.ModEq(modulus);
+    if (this == &modulus)
+        return *this = b.Mod(modulus);
     if (*this >= modulus)
         ubint<limb_t>::ModEq(modulus);
-    *this = bv.Add(*this);
+    if (b >= modulus)
+        ubint<limb_t>::AddEq(b.Mod(modulus));
+    else
+        ubint<limb_t>::AddEq(b);
     if (*this >= modulus)
         return ubint<limb_t>::SubEq(modulus);
     return *this;
@@ -328,15 +644,14 @@ ubint<limb_t>& ubint<limb_t>::ModAddEq(const ubint& b, const ubint& modulus) {
 
 template <typename limb_t>
 ubint<limb_t> ubint<limb_t>::ModAddFast(const ubint& b, const ubint& modulus) const {
-    ubint ans(b.Add(*this));
-    if (ans >= modulus)
-        return ans.Sub(modulus);
+    ubint ans(*this);
+    ans.ModAddFastEq(b, modulus);
     return ans;
 }
 
 template <typename limb_t>
 ubint<limb_t>& ubint<limb_t>::ModAddFastEq(const ubint& b, const ubint& modulus) {
-    *this = b.Add(*this);
+    ubint<limb_t>::AddEq(b);
     if (*this >= modulus)
         return ubint<limb_t>::SubEq(modulus);
     return *this;
@@ -344,40 +659,33 @@ ubint<limb_t>& ubint<limb_t>::ModAddFastEq(const ubint& b, const ubint& modulus)
 
 template <typename limb_t>
 ubint<limb_t> ubint<limb_t>::ModSub(const ubint& b, const ubint& modulus) const {
-    auto av(*this);
-    auto bv(b);
-    if (bv >= modulus)
-        bv.ModEq(modulus);
-    if (av >= modulus)
-        av.ModEq(modulus);
-    if (av < bv)
-        av = modulus.Add(av);
-    return av.Sub(bv);
+    ubint ans(*this);
+    ans.ModSubEq(b, modulus);
+    return ans;
 }
 
 template <typename limb_t>
 ubint<limb_t>& ubint<limb_t>::ModSubEq(const ubint& b, const ubint& modulus) {
-    auto bv(b);
-    if (bv >= modulus)
-        bv.ModEq(modulus);
+    if (this == &modulus)
+        return *this = ubint().ModSub(b, modulus);
     if (*this >= modulus)
         ubint<limb_t>::ModEq(modulus);
-    if (*this < bv)
-        *this = modulus.Add(*this);
-    return ubint<limb_t>::SubEq(bv);
+    if (b >= modulus)
+        return ubint<limb_t>::ModSubFastEq(b.Mod(modulus), modulus);
+    return ubint<limb_t>::ModSubFastEq(b, modulus);
 }
 
 template <typename limb_t>
-inline ubint<limb_t> ubint<limb_t>::ModSubFast(const ubint& b, const ubint& modulus) const {
-    if (*this < b)
-        return modulus.Add(*this).Sub(b);
-    return ubint<limb_t>::Sub(b);
+ubint<limb_t> ubint<limb_t>::ModSubFast(const ubint& b, const ubint& modulus) const {
+    ubint ans(*this);
+    ans.ModSubFastEq(b, modulus);
+    return ans;
 }
 
 template <typename limb_t>
-inline ubint<limb_t>& ubint<limb_t>::ModSubFastEq(const ubint& b, const ubint& modulus) {
+ubint<limb_t>& ubint<limb_t>::ModSubFastEq(const ubint& b, const ubint& modulus) {
     if (*this < b)
-        return *this = std::move(modulus.Add(*this).Sub(b));
+        ubint<limb_t>::AddEq(modulus);
     return ubint<limb_t>::SubEq(b);
 }
 
@@ -389,41 +697,44 @@ ubint<limb_t> ubint<limb_t>::ModMulFast(const ubint& b, const ubint& modulus) co
         return *this;
     if (m_MSB == 1)
         return b;
+    std::vector<limb_t> r;
+    ModMulLimbs(r, m_value, b.m_value, modulus.m_value);
+    return ubint(std::move(r));
+}
 
-    const ubint* A = this;
-    auto aSize = m_value.size();
-    const ubint* B = &b;
-    auto bSize = b.m_value.size();
-    if (aSize < bSize) {
-        std::swap(A, B);
-        std::swap(aSize, bSize);
-    }
+template <typename limb_t>
+ubint<limb_t>& ubint<limb_t>::ModMulFastEq(const ubint& b, const ubint& modulus) {
+    if (m_MSB == 0 || b.m_MSB == 1)
+        return *this;
+    if (b.m_MSB == 0 || m_MSB == 1)
+        return *this = b;
+    ModMulLimbs(m_value, m_value, b.m_value, modulus.m_value);
+    NormalizeLimbs();
+    return *this;
+}
 
-    ubint ans;
-    for (size_t i = 0; i < bSize; ++i) {
-        std::vector<limb_t> c(i + aSize + 1);
-        Dlimb_t limbb = static_cast<Dlimb_t>(B->m_value[i]);
-        Dlimb_t ofl{0};
-        for (size_t j = 0; j < aSize; ++j, ofl >>= m_limbBitLength)
-            c[i + j] = static_cast<limb_t>(ofl += limbb * A->m_value[j]);
-        c[i + aSize] = static_cast<limb_t>(ofl);
+template <typename limb_t>
+ubint<limb_t> ubint<limb_t>::ModMulFast(const ubint& b, const ubint& modulus, const ubint& mu) const {
+    std::vector<limb_t> r;
+    ModMulLimbs(r, m_value, b.m_value, modulus.m_value);
+    return ubint(std::move(r));
+}
 
-        ans = std::move(ans.Add(ubint(std::move(c))));
-    }
-    if (ans >= modulus)
-        return ans.Mod(modulus);
-    return ans;
+template <typename limb_t>
+ubint<limb_t>& ubint<limb_t>::ModMulFastEq(const ubint& b, const ubint& modulus, const ubint& mu) {
+    ModMulLimbs(m_value, m_value, b.m_value, modulus.m_value);
+    NormalizeLimbs();
+    return *this;
 }
 
 // Extended Euclid algorithm used to find the multiplicative inverse
 template <typename limb_t>
 ubint<limb_t> ubint<limb_t>::ModInverse(const ubint& modulus) const {
-    if (m_MSB == 0)
-        OPENFHE_THROW("Zero has no inverse");
-
     ubint second(*this);
     if (second >= modulus)
-        second = second.Mod(modulus);
+        second.ModEq(modulus);
+    if (second.m_MSB == 0)
+        OPENFHE_THROW("Zero has no inverse");
     if (second.m_MSB == 1)
         return second;
 
@@ -431,54 +742,49 @@ ubint<limb_t> ubint<limb_t>::ModInverse(const ubint& modulus) const {
     ubint first(modulus);
     std::vector<ubint> quotient;
     quotient.reserve(8);  // TODO
-
-    ubint q, mod_back;
-    divqr_vect(q, mod_back, first, second);
-    quotient.emplace_back(std::move(q));
-
-    if (mod_back.m_MSB == 0) {
-        std::string msg = ubint<limb_t>::ToString() + " does not have a ModInverse using " + modulus.ToString();
-        OPENFHE_THROW(msg);
-    }
-
-    // max number of iterations should be < 2^k where k == min(bitsize(inputs))
-    // TODO: consider breaking out of the loop if this limit exceeded.
-    //       loop counter would need to be a ubint.
-    while (mod_back.m_MSB != 1) {
-        first = second;
-        second = mod_back;
-
+    while (true) {
         ubint q;
-        divqr_vect(q, mod_back, first, second);
+        DivRem<limb_t>(&q.m_value, &first.m_value, first.m_value, second.m_value);
+        q.NormalizeLimbs();
+        first.NormalizeLimbs();
         quotient.emplace_back(std::move(q));
+        if (first.m_MSB == 0) {
+            std::string msg = ubint<limb_t>::ToString() + " does not have a ModInverse using " + modulus.ToString();
+            OPENFHE_THROW(msg);
+        }
+        if (first.m_MSB == 1)
+            break;
+        std::swap(first, second);
     }
 
     // SOUTH ALGORITHM
     first = ubint();
     second = ubint(1);
     for (auto it = quotient.rbegin(); it != quotient.rend(); ++it) {
-        mod_back = *it * second + first;
-        first = second;
-        second = mod_back;
+        ubint mod_back(it->Mul(second));
+        mod_back.AddEq(first);
+        first = std::move(second);
+        second = std::move(mod_back);
     }
     if (quotient.size() & 0x1)
-        return modulus - mod_back;
-    return mod_back;
+        return modulus - second;
+    return second;
 }
 
 // Modular Exponentiation using Square and Multiply Algorithm
 // reference:http://guan.cse.nsysu.edu.tw/note/expn.pdf
 template <typename limb_t>
 ubint<limb_t> ubint<limb_t>::ModExp(const ubint& b, const ubint& modulus) const {
+    static constexpr uint32_t mask{m_limbBitLength - 1};
     ubint t(this->Mod(modulus));
-    ubint p(b);
+    if (modulus.m_MSB == 1)
+        return ubint();
     ubint r(1);
-    if (p.m_value[0] & 0x1)
-        r = r.ModMulFast(t, modulus);
-    while ((p >>= 1).m_MSB) {
-        t = t.ModMulFast(t, modulus);
-        if (p.m_value[0] & 0x1)
-            r = r.ModMulFast(t, modulus);
+    for (uint32_t i = 0; i < b.m_MSB; ++i) {
+        if (i > 0)
+            t.ModMulFastEq(t, modulus);
+        if ((b.m_value[i >> m_log2LimbBitLength] >> (i & mask)) & 0x1)
+            r.ModMulFastEq(t, modulus);
     }
     return r;
 }
@@ -488,85 +794,73 @@ ubint<limb_t> ubint<limb_t>::LShift(uint16_t shift) const {
     static constexpr uint16_t mask{m_limbBitLength - 1};
     if (m_MSB == 0)
         return ubint();
-    auto ans(*this);
-    ans.m_MSB += shift;
-    size_t shiftByLimb{static_cast<size_t>(shift) >> m_log2LimbBitLength};
-    shift &= mask;
-    if (shift) {
-        Dlimb_t ofl{0};
-        for (auto& v : ans.m_value) {
-            ofl |= static_cast<Dlimb_t>(v) << shift;
-            v = static_cast<limb_t>(ofl);
-            ofl >>= m_limbBitLength;
+    const uint32_t lshift{static_cast<uint32_t>(shift & mask)};
+    const size_t size{m_value.size()};
+    const size_t newSize{MSBToLimbs(m_MSB + shift)};
+    if (newSize == size) {
+        ubint ans(*this);
+        if (lshift) {
+            LShiftLimbs(ans.m_value.data(), ans.m_value.data(), size, lshift);
+            ans.m_MSB += shift;
         }
-        if (ofl)
-            ans.m_value.push_back(static_cast<limb_t>(ofl));
+        return ans;
     }
-    if (shiftByLimb) {
-        size_t j = ans.m_value.size();
-        size_t i = j + shiftByLimb;
-        ans.m_value.resize(i);
-        while (i > 0)
-            ans.m_value[--i] = (j > 0) ? ans.m_value[--j] : 0;
+    const size_t shiftByLimb{static_cast<size_t>(shift) >> m_log2LimbBitLength};
+    std::vector<limb_t> r(newSize);
+    limb_t* out{r.data() + shiftByLimb};
+    if (lshift) {
+        const limb_t top{LShiftLimbs(out, m_value.data(), size, lshift)};
+        if (size + shiftByLimb < newSize)
+            out[size] = top;
+    } else {
+        std::copy(m_value.begin(), m_value.end(), out);
     }
-    return ans;
+    return ubint(std::move(r));
 }
 
 template <typename limb_t>
 ubint<limb_t>& ubint<limb_t>::LShiftEq(uint16_t shift) {
     static constexpr uint16_t mask{m_limbBitLength - 1};
-    if (m_MSB == 0)
+    if (m_MSB == 0 || shift == 0)
         return *this;
-    m_MSB += shift;
-    size_t shiftByLimb{static_cast<size_t>(shift) >> m_log2LimbBitLength};
-    shift &= mask;
-    if (shift) {
-        Dlimb_t ofl{0};
-        for (auto& v : m_value) {
-            ofl |= static_cast<Dlimb_t>(v) << shift;
-            v = static_cast<limb_t>(ofl);
-            ofl >>= m_limbBitLength;
-        }
-        if (ofl)
-            m_value.push_back(static_cast<limb_t>(ofl));
+    const size_t shiftByLimb{static_cast<size_t>(shift) >> m_log2LimbBitLength};
+    const uint32_t lshift{static_cast<uint32_t>(shift & mask)};
+    if (shiftByLimb)
+        m_value.reserve(MSBToLimbs(m_MSB + shift));
+    if (lshift) {
+        const limb_t top{LShiftLimbs(m_value.data(), m_value.data(), m_value.size(), lshift)};
+        if (top)
+            m_value.push_back(top);
     }
     if (shiftByLimb) {
-        size_t j = m_value.size();
-        size_t i = j + shiftByLimb;
-        m_value.resize(i);
-        while (i > 0)
-            m_value[--i] = (j > 0) ? m_value[--j] : 0;
+        const size_t size{m_value.size()};
+        m_value.resize(size + shiftByLimb);
+        std::copy_backward(m_value.begin(), m_value.begin() + size, m_value.end());
+        std::fill_n(m_value.begin(), shiftByLimb, static_cast<limb_t>(0));
     }
+    m_MSB += shift;
     return *this;
 }
 
-/**Right Shift is done by splitting the number of shifts into
- *1. Multiple of the bit length of limb data type.
- *  Shifting is done by the shifting the limb type numbers in the array to
- *the right.
- *2. Shifts between 1 to bit length of limb data type.
- *   Shifting is done by using bit shift operations and carry over propagation.
- */
 template <typename limb_t>
 ubint<limb_t> ubint<limb_t>::RShift(uint16_t shift) const {
     static constexpr uint16_t mask{m_limbBitLength - 1};
     if (m_MSB <= shift)
-        return ubint(0);
-    ubint ans(*this);
-    ans.m_MSB -= shift;
-    size_t shiftByLimb{static_cast<size_t>(shift) >> m_log2LimbBitLength};
-    shift &= mask;
-    Dlimb_t tmp{ans.m_value[shiftByLimb++] >> shift};
-    uint32_t lshift{m_limbBitLength - shift};
-    size_t size{ans.m_value.size() - shiftByLimb};
-    for (size_t i = 0; i < size; ++i, tmp >>= m_limbBitLength) {
-        tmp |= static_cast<Dlimb_t>(ans.m_value[i + shiftByLimb]) << lshift;
-        ans.m_value[i] = static_cast<limb_t>(tmp);
+        return ubint();
+    const size_t shiftByLimb{static_cast<size_t>(shift) >> m_log2LimbBitLength};
+    if (shiftByLimb == 0) {
+        ubint ans(*this);
+        if (shift) {
+            RShiftLimbs(ans.m_value.data(), ans.m_value.data(), ans.m_value.size(), shift);
+            ans.m_MSB -= shift;
+            ans.m_value.resize(MSBToLimbs(ans.m_MSB));
+        }
+        return ans;
     }
-    ans.m_value.resize(size);
-    if (tmp)
-        ans.m_value.push_back(static_cast<limb_t>(tmp));
-    return ans;
+    const size_t size{m_value.size() - shiftByLimb};
+    std::vector<limb_t> r(size);
+    RShiftLimbs(r.data(), m_value.data() + shiftByLimb, size, shift & mask);
+    return ubint(std::move(r));
 }
 
 template <typename limb_t>
@@ -578,19 +872,12 @@ ubint<limb_t>& ubint<limb_t>::RShiftEq(uint16_t shift) {
         m_value[0] = 0;
         return *this;
     }
+    if (shift == 0)
+        return *this;
+    const size_t shiftByLimb{static_cast<size_t>(shift) >> m_log2LimbBitLength};
+    RShiftLimbs(m_value.data(), m_value.data() + shiftByLimb, m_value.size() - shiftByLimb, shift & mask);
     m_MSB -= shift;
-    size_t shiftByLimb{static_cast<size_t>(shift) >> m_log2LimbBitLength};
-    shift &= mask;
-    Dlimb_t tmp{m_value[shiftByLimb++] >> shift};
-    uint32_t lshift{m_limbBitLength - shift};
-    size_t size{m_value.size() - shiftByLimb};
-    for (size_t i = 0; i < size; ++i, tmp >>= m_limbBitLength) {
-        tmp |= static_cast<Dlimb_t>(m_value[i + shiftByLimb]) << lshift;
-        m_value[i] = static_cast<limb_t>(tmp);
-    }
-    m_value.resize(size);
-    if (tmp)
-        m_value.push_back(static_cast<limb_t>(tmp));
+    m_value.resize(MSBToLimbs(m_MSB));
     return *this;
 }
 
@@ -608,20 +895,25 @@ float ubint<limb_t>::ConvertToFloat() const {
 
 template <typename limb_t>
 double ubint<limb_t>::ConvertToDouble() const {
-    double ans{-1.0};
-    try {
-        // ans = std::stod(this->ToString());
-        uint32_t ceilInt = MSBToLimbs(m_MSB);
-        double factor = std::pow(2, m_limbBitLength);
-        double power = 1.0;
-
-        ans = 0.0;
-        for (uint32_t i = 0; i < ceilInt; ++i, power *= factor)
-            ans += power * m_value[i];
-    } catch (const std::exception& e) {
-        OPENFHE_THROW("ConvertToDouble() parse error converting to double");
-    }
-    return ans;
+    static constexpr uint32_t mask{m_limbBitLength - 1};
+    if (m_MSB <= 64)
+        return static_cast<double>(ConvertToInt<uint64_t>());
+    if (m_MSB > static_cast<uint32_t>(std::numeric_limits<double>::max_exponent))
+        return std::numeric_limits<double>::infinity();
+    const uint32_t shift{m_MSB - 63};
+    const uint32_t r{shift & mask};
+    uint32_t i{shift >> m_log2LimbBitLength};
+    uint64_t sticky{(m_value[i] & ((limb_t{1} << r) - 1)) != 0};
+    for (uint32_t j = 0; j < i; ++j)
+        sticky |= (m_value[j] != 0);
+    uint64_t top{static_cast<uint64_t>(m_value[i] >> r)};
+    for (uint32_t bits = m_limbBitLength - r; bits < 63; bits += m_limbBitLength)
+        top |= static_cast<uint64_t>(m_value[++i]) << bits;
+    const uint64_t pattern{static_cast<uint64_t>(std::numeric_limits<double>::max_exponent - 1 + shift)
+                           << (std::numeric_limits<double>::digits - 1)};
+    double twoToShift;
+    std::memcpy(&twoToShift, &pattern, sizeof(twoToShift));
+    return static_cast<double>(static_cast<int64_t>(top | sticky)) * twoToShift;
 }
 
 // TODO
@@ -657,329 +949,71 @@ ubint<limb_t> ubint<limb_t>::FromBinaryString(const std::string& vin) {
     return value;
 }
 
-// TODO: * i to << i
 template <typename limb_t>
 uint32_t ubint<limb_t>::GetDigitAtIndexForBase(uint32_t index, uint32_t base) const {
-    uint32_t DigitLen = lbcrypto::GetMSB(base - 1);
-    uint32_t digit = 0;
-    uint32_t newIndex = 1 + (index - 1) * DigitLen;
-    for (uint32_t i = 1; i < base; i <<= 1) {
-        digit += GetBitAtIndex(newIndex++) * i;
-    }
-    return digit;
+    static constexpr uint32_t mask{m_limbBitLength - 1};
+    const uint32_t digitLen{lbcrypto::GetMSB(base - 1)};
+    const uint64_t pos{static_cast<uint64_t>(index - 1) * digitLen};
+    if (pos >= m_MSB)
+        return 0;
+    const size_t limb{static_cast<size_t>(pos >> m_log2LimbBitLength)};
+    Dlimb_t window{m_value[limb]};
+    if (limb + 1 < m_value.size())
+        window |= static_cast<Dlimb_t>(m_value[limb + 1]) << m_limbBitLength;
+    return static_cast<uint32_t>((window >> (pos & mask)) & ((static_cast<Dlimb_t>(1) << digitLen) - 1));
 }
 
 template <typename limb_t>
 const std::string ubint<limb_t>::ToString() const {
-    std::vector<uint8_t> val{0};
-    val.reserve(m_MSB >> 1);
-    for (uint32_t i = m_MSB; i > 0; --i) {
-        auto ofl = GetBitAtIndex(i);  // TODO: needlessly expensive here
-        for (auto& a : val) {
-            a = (a << 1) + ofl;
-            if ((ofl = (a > 9)))
-                a -= 10;
-        }
-        if (ofl)
-            val.push_back(1);
+    static constexpr uint32_t digits{std::numeric_limits<limb_t>::digits10};
+    limb_t chunk{1};
+    for (uint32_t i = 0; i < digits; ++i)
+        chunk *= 10;
+
+    std::vector<limb_t> v(m_value);
+    size_t size{v.size()};
+    std::string val;
+    val.reserve((m_MSB >> 1) + 1);
+    bool more{true};
+    while (more) {
+        limb_t rem{DivRemByLimb(v.data(), v.data(), size, chunk)};
+        size = TrimLimbs(v.data(), size);
+        more = v[size - 1] != 0;
+        for (uint32_t i = 0; i < digits && (more || rem != 0 || i == 0); ++i, rem /= 10)
+            val.push_back(static_cast<char>('0' + rem % 10));
     }
-    for (auto& a : val)
-        a += '0';
     return std::string(val.rbegin(), val.rend());
 }
 
-/* q[0], r[0], u[0], and v[0] contain the LEAST significant words.
- (The sequence is in little-endian order).
-
- This is a fairly precise implementation of Knuth's Algorithm D, for a
- binary computer with base b = 2**(32|64). The caller supplies:
- 1. Space q for the quotient, m - n + 1 words (at least one).
- 2. Space r for the remainder (optional), n words.
- 3. The dividend u, m words, m >= 1.
- 4. The divisor v, n words, n >= 2.
- The most significant digit of the divisor, v[n-1], must be nonzero.  The
- dividend u may have leading zeros; this just makes the algorithm take
- longer and makes the quotient contain more leading zeros.  A value of
- nullptr may be given for the address of the remainder to signify that the
- caller does not want the remainder.
- The program does not alter the input parameters u and v.
- The quotient and remainder returned may have leading zeros.  The
- function itself returns a value of 0 for success and 1 for invalid
- parameters (e.g., division by 0).
- For now, we must have m >= n.  Knuth's Algorithm D also requires
- that the dividend be at least as long as the divisor.  (In his terms,
- m >= 0 (unstated).  Therefore m+n >= n.) */
-
-template <typename limb_t>
-void ubint<limb_t>::divqr_vect(ubint& qin, ubint& rin, const ubint& uin, const ubint& vin) const noexcept {
-    auto& u = uin.m_value;
-    int m = u.size();
-    auto& v = vin.m_value;
-    int n = v.size();
-    auto& q = qin.m_value;
-    q.resize(m - n + 1);
-    auto& r = rin.m_value;
-    Dlimb_t ofl{0};
-
-    if (n == 1) {
-        for (int i = m - 1; i >= 0; --i) {
-            ofl = (ofl << m_limbBitLength) | u[i];
-            q[i] = static_cast<limb_t>(ofl / v[0]);
-            ofl %= v[0];
-        }
-        qin.NormalizeLimbs();
-
-        r.resize(1);
-        r[0] = static_cast<limb_t>(ofl);
-        rin.m_MSB = lbcrypto::GetMSB(r[0]);
-        return;
-    }
-
-    // Normalize by shifting v left just enough so that its high-order
-    // bit is set, and shift u left the same amount. We may have to append a
-    // high-order digit on the dividend; we do that unconditionally.
-
-    auto sl{m_limbBitLength - lbcrypto::GetMSB(v.back())};
-    std::vector<limb_t> vn(n);
-    ofl = 0;
-    for (int i = 0; i < n; ++i, ofl >>= m_limbBitLength) {
-        ofl |= static_cast<Dlimb_t>(v[i]) << sl;
-        vn[i] = static_cast<limb_t>(ofl);
-    }
-    std::vector<limb_t> un(m + 1);
-    ofl = 0;
-    for (int i = 0; i < m; ++i, ofl >>= m_limbBitLength) {
-        ofl |= static_cast<Dlimb_t>(u[i]) << sl;
-        un[i] = static_cast<limb_t>(ofl);
-    }
-    un[m] = static_cast<limb_t>(ofl);
-    Dlimb_t qhat, rhat, p;
-    for (int j = m - n; j >= 0; --j) {
-        ofl = (static_cast<Dlimb_t>(un[j + n]) << m_limbBitLength) | un[j + n - 1];
-        qhat = ofl / vn[n - 1];
-        rhat = ofl % vn[n - 1];
-        while ((qhat >> m_limbBitLength) || ((qhat * vn[n - 2]) > ((rhat << m_limbBitLength) | un[j + n - 2]))) {
-            qhat -= 1;
-            rhat += vn[n - 1];
-            if (rhat >> m_limbBitLength)
-                break;
-        }
-        SDlimb_t k{0}, t;
-        for (int i = 0; i < n; ++i) {
-            p = qhat * vn[i];
-            t = un[i + j] - k - (p & m_MaxLimb);
-            un[i + j] = static_cast<limb_t>(t);
-            k = (p >> m_limbBitLength) - (t >> m_limbBitLength);
-        }
-        t = un[j + n] - k;
-        un[j + n] = static_cast<limb_t>(t);
-        q[j] = qhat;
-        if (t < 0) {
-            q[j] -= 1;
-            k = 0;
-            for (int i = 0; i < n; ++i) {
-                t = static_cast<Dlimb_t>(un[i + j]) + vn[i] + k;
-                un[i + j] = static_cast<limb_t>(t);
-                k = t >> m_limbBitLength;
-            }
-            un[j + n] += k;
-        }
-    }
-    qin.NormalizeLimbs();
-
-    ofl = un[0] >> sl;
-    auto sr{m_limbBitLength - sl};
-    r.resize(n--);
-    for (int i = 0; i < n; ++i, ofl >>= m_limbBitLength) {
-        ofl |= static_cast<Dlimb_t>(un[i + 1]) << sr;
-        r[i] = static_cast<limb_t>(ofl);
-    }
-    r[n] = un[n] >> sl;
-    rin.NormalizeLimbs();
-}
-
-template <typename limb_t>
-void ubint<limb_t>::divq_vect(ubint& qin, const ubint& uin, const ubint& vin) const noexcept {
-    auto& u = uin.m_value;
-    int m = u.size();
-    auto& v = vin.m_value;
-    int n = v.size();
-    auto& q = qin.m_value;
-    q.resize(m - n + 1);
-    Dlimb_t ofl{0};
-
-    if (n == 1) {
-        for (int i = m - 1; i >= 0; --i) {
-            ofl = (ofl << m_limbBitLength) | u[i];
-            q[i] = static_cast<limb_t>(ofl / v[0]);
-            ofl %= v[0];
-        }
-        qin.NormalizeLimbs();
-        return;
-    }
-
-    auto sl{m_limbBitLength - lbcrypto::GetMSB(v.back())};
-    std::vector<limb_t> vn(n);
-    ofl = 0;
-    for (int i = 0; i < n; ++i, ofl >>= m_limbBitLength) {
-        ofl |= static_cast<Dlimb_t>(v[i]) << sl;
-        vn[i] = static_cast<limb_t>(ofl);
-    }
-    std::vector<limb_t> un(m + 1);
-    ofl = 0;
-    for (int i = 0; i < m; ++i, ofl >>= m_limbBitLength) {
-        ofl |= static_cast<Dlimb_t>(u[i]) << sl;
-        un[i] = static_cast<limb_t>(ofl);
-    }
-    un[m] = static_cast<limb_t>(ofl);
-    Dlimb_t qhat, rhat, p;
-    for (int j = m - n; j >= 0; --j) {
-        ofl = (static_cast<Dlimb_t>(un[j + n]) << m_limbBitLength) | un[j + n - 1];
-        qhat = ofl / vn[n - 1];
-        rhat = ofl % vn[n - 1];
-        while ((qhat >> m_limbBitLength) || ((qhat * vn[n - 2]) > ((rhat << m_limbBitLength) | un[j + n - 2]))) {
-            qhat -= 1;
-            rhat += vn[n - 1];
-            if (rhat >> m_limbBitLength)
-                break;
-        }
-        SDlimb_t k{0}, t;
-        for (int i = 0; i < n; ++i) {
-            p = qhat * vn[i];
-            t = un[i + j] - k - (p & m_MaxLimb);
-            un[i + j] = static_cast<limb_t>(t);
-            k = (p >> m_limbBitLength) - (t >> m_limbBitLength);
-        }
-        t = un[j + n] - k;
-        un[j + n] = static_cast<limb_t>(t);
-        q[j] = qhat;
-        if (t < 0) {
-            q[j] -= 1;
-            k = 0;
-            for (int i = 0; i < n; ++i) {
-                t = static_cast<Dlimb_t>(un[i + j]) + vn[i] + k;
-                un[i + j] = static_cast<limb_t>(t);
-                k = t >> m_limbBitLength;
-            }
-            un[j + n] += k;
-        }
-    }
-    qin.NormalizeLimbs();
-}
-
-template <typename limb_t>
-void ubint<limb_t>::divr_vect(ubint& rin, const ubint& uin, const ubint& vin) const noexcept {
-    auto& u = uin.m_value;
-    int m = u.size();
-    auto& v = vin.m_value;
-    int n = v.size();
-    auto& r = rin.m_value;
-    Dlimb_t ofl{0};
-
-    if (n == 1) {
-        std::vector<limb_t> q(m - n + 1);
-        for (int i = m - 1; i >= 0; --i) {
-            ofl = (ofl << m_limbBitLength) | u[i];
-            q[i] = static_cast<limb_t>(ofl / v[0]);
-            ofl %= v[0];
-        }
-        r[0] = static_cast<limb_t>(ofl);
-        rin.m_MSB = lbcrypto::GetMSB(r[0]);
-        return;
-    }
-
-    auto sl{m_limbBitLength - lbcrypto::GetMSB(v.back())};
-    std::vector<limb_t> vn(n);
-    ofl = 0;
-    for (int i = 0; i < n; ++i, ofl >>= m_limbBitLength) {
-        ofl |= static_cast<Dlimb_t>(v[i]) << sl;
-        vn[i] = static_cast<limb_t>(ofl);
-    }
-    std::vector<limb_t> un(m + 1);
-    ofl = 0;
-    for (int i = 0; i < m; ++i, ofl >>= m_limbBitLength) {
-        ofl |= static_cast<Dlimb_t>(u[i]) << sl;
-        un[i] = static_cast<limb_t>(ofl);
-    }
-    un[m] = static_cast<limb_t>(ofl);
-    Dlimb_t qhat, rhat, p;
-    for (int j = m - n; j >= 0; --j) {
-        ofl = (static_cast<Dlimb_t>(un[j + n]) << m_limbBitLength) | un[j + n - 1];
-        qhat = ofl / vn[n - 1];
-        rhat = ofl % vn[n - 1];
-        while ((qhat >> m_limbBitLength) || ((qhat * vn[n - 2]) > ((rhat << m_limbBitLength) | un[j + n - 2]))) {
-            qhat -= 1;
-            rhat += vn[n - 1];
-            if (rhat >> m_limbBitLength)
-                break;
-        }
-        SDlimb_t k{0}, t;
-        for (int i = 0; i < n; ++i) {
-            p = qhat * vn[i];
-            t = un[i + j] - k - (p & m_MaxLimb);
-            un[i + j] = static_cast<limb_t>(t);
-            k = (p >> m_limbBitLength) - (t >> m_limbBitLength);
-        }
-        t = un[j + n] - k;
-        un[j + n] = static_cast<limb_t>(t);
-        if (t < 0) {
-            k = 0;
-            for (int i = 0; i < n; ++i) {
-                t = static_cast<Dlimb_t>(un[i + j]) + vn[i] + k;
-                un[i + j] = static_cast<limb_t>(t);
-                k = t >> m_limbBitLength;
-            }
-            un[j + n] += k;
-        }
-    }
-
-    r.resize(n--);
-    ofl = un[0] >> sl;
-    auto sr{m_limbBitLength - sl};
-    for (int i = 0; i < n; ++i, ofl >>= m_limbBitLength) {
-        ofl |= static_cast<Dlimb_t>(un[i + 1]) << sr;
-        r[i] = static_cast<limb_t>(ofl);
-    }
-    r[n] = un[n] >> sl;
-    rin.NormalizeLimbs();
-}
-
 // Initializes the vector of limbs from the string equivalent of ubint
-// Algorithm used is repeated division by 2
-// Reference:http://pctechtips.org/convert-from-decimal-to-binary-with-recursion-in-java/
 template <typename limb_t>
 void ubint<limb_t>::SetValue(const std::string& vin) {
-    std::string v{vin};
-    // v.erase(0, v.find_first_not_of(' '));
-    v.erase(0, v.find_first_not_of('0'));
-    if (v.size() == 0)
-        v = "0";
-
-    size_t arrSize = v.length() - 1;
-    for (size_t i = 0; i <= arrSize; ++i)
-        v[i] -= '0';
+    static constexpr uint32_t digits{std::numeric_limits<limb_t>::digits10};
+    const size_t start{std::min(vin.find_first_not_of('0'), vin.size())};
+    const size_t len{vin.size() - start};
 
     m_value.clear();
-    //    m_value.reserve(MSBToLimbs(arrSize << 2));
-    uint32_t cnt{0};
-    limb_t val{0};
-    size_t zptr{0};
-    while (zptr <= arrSize) {
-        val |= static_cast<limb_t>(v[arrSize] & 0x1) << cnt++;
-        for (size_t i = zptr; i < arrSize; ++i) {
-            v[i + 1] += (v[i] & 0x1) * 10;
-            v[i] >>= 1;
+    // a decimal digit is less than 3.33 bits
+    m_value.reserve(MSBToLimbs(static_cast<uint32_t>((len * 10 + 2) / 3)));
+    m_value.push_back(0);
+    for (size_t i = start; i < vin.size();) {
+        const size_t take{std::min<size_t>(digits, vin.size() - i)};
+        limb_t chunk{0};
+        limb_t scale{1};
+        for (size_t k = 0; k < take; ++k, ++i) {
+            chunk = static_cast<limb_t>(chunk * 10 + static_cast<limb_t>(vin[i] - '0'));
+            scale *= 10;
         }
-        v[arrSize] >>= 1;
-        if (v[zptr] == 0)
-            zptr++;
-
-        if ((cnt == m_limbBitLength) || (zptr > arrSize)) {
-            m_value.push_back(val);
-            cnt = val = 0;
+        Dlimb_t ofl{chunk};
+        for (auto& limb : m_value) {
+            ofl += static_cast<Dlimb_t>(limb) * scale;
+            limb = static_cast<limb_t>(ofl);
+            ofl >>= m_limbBitLength;
         }
+        if (ofl)
+            m_value.push_back(static_cast<limb_t>(ofl));
     }
-    ubint<limb_t>::NormalizeLimbs();
+    NormalizeLimbs();
 }
 
 template <typename limb_t>

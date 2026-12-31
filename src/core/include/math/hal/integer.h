@@ -628,15 +628,6 @@ class BigIntegerInterface {
     uint32_t GetMSB() const;
 
     /**
-     * Get the number of digits using a specific base - support for arbitrary base
-     * may be needed.
-     *
-     * @param base is the base with which to determine length in.
-     * @return the length of the representation in a specific base.
-     */
-    uint32_t GetLengthForBase(uint32_t base) const;
-
-    /**
      * Get the digit at a specific index using a specific base - support for arbitrary base
      * may be needed. Example: for number 83, index 2 and base 4 we have:
      *

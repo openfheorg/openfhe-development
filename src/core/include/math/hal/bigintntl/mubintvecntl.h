@@ -182,7 +182,6 @@ class myVecP : public NTL::Vec<myT>,
     }
 
     void SwitchModulus(const myT& newModulus);
-    void LazySwitchModulus(const myT& newModulus);
 
     myVecP& MultAccEqNoCheck(const myVecP& a, const myVecP& b) {
         OPENFHE_THROW("Not implemented for backend 6");
@@ -282,6 +281,13 @@ class myVecP : public NTL::Vec<myT>,
      * @return is the result of the modulus operation on current vector.
      */
     myVecP& ModEq(const myT& b);
+
+    /**
+     * Reduces every entry modulo the vector's own modulus.
+     *
+     * @return is the reduced vector.
+     */
+    myVecP& ModReduceEq();
 
     /**
      * Scalar-to-vector modulus addition operation.

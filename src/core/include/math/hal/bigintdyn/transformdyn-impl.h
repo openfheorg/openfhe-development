@@ -69,7 +69,7 @@ void NumberTheoreticTransformDyn<VecType>::ForwardTransformIterative(const VecTy
         (*result)[i] = element[ReverseBits(i, msb)];
     }
 
-    IntType omega, omegaFactor, oddVal, evenVal;
+    IntType omegaFactor;
     uint32_t logm, i, j, indexEven, indexOdd;
 
     uint32_t logn = GetMSB64(n - 1);
@@ -82,26 +82,14 @@ void NumberTheoreticTransformDyn<VecType>::ForwardTransformIterative(const VecTy
 
         for (j = 0; j < n; j = j + (1 << logm)) {
             for (i = 0; i < (uint32_t)(1 << (logm - 1)); i++) {
-                omega = rootOfUnityTable[indexes[i]];
                 indexEven = j + i;
                 indexOdd = indexEven + (1 << (logm - 1));
-                oddVal = (*result)[indexOdd];
+                omegaFactor = (*result)[indexOdd];
+                omegaFactor.ModMulEq(rootOfUnityTable[indexes[i]], modulus, mu);
 
-                omegaFactor = omega.ModMul(oddVal, modulus, mu);
-                evenVal = (*result)[indexEven];
-                oddVal = evenVal;
-                oddVal += omegaFactor;
-                if (oddVal >= modulus) {
-                    oddVal -= modulus;
-                }
-
-                if (evenVal < omegaFactor) {
-                    evenVal += modulus;
-                }
-                evenVal -= omegaFactor;
-
-                (*result)[indexEven] = oddVal;
-                (*result)[indexOdd] = evenVal;
+                (*result)[indexOdd] = (*result)[indexEven];
+                (*result)[indexOdd].ModSubFastEq(omegaFactor, modulus);
+                (*result)[indexEven].ModAddFastEq(omegaFactor, modulus);
             }
         }
     }
@@ -133,7 +121,7 @@ void NumberTheoreticTransformDyn<VecType>::ForwardTransformToBitReverseInPlace(c
     IntType mu = modulus.ComputeMu();
 
     uint32_t i, m, j1, j2, indexOmega, indexLo, indexHi;
-    IntType omega, omegaFactor, loVal, hiVal, zero(0);
+    IntType omegaFactor;
 
     uint32_t t = (n >> 1);
     uint32_t logt1 = GetMSB64(t);
@@ -142,25 +130,15 @@ void NumberTheoreticTransformDyn<VecType>::ForwardTransformToBitReverseInPlace(c
             j1 = i << logt1;
             j2 = j1 + t;
             indexOmega = m + i;
-            omega = rootOfUnityTable[indexOmega];
+            const IntType& omega = rootOfUnityTable[indexOmega];
             for (indexLo = j1; indexLo < j2; ++indexLo) {
                 indexHi = indexLo + t;
-                loVal = (*element)[indexLo];
                 omegaFactor = (*element)[indexHi];
                 omegaFactor.ModMulFastEq(omega, modulus, mu);
 
-                hiVal = loVal + omegaFactor;
-                if (hiVal >= modulus) {
-                    hiVal -= modulus;
-                }
-
-                if (loVal < omegaFactor) {
-                    loVal += modulus;
-                }
-                loVal -= omegaFactor;
-
-                (*element)[indexLo] = hiVal;
-                (*element)[indexHi] = loVal;
+                (*element)[indexHi] = (*element)[indexLo];
+                (*element)[indexHi].ModSubFastEq(omegaFactor, modulus);
+                (*element)[indexLo].ModAddFastEq(omegaFactor, modulus);
             }
         }
         t >>= 1;
@@ -183,7 +161,7 @@ void NumberTheoreticTransformDyn<VecType>::ForwardTransformToBitReverse(const Ve
     result->SetModulus(modulus);
 
     uint32_t i, m, j1, j2, indexOmega, indexLo, indexHi;
-    IntType omega, omegaFactor, loVal, hiVal, zero(0);
+    IntType omegaFactor, zero(0);
 
     for (i = 0; i < n; ++i) {
         (*result)[i] = element[i];
@@ -196,139 +174,21 @@ void NumberTheoreticTransformDyn<VecType>::ForwardTransformToBitReverse(const Ve
             j1 = i << logt1;
             j2 = j1 + t;
             indexOmega = m + i;
-            omega = rootOfUnityTable[indexOmega];
+            const IntType& omega = rootOfUnityTable[indexOmega];
             for (indexLo = j1; indexLo < j2; ++indexLo) {
                 indexHi = indexLo + t;
-                loVal = (*result)[indexLo];
                 omegaFactor = (*result)[indexHi];
+                (*result)[indexHi] = (*result)[indexLo];
                 if (omegaFactor != zero) {
                     omegaFactor.ModMulFastEq(omega, modulus, mu);
 
-                    hiVal = loVal + omegaFactor;
-                    if (hiVal >= modulus) {
-                        hiVal -= modulus;
-                    }
-
-                    if (loVal < omegaFactor) {
-                        loVal += modulus;
-                    }
-                    loVal -= omegaFactor;
-
-                    (*result)[indexLo] = hiVal;
-                    (*result)[indexHi] = loVal;
-                } else {
-                    (*result)[indexHi] = loVal;
+                    (*result)[indexHi].ModSubFastEq(omegaFactor, modulus);
+                    (*result)[indexLo].ModAddFastEq(omegaFactor, modulus);
                 }
             }
         }
         t >>= 1;
         logt1--;
-    }
-    return;
-}
-
-template <typename VecType>
-void NumberTheoreticTransformDyn<VecType>::ForwardTransformToBitReverseInPlace(const VecType& rootOfUnityTable,
-                                                                               const VecType& preconRootOfUnityTable,
-                                                                               VecType* element) {
-    uint32_t n = element->GetLength();
-    IntType modulus = element->GetModulus();
-
-    uint32_t indexOmega, indexHi;
-    IntType preconOmega;
-    IntType omega, omegaFactor, loVal, hiVal, zero(0);
-
-    uint32_t t = (n >> 1);
-    uint32_t logt1 = GetMSB64(t);
-    for (uint32_t m = 1; m < n; m <<= 1, t >>= 1, --logt1) {
-        uint32_t j1, j2;
-        for (uint32_t i = 0; i < m; ++i) {
-            j1 = i << logt1;
-            j2 = j1 + t;
-            indexOmega = m + i;
-            omega = rootOfUnityTable[indexOmega];
-            preconOmega = preconRootOfUnityTable[indexOmega];
-            for (uint32_t indexLo = j1; indexLo < j2; ++indexLo) {
-                indexHi = indexLo + t;
-                loVal = (*element)[indexLo];
-                omegaFactor = (*element)[indexHi];
-                omegaFactor.ModMulFastConstEq(omega, modulus, preconOmega);
-
-                hiVal = loVal + omegaFactor;
-                if (hiVal >= modulus) {
-                    hiVal -= modulus;
-                }
-
-                if (loVal < omegaFactor) {
-                    loVal += modulus;
-                }
-                loVal -= omegaFactor;
-
-                (*element)[indexLo] = hiVal;
-                (*element)[indexHi] = loVal;
-            }
-        }
-    }
-    return;
-}
-
-template <typename VecType>
-void NumberTheoreticTransformDyn<VecType>::ForwardTransformToBitReverse(const VecType& element,
-                                                                        const VecType& rootOfUnityTable,
-                                                                        const VecType& preconRootOfUnityTable,
-                                                                        VecType* result) {
-    uint32_t n = element.GetLength();
-
-    if (result->GetLength() != n) {
-        OPENFHE_THROW("size of input element and size of output element not of same size");
-    }
-
-    IntType modulus = element.GetModulus();
-
-    result->SetModulus(modulus);
-
-    for (uint32_t i = 0; i < n; ++i) {
-        (*result)[i] = element[i];
-    }
-
-    uint32_t indexOmega, indexHi;
-    IntType preconOmega;
-    IntType omega, omegaFactor, loVal, hiVal, zero(0);
-
-    uint32_t t = (n >> 1);
-    uint32_t logt1 = GetMSB64(t);
-    for (uint32_t m = 1; m < n; m <<= 1, t >>= 1, --logt1) {
-        uint32_t j1, j2;
-        for (uint32_t i = 0; i < m; ++i) {
-            j1 = i << logt1;
-            j2 = j1 + t;
-            indexOmega = m + i;
-            omega = rootOfUnityTable[indexOmega];
-            preconOmega = preconRootOfUnityTable[indexOmega];
-            for (uint32_t indexLo = j1; indexLo < j2; ++indexLo) {
-                indexHi = indexLo + t;
-                loVal = (*result)[indexLo];
-                omegaFactor = (*result)[indexHi];
-                if (omegaFactor != zero) {
-                    omegaFactor.ModMulFastConstEq(omega, modulus, preconOmega);
-
-                    hiVal = loVal + omegaFactor;
-                    if (hiVal >= modulus) {
-                        hiVal -= modulus;
-                    }
-
-                    if (loVal < omegaFactor) {
-                        loVal += modulus;
-                    }
-                    loVal -= omegaFactor;
-
-                    (*result)[indexLo] = hiVal;
-                    (*result)[indexHi] = loVal;
-                } else {
-                    (*result)[indexHi] = loVal;
-                }
-            }
-        }
     }
     return;
 }
@@ -341,7 +201,7 @@ void NumberTheoreticTransformDyn<VecType>::InverseTransformFromBitReverseInPlace
     IntType modulus = element->GetModulus();
     IntType mu = modulus.ComputeMu();
 
-    IntType loVal, hiVal, omega, omegaFactor;
+    IntType hiVal;
     uint32_t i, m, j1, j2, indexOmega, indexLo, indexHi;
 
     uint32_t t = 1;
@@ -351,30 +211,16 @@ void NumberTheoreticTransformDyn<VecType>::InverseTransformFromBitReverseInPlace
             j1 = i << logt1;
             j2 = j1 + t;
             indexOmega = m + i;
-            omega = rootOfUnityInverseTable[indexOmega];
+            const IntType& omega = rootOfUnityInverseTable[indexOmega];
 
             for (indexLo = j1; indexLo < j2; ++indexLo) {
                 indexHi = indexLo + t;
 
                 hiVal = (*element)[indexHi];
-                loVal = (*element)[indexLo];
-
-                omegaFactor = loVal;
-                if (omegaFactor < hiVal) {
-                    omegaFactor += modulus;
-                }
-
-                omegaFactor -= hiVal;
-
-                loVal += hiVal;
-                if (loVal >= modulus) {
-                    loVal -= modulus;
-                }
-
-                omegaFactor.ModMulFastEq(omega, modulus, mu);
-
-                (*element)[indexLo] = loVal;
-                (*element)[indexHi] = omegaFactor;
+                (*element)[indexHi] = (*element)[indexLo];
+                (*element)[indexHi].ModSubFastEq(hiVal, modulus);
+                (*element)[indexLo].ModAddFastEq(hiVal, modulus);
+                (*element)[indexHi].ModMulFastEq(omega, modulus, mu);
             }
         }
         t <<= 1;
@@ -404,81 +250,6 @@ void NumberTheoreticTransformDyn<VecType>::InverseTransformFromBitReverse(const 
         (*result)[i] = element[i];
     }
     InverseTransformFromBitReverseInPlace(rootOfUnityInverseTable, cycloOrderInv, result);
-}
-
-template <typename VecType>
-void NumberTheoreticTransformDyn<VecType>::InverseTransformFromBitReverseInPlace(
-        const VecType& rootOfUnityInverseTable, const VecType& preconRootOfUnityInverseTable,
-        const IntType& cycloOrderInv, const IntType& preconCycloOrderInv, VecType* element) {
-    uint32_t n = element->GetLength();
-
-    IntType modulus = element->GetModulus();
-
-    IntType loVal, hiVal, omega, omegaFactor;
-    IntType preconOmega;
-    uint32_t i, m, j1, j2, indexOmega, indexLo, indexHi;
-
-    uint32_t t = 1;
-    uint32_t logt1 = 1;
-    for (m = (n >> 1); m >= 1; m >>= 1) {
-        for (i = 0; i < m; ++i) {
-            j1 = i << logt1;
-            j2 = j1 + t;
-            indexOmega = m + i;
-            omega = rootOfUnityInverseTable[indexOmega];
-            preconOmega = preconRootOfUnityInverseTable[indexOmega];
-
-            for (indexLo = j1; indexLo < j2; ++indexLo) {
-                indexHi = indexLo + t;
-
-                hiVal = (*element)[indexHi];
-                loVal = (*element)[indexLo];
-
-                omegaFactor = loVal;
-                if (omegaFactor < hiVal) {
-                    omegaFactor += modulus;
-                }
-
-                omegaFactor -= hiVal;
-
-                loVal += hiVal;
-                if (loVal >= modulus) {
-                    loVal -= modulus;
-                }
-
-                omegaFactor.ModMulFastConstEq(omega, modulus, preconOmega);
-
-                (*element)[indexLo] = loVal;
-                (*element)[indexHi] = omegaFactor;
-            }
-        }
-        t <<= 1;
-        logt1++;
-    }
-
-    for (i = 0; i < n; i++) {
-        (*element)[i].ModMulFastConstEq(cycloOrderInv, modulus, preconCycloOrderInv);
-    }
-}
-
-template <typename VecType>
-void NumberTheoreticTransformDyn<VecType>::InverseTransformFromBitReverse(
-        const VecType& element, const VecType& rootOfUnityInverseTable, const VecType& preconRootOfUnityInverseTable,
-        const IntType& cycloOrderInv, const IntType& preconCycloOrderInv, VecType* result) {
-    uint32_t n = element.GetLength();
-    if (result->GetLength() != n) {
-        OPENFHE_THROW("size of input element and size of output element not of same size");
-    }
-
-    result->SetModulus(element.GetModulus());
-
-    for (uint32_t i = 0; i < n; i++) {
-        (*result)[i] = element[i];
-    }
-    InverseTransformFromBitReverseInPlace(rootOfUnityInverseTable, preconRootOfUnityInverseTable, cycloOrderInv,
-                                          preconCycloOrderInv, result);
-
-    return;
 }
 
 template <typename VecType>
@@ -797,7 +568,7 @@ VecType BluesteinFFTDyn<VecType>::ForwardTransform(const VecType& element, const
     NumberTheoreticTransformDyn<VecType>().InverseTransformIterative(RC, rootTableInverse, &Rc);
     auto resizeRc = Resize(Rc, cycloOrder - 1, 2 * (cycloOrder - 1));
     resizeRc.SetModulus(modulus);
-    resizeRc.ModEq(modulus);
+    resizeRc.ModReduceEq();
     auto result = resizeRc.ModMul(powers);
 
     return result;
@@ -1140,7 +911,7 @@ VecType ChineseRemainderTransformArbDyn<VecType>::Drop(const VecType& element, c
             for (uint32_t i = 0; i < power; i++) {
                 quotient[i] = a[i];
             }
-            quotient.ModEq(modulus);
+            quotient.ModReduceEq();
             quotient.SetModulus(nttMod);
 
             VecType newQuotient(nttDivDim);
@@ -1151,7 +922,7 @@ VecType ChineseRemainderTransformArbDyn<VecType>::Drop(const VecType& element, c
             NumberTheoreticTransformDyn<VecType>().InverseTransformIterative(newQuotient, rootTableInverse,
                                                                              &newQuotient2);
             newQuotient2.SetModulus(modulus);
-            newQuotient2.ModEq(modulus);
+            newQuotient2.ModReduceEq();
 
             IntType mu = modulus.ComputeMu();  // Precompute the Barrett mu parameter
 

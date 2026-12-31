@@ -79,8 +79,14 @@ typename VecType::Integer DiscreteUniformGeneratorImpl<VecType>::GenerateInteger
     // pays inside std::uniform_int_distribution.
     while (true) {
         typename VecType::Integer x{};
-        for (uint32_t i{0}, shift{0}; i < m_chunks; ++i, shift += DUG_CHUNK_WIDTH)
-            x += typename VecType::Integer{dist(prng)} << shift;
+        for (uint32_t i{0}, shift{0}; i < m_chunks; ++i, shift += DUG_CHUNK_WIDTH) {
+            // m_chunks chunks fit in a native word, so its raw shift is in range here and
+            // skips the range check NativeInteger's shift operator makes on every chunk
+            if constexpr (std::is_same_v<VecType, intnat::NativeVectorT<typename VecType::Integer>>)
+                x += typename VecType::Integer{static_cast<typename VecType::Integer::Integer>(dist(prng)) << shift};
+            else
+                x += typename VecType::Integer{dist(prng)} << shift;
+        }
         if (x < m_limit)
             return x.ModEq(m_modulus);
     }

@@ -137,9 +137,9 @@ void CryptoParametersRNS::PrecomputeCRTTables(KeySwitchTechnique ksTech, Scaling
         }
 
         // Find number and size of individual special primes.
-        uint32_t maxBits = moduliPartQ[0].GetLengthForBase(2);
+        uint32_t maxBits = moduliPartQ[0].GetMSB();
         for (uint32_t j = 1; j < m_numPartQ; j++) {
-            uint32_t bits = moduliPartQ[j].GetLengthForBase(2);
+            uint32_t bits = moduliPartQ[j].GetMSB();
             if (bits > maxBits)
                 maxBits = bits;
         }

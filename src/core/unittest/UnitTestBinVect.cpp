@@ -334,6 +334,31 @@ TEST(UTBinVect, ModMulTest) {
     RUN_BIG_BACKENDS(ModMulTest, "ModMulTest")
 }
 
+template <typename V>
+void ModReduceEqTest(const std::string& msg) {
+    typename V::Integer q("3534");
+    V m(5, q);
+
+    m.at(0) = typename V::Integer("9868");
+    m.at(1) = typename V::Integer("3533");
+    m.at(2) = typename V::Integer("3534");
+    m.at(3) = typename V::Integer("1768");
+    m.at(4) = typename V::Integer("0");
+
+    m.ModReduceEq();
+
+    uint64_t expectedResult[5] = {2800, 3533, 0, 1768, 0};
+
+    for (uint32_t i = 0; i < 5; i++) {
+        EXPECT_EQ(expectedResult[i], (m.at(i)).ConvertToInt()) << msg;
+    }
+    EXPECT_EQ(q, m.GetModulus()) << msg;
+}
+
+TEST(UTBinVect, ModReduceEqTest) {
+    RUN_ALL_BACKENDS(ModReduceEqTest, "ModReduceEqTest")
+}
+
 // --------------- TESTING METHOD MODEXP FOR ALL CONDITIONS  ---------------
 /*   The method "Mod Exp" operates on Big Vector m, BigIntegers n,q
         Returns:  (m^n)mod q

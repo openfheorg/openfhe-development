@@ -425,6 +425,16 @@ void poly_other_methods(const std::string& msg) {
         ilv = {"56", "1", "37", "1"};
         EXPECT_EQ(36, ilv.Norm()) << msg << " Failure: Norm()";
     }
+
+    OPENFHE_DEBUG("Negate");
+    for (auto format : {Format::COEFFICIENT, Format::EVALUATION}) {
+        Element ilv(ilparams, format);
+        ilv = {"56", "0", "37", "1"};
+        Element expected(ilparams, format);
+        expected = {"17", "0", "36", "72"};
+        EXPECT_EQ(expected, ilv.Negate()) << msg << " Failure: Negate()";
+        EXPECT_EQ(expected, -ilv) << msg << " Failure: operator-()";
+    }
 }
 
 // Instantiations of poly_other_methods()

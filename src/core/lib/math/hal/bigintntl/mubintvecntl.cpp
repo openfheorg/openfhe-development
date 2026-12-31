@@ -380,13 +380,6 @@ void myVecP<myT>::SwitchModulus(const myT& newModulus) {
     this->SetModulus(newModulus);
 }
 
-template <class myT>
-void myVecP<myT>::LazySwitchModulus(const myT& modulus) {
-    for (uint32_t i = 0; i < this->GetLength(); ++i)
-        this->operator[](i).ModEq(modulus);
-    this->SetModulus(modulus);
-}
-
 // MODULAR ARITHMETIC FUNCTIONS
 
 template <class myT>
@@ -424,6 +417,13 @@ myVecP<myT>& myVecP<myT>::ModEq(const myT& modulus) {
         }
         return *this;
     }
+}
+
+template <class myT>
+myVecP<myT>& myVecP<myT>::ModReduceEq() {
+    for (size_t i = 0; i < this->GetLength(); ++i)
+        this->operator[](i).ModEq(m_modulus);
+    return *this;
 }
 
 // method to add scalar to vector element at index i

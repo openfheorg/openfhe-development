@@ -120,41 +120,6 @@ class NumberTheoreticTransformNtl {
     void ForwardTransformToBitReverseInPlace(const VecType& rootOfUnityTable, VecType* element);
 
     /**
-     * Copies \p element into \p result and calls ForwardTransformToBitReverseInPlace()
-     *
-     * Forward transform in the ring Z_q[X]/(X^n+1) with prime q and power-of-two
-     * n s.t. 2n|q-1. Bit reversing indexes. The method works for the
-     * NativeInteger case based on NTL's modular multiplication. [Algorithm 1 in
-     * https://eprint.iacr.org/2016/504.pdf]
-     *
-     * @param element is the input to the transform of type VecType and length n.
-     * @param rootOfUnityTable is the table with the root of unity powers in bit
-     * reverse order.
-     * @param preconRootOfUnityTable is NTL-specific precomputations for
-     * optimized NativeInteger modulo multiplications.
-     * @param[out] result is the result of the transform, a VecType should be of the same
-     * size as input or a throw if an error occurs.
-     * @see ForwardTransformToBitReverseInPlace()
-     */
-    void ForwardTransformToBitReverse(const VecType& element, const VecType& rootOfUnityTable,
-                                      const VecType& preconRootOfUnityTable, VecType* result);
-
-    /**
-     * In-place forward transform in the ring Z_q[X]/(X^n+1) with prime q and
-     * power-of-two n s.t. 2n|q-1. Bit reversing indexes. The method works for the
-     * NativeInteger case based on NTL's modular multiplication. [Algorithm 1 in
-     * https://eprint.iacr.org/2016/504.pdf]
-     *
-     * @param rootOfUnityTable is the table with the root of unity powers in bit
-     * reverse order.
-     * @param preconRootOfUnityTable is NTL-specific precomputations for
-     * optimized NativeInteger modulo multiplications.
-     * @param[in,out] element is the input/output of the transform of type VecType and length n.
-     */
-    void ForwardTransformToBitReverseInPlace(const VecType& rootOfUnityTable, const VecType& preconRootOfUnityTable,
-                                             VecType* element);
-
-    /**
      * Copies \p element into \p result and calls InverseTransformFromBitReverseInPlace()
      *
      * Inverse transform in the ring Z_q[X]/(X^n+1) with prime q and power-of-two
@@ -183,50 +148,6 @@ class NumberTheoreticTransformNtl {
      * @param[in,out] element is the input/output of the transform of type VecType and length n.
      */
     void InverseTransformFromBitReverseInPlace(const VecType& rootOfUnityInverseTable, const IntType& cycloOrderInv,
-                                               VecType* element);
-
-    /**
-     * Copies \p element into \p result and calls InverseTransformFromBitReverseInPlace()
-     *
-     * Inverse transform in the ring Z_q[X]/(X^n+1) with prime q and power-of-two
-     * n s.t. 2n|q-1. Bit reversing indexes. The method works for the
-     * NativeInteger case based on NTL's modular multiplication. [Algorithm 2 in
-     * https://eprint.iacr.org/2016/504.pdf]
-     *
-     * @param element is the input to the transform of type VecType and length n.
-     * @param rootOfUnityInverseTable is the table with the inverse 2n-th root of
-     * unity powers in bit reverse order.
-     * @param preconRootOfUnityInverseTable is NTL-specific precomputations for
-     * optimized NativeInteger modulo multiplications.
-     * @param cycloOrderInv is inverse of n modulo q
-     * @param preconCycloOrderInv is NTL-specific precomputations for optimized
-     * NativeInteger modulo multiplications.
-     * @param[out] result is the result of the transform, a VecType should be of the same
-     * size as input or a throw if an error occurs.
-     * @see InverseTransformFromBitReverseInPlace()
-     */
-    void InverseTransformFromBitReverse(const VecType& element, const VecType& rootOfUnityInverseTable,
-                                        const VecType& preconRootOfUnityInverseTable, const IntType& cycloOrderInv,
-                                        const IntType& preconCycloOrderInv, VecType* result);
-
-    /**
-     * In-place Inverse transform in the ring Z_q[X]/(X^n+1) with prime q and
-     * power-of-two n s.t. 2n|q-1. Bit reversing indexes. The method works for the
-     * NativeInteger case based on NTL's modular multiplication. [Algorithm 2 in
-     * https://eprint.iacr.org/2016/504.pdf]
-     *
-     * @param rootOfUnityInverseTable is the table with the inverse 2n-th root of
-     * unity powers in bit reverse order.
-     * @param preconRootOfUnityInverseTable is NTL-specific precomputations for
-     * optimized NativeInteger modulo multiplications.
-     * @param cycloOrderInv is inverse of n modulo q
-     * @param preconCycloOrderInv is NTL-specific precomputations for optimized
-     * NativeInteger modulo multiplications.
-     * @param[in,out] element is the input/output of the transform of type VecType and length n.
-     */
-    void InverseTransformFromBitReverseInPlace(const VecType& rootOfUnityInverseTable,
-                                               const VecType& preconRootOfUnityInverseTable,
-                                               const IntType& cycloOrderInv, const IntType& preconCycloOrderInv,
                                                VecType* element);
 };
 

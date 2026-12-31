@@ -308,14 +308,6 @@ class NativeVectorT final : public lbcrypto::BigVectorInterface<NativeVectorT<In
     void SwitchModulus(const IntegerType& value);
 
     /**
-     * Sets the vector modulus and reduces every entry modulo the new modulus as a non-negative
-     * integer, without the centered (signed) adjustment performed by SwitchModulus.
-     *
-     * @param value is the modulus value to set.
-     */
-    void LazySwitchModulus(const IntegerType& value);
-
-    /**
      * Gets the vector modulus.
      *
      * @return the vector modulus.

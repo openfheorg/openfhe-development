@@ -505,18 +505,6 @@ class PolyInterface : public ILElement<DerivedType, VecType> {
      */
     void SwitchModulus(const Integer& modulus, const Integer& rootOfUnity, const Integer& modulusArb,
                        const Integer& rootOfUnityArb) override = 0;
-    /**
-     * @brief Switch modulus without centering: every value is reduced modulo the new modulus as a non-negative
-     * integer (unlike SwitchModulus, which maps values above half the old modulus to negative representatives), and
-     * the parameters are replaced.
-     *
-     * @param modulus is the modulus to be set
-     * @param rootOfUnity is the corresponding root of unity for the modulus
-     * @param modulusArb is the modulus used for arbitrary cyclotomics CRT
-     * @param rootOfUnityArb is the corresponding root of unity for the modulus
-     */
-    virtual void LazySwitchModulus(const Integer& modulus, const Integer& rootOfUnity, const Integer& modulusArb,
-                                   const Integer& rootOfUnityArb) = 0;
 
     /**
      * @brief Fused multiply-accumulate with a scalar: *this += V * I (mod the modulus), without parameter validation.

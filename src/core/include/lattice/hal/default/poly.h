@@ -579,8 +579,6 @@ class PolyImpl final : public PolyInterface<PolyImpl<VecType>, VecType, PolyImpl
 
     void SwitchModulus(const Integer& modulus, const Integer& rootOfUnity, const Integer& modulusArb,
                        const Integer& rootOfUnityArb) override;
-    void LazySwitchModulus(const Integer& modulus, const Integer& rootOfUnity, const Integer& modulusArb,
-                           const Integer& rootOfUnityArb) override;
 
     /**
      * @brief Fused multiply-accumulate: *this += a * b (mod the modulus) entry-wise, without parameter validation;

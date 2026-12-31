@@ -211,6 +211,7 @@ const M6DCRTPoly& Setup::GetPoly(uint32_t o, int p) {
 template <typename E>
 static void make_LATTICE_empty(std::shared_ptr<typename E::Params> params) {
     E v1(params);
+    benchmark::DoNotOptimize(v1);
 }
 
 template <typename E>
@@ -223,6 +224,7 @@ void BM_LATTICE_empty(benchmark::State& state) {
 template <typename E>
 static void make_LATTICE_vector(benchmark::State& state, std::shared_ptr<typename E::Params> params) {
     E elem = makeElement<E>(params);
+    benchmark::DoNotOptimize(elem);
 }
 
 template <typename E>
@@ -316,6 +318,7 @@ template <class E>
 static void switchformat_LATTICE(benchmark::State& state, std::shared_ptr<typename E::Params> params) {
     E a = TestParameters.GetPoly<E>(state.range(0), 0);
     a.SwitchFormat();
+    benchmark::DoNotOptimize(a);
 }
 
 template <class E>
@@ -331,6 +334,7 @@ static void doubleswitchformat_LATTICE(benchmark::State& state, std::shared_ptr<
 
     a.SwitchFormat();
     a.SwitchFormat();
+    benchmark::DoNotOptimize(a);
 }
 
 template <class E>

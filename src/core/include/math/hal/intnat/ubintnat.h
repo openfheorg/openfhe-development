@@ -37,6 +37,7 @@
 #define SRC_CORE_INCLUDE_MATH_HAL_INTNAT_UBINTNAT_H_
 
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <ostream>
 #include <string>
@@ -1288,7 +1289,7 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
             NativeIntegerT t{m_value % mod.m_value};
             NativeIntegerT p{b.m_value};
             NativeIntegerT mu{mod.ComputeMu()};
-            NativeIntegerT r{1};
+            NativeIntegerT r{static_cast<NativeInt>(mod.m_value != 1)};
             if (p.m_value & 0x1)
                 r.ModMulFastEq(t, mod, mu);
             while (p.m_value >>= 1) {
@@ -1327,23 +1328,15 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
     /**
      * Modulus inverse operation.
      *
-     * @param mod is the modulus to perform.
+     * @param mod is the modulus to perform; it has to be below 2^(MaxBits() - 1).
      * @return is the result of the modulus inverse operation.
      */
     NativeIntegerT ModInverse(const NativeIntegerT& mod) const {
         SignedNativeInt modulus(mod.m_value);
-        SignedNativeInt a(m_value % mod.m_value);
-        if (a == 0) {
-            std::string msg = NativeIntegerT::toString(m_value) + " does not have a ModInverse using " +
-                              NativeIntegerT::toString(mod.m_value);
-            OPENFHE_THROW(msg);
-        }
-        if (modulus == 1)
-            return NativeIntegerT();
-
+        SignedNativeInt a(modulus > 1 ? m_value % mod.m_value : 0);
         SignedNativeInt y{0};
         SignedNativeInt x{1};
-        while (a > 1) {
+        while (modulus > 1) {
             auto t = modulus;
             auto q = a / t;
             modulus = a % t;
@@ -1352,9 +1345,17 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
             y = x - q * y;
             x = t;
         }
-        if (x < 0)
-            x += mod.m_value;
-        return {x};
+        if (modulus != 1 || a == 0) {
+            // a modulus with the high-order bit set is negative as a signed word
+            std::string msg =
+                    (modulus < 0) ? "ModInverse() using a modulus of 2^" + std::to_string(MaxBits() - 1) + " or more" :
+                                    NativeIntegerT::toString(m_value) + " does not have a ModInverse using " +
+                                            NativeIntegerT::toString(mod.m_value);
+            OPENFHE_THROW(msg);
+        }
+        if (y < 0)
+            y += mod.m_value;
+        return {y};
     }
 
     /**
@@ -1370,41 +1371,41 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
     /**
      * Left shift operation.
      *
-     * @param shift # of bits.
+     * @param shift # of bits; a shift of MaxBits() or more gives zero.
      * @return result of the shift operation.
      */
     NativeIntegerT LShift(uint16_t shift) const {
-        return {m_value << shift};
+        return {shift < MaxBits() ? m_value << shift : 0};
     }
 
     /**
      * Left shift operation. In-place variant.
      *
-     * @param shift # of bits.
+     * @param shift # of bits; a shift of MaxBits() or more gives zero.
      * @return result of the shift operation.
      */
     NativeIntegerT& LShiftEq(uint16_t shift) {
-        return *this = m_value << shift;
+        return *this = shift < MaxBits() ? m_value << shift : 0;
     }
 
     /**
      * Right shift operation.
      *
-     * @param shift # of bits.
+     * @param shift # of bits; a shift of MaxBits() or more gives zero.
      * @return result of the shift operation.
      */
     NativeIntegerT RShift(uint16_t shift) const {
-        return {m_value >> shift};
+        return {shift < MaxBits() ? m_value >> shift : 0};
     }
 
     /**
      * Right shift operation. In-place variant.
      *
-     * @param shift # of bits.
+     * @param shift # of bits; a shift of MaxBits() or more gives zero.
      * @return result of the shift operation.
      */
     NativeIntegerT& RShiftEq(uint16_t shift) {
-        return *this = m_value >> shift;
+        return *this = shift < MaxBits() ? m_value >> shift : 0;
     }
 
     /**
@@ -1476,18 +1477,6 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
     }
 
     /**
-     * Get the number of digits using a specific base - support for arbitrary
-     * base may be needed.
-     *
-     * @param base is the base with which to determine length in.
-     * @return the length of the representation in a specific base.
-     */
-    // the base argument is ignored: returns the bit count, which is the length only for base 2
-    uint32_t GetLengthForBase(uint32_t base) const {
-        return NativeIntegerT::GetMSB();
-    }
-
-    /**
      * Get a specific digit at "digit" index; big integer is seen as an array of
      * digits, where a 0 <= digit < base Warning: only power-of-2 bases are
      * currently supported. Example: for number 83, index 2 and base 4 we have:
@@ -1519,6 +1508,8 @@ class NativeIntegerT final : public lbcrypto::BigIntegerInterface<NativeIntegerT
     uint8_t GetBitAtIndex(uint32_t index) const {
         if (index == 0)
             OPENFHE_THROW("Zero index in GetBitAtIndex");
+        if (index > MaxBits())
+            return 0;
         return static_cast<uint8_t>((m_value >> (index - 1)) & 0x1);
     }
 

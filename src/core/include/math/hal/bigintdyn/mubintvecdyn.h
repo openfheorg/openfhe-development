@@ -317,7 +317,6 @@ class mubintvec final : public lbcrypto::BigVectorInterface<mubintvec<ubint_el_t
      * @param value is the value to set.
      */
     void SwitchModulus(const ubint_el_t& value);
-    void LazySwitchModulus(const ubint_el_t& value);
 
     mubintvec& MultAccEqNoCheck(const mubintvec& a, const mubintvec& b) {
         OPENFHE_THROW("Not implemented for backend 4");
@@ -352,6 +351,13 @@ class mubintvec final : public lbcrypto::BigVectorInterface<mubintvec<ubint_el_t
      * @return is the result of the modulus operation on current vector.
      */
     mubintvec& ModEq(const ubint_el_t& modulus);
+
+    /**
+     * Reduces every entry modulo the vector's own modulus.
+     *
+     * @return is the reduced vector.
+     */
+    mubintvec& ModReduceEq();
 
     /**
      * Scalar-to-vector modulus addition operation.

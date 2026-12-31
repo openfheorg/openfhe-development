@@ -93,7 +93,7 @@ The table below shows the current list of options, definition for the option, an
   BUILD_EXTRAS                  Set to ON to build extra examples for the library                                                                                                                     OFF
   BUILD_SHARED                  Set to ON to include shared versions of the library                                                                                                                   ON
   BUILD_STATIC                  Set to ON to include static versions of the library                                                                                                                   OFF
-  WITH_BE2                      Include Backend 2 in build by setting WITH_BE2 to ON                                                                                                                  ON
+  WITH_BE2                      Include Backend 2 (deprecated) in build by setting WITH_BE2 to ON                                                                                                     OFF
   WITH_BE4                      Include Backend 4 in build by setting WITH_BE4 to ON                                                                                                                  ON
   WITH_NTL                      Include Backend 6 and NTL in build by setting WITH_NTL to ON                                                                                                          OFF
   WITH_TCM                      Activate tcmalloc by setting WITH_TCM to ON                                                                                                                           OFF

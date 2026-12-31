@@ -253,13 +253,6 @@ void NativeVectorT<IntegerType>::SwitchModulus(const IntegerType& modulus) {
 }
 
 template <class IntegerType>
-void NativeVectorT<IntegerType>::LazySwitchModulus(const IntegerType& modulus) {
-    for (auto& v : m_data)
-        v.ModEq(modulus);
-    this->SetModulus(modulus);
-}
-
-template <class IntegerType>
 NativeVectorT<IntegerType>& NativeVectorT<IntegerType>::MultAccEqNoCheck(const NativeVectorT& V, const IntegerType& I) {
     auto iv{I};
     auto mv{m_modulus};

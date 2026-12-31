@@ -83,6 +83,7 @@ static void BM_GCD2(benchmark::State& state) {  // benchmark
     int out = 0;
     while (state.KeepRunning()) {
         out = GCD_equals_powers_of_two_numbers();
+        benchmark::DoNotOptimize(out);
     }
     // Prevent compiler optimizations
     std::stringstream ss;
@@ -105,6 +106,7 @@ static void BM_MRP1(benchmark::State& state) {  // benchmark
     int out = 0;
     while (state.KeepRunning()) {
         out = MRP_is_prime_small_prime();
+        benchmark::DoNotOptimize(out);
     }
     // Prevent compiler optimizations
     std::stringstream ss;
@@ -124,6 +126,7 @@ static void BM_MRP2(benchmark::State& state) {  // benchmark
     bool out = 0;
     while (state.KeepRunning()) {
         out = MRP_is_prime_big_prime();
+        benchmark::DoNotOptimize(out);
     }
     // Prevent compiler optimizations
     std::stringstream ss;
@@ -143,6 +146,7 @@ static void BM_MRP3(benchmark::State& state) {  // benchmark
     bool out = 0;
     while (state.KeepRunning()) {
         out = MRP_is_not_prime_small_composite_number();
+        benchmark::DoNotOptimize(out);
     }
     // Prevent compiler optimizations
     std::stringstream ss;
@@ -162,6 +166,7 @@ static void BM_MRP4(benchmark::State& state) {  // benchmark
     bool out = 0;
     while (state.KeepRunning()) {
         out = MRP_is_not_prime_big_composite_number();
+        benchmark::DoNotOptimize(out);
     }
     // Prevent compiler optimizations
     std::stringstream ss;
@@ -178,12 +183,11 @@ static void factorize_returns_factors(void) {
     BigInteger comp("53093040");
     std::set<BigInteger> factors;
     lbcrypto::PrimeFactorize(comp, factors);
+    benchmark::DoNotOptimize(factors);
 }
 
 static void BM_FACT1(benchmark::State& state) {
     while (state.KeepRunning()) {
-        // note you cannot use benchmark::DoNotOptimize() here because
-        // factorize_returns_factors() is a void, it must return a value
         factorize_returns_factors();
     }
 }
@@ -204,6 +208,7 @@ static void BM_PM1(benchmark::State& state) {  // benchmark
     BigInteger out;
     while (state.KeepRunning()) {
         out = PM_foundPrimeModulus();
+        benchmark::DoNotOptimize(out);
     }
     // Prevent compiler optimizations
     std::stringstream ss;
@@ -260,6 +265,7 @@ static void BM_PROU1(benchmark::State& state) {
     std::string out;
     while (state.KeepRunning()) {
         out = PROU_equals_m_not_equals_mbytwo();
+        benchmark::DoNotOptimize(out);
     }
     // Prevent compiler optimizations
     std::stringstream ss;
@@ -386,6 +392,7 @@ static void BM_PROU3(benchmark::State& state) {  // benchmark
     std::string out;
     while (state.KeepRunning()) {
         out = PROU_equals_m_not_equals_mbytwo_mbyfour_multiple_inputs();
+        benchmark::DoNotOptimize(out);
     }
     // Prevent compiler optimizations
     std::stringstream ss;

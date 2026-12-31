@@ -306,12 +306,8 @@ PolyImpl<VecType> PolyImpl<VecType>::DivideAndRound(const typename VecType::Inte
     return tmp;
 }
 
-// TODO: this will return vec of 0s for BigIntegers
 template <typename VecType>
 PolyImpl<VecType> PolyImpl<VecType>::Negate() const {
-    //  UnitTestBFVrnsCRTOperations.cpp line 316 throws with this uncommented
-    //    if (m_format != Format::EVALUATION)
-    //        OPENFHE_THROW("Negate for PolyImpl is supported only in Format::EVALUATION format.\n");
     return PolyImpl<VecType>(m_params, m_format, true) -= *this;
 }
 
@@ -441,16 +437,6 @@ void PolyImpl<VecType>::SwitchModulus(const Integer& modulus, const Integer& roo
 }
 
 template <typename VecType>
-void PolyImpl<VecType>::LazySwitchModulus(const Integer& modulus, const Integer& rootOfUnity, const Integer& modulusArb,
-                                          const Integer& rootOfUnityArb) {
-    if (m_values != nullptr) {
-        m_values->LazySwitchModulus(modulus);
-        auto c{m_params->GetCyclotomicOrder()};
-        m_params = std::make_shared<PolyImpl::Params>(c, modulus, rootOfUnity, modulusArb, rootOfUnityArb);
-    }
-}
-
-template <typename VecType>
 void PolyImpl<VecType>::SwitchFormat(uint32_t thread_limit) {
     const auto& co{m_params->GetCyclotomicOrder()};
     const auto& rd{m_params->GetRingDimension()};
@@ -561,7 +547,7 @@ double PolyImpl<VecType>::Norm() const {
 
 template <typename VecType>
 std::vector<PolyImpl<VecType>> PolyImpl<VecType>::BaseDecompose(uint32_t baseBits, bool evalModeAnswer) const {
-    uint32_t nBits = m_params->GetModulus().GetLengthForBase(2);
+    uint32_t nBits = m_params->GetModulus().GetMSB();
 
     uint32_t nWindows = nBits / baseBits;
     if (nBits % baseBits > 0)
@@ -611,7 +597,7 @@ template <typename VecType>
 std::vector<PolyImpl<VecType>> PolyImpl<VecType>::PowersOfBase(uint32_t baseBits) const {
     static const Integer TWO(2);
     const auto& m{m_params->GetModulus()};
-    uint32_t nBits{m.GetLengthForBase(2)};
+    uint32_t nBits{m.GetMSB()};
     uint32_t nWindows{nBits / baseBits};
     if (nBits % baseBits > 0)
         ++nWindows;

@@ -51,6 +51,9 @@ static std::string largea("18446744073709551616"), largeb("18446744073709551617"
 template <typename I>
 static void make_BigInt_small_val_ctor() {
     I a(smallva), b(smallvb), m(smallvm);
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    benchmark::DoNotOptimize(m);
 }
 
 template <typename I>
@@ -62,6 +65,9 @@ void BM_BigInt_small_val_ctor(benchmark::State& state) {
 template <typename I>
 static void make_BigInt_small_string_ctor() {
     I a(smalla), b(smallb), m(smallm);
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    benchmark::DoNotOptimize(m);
 }
 
 template <typename I>
@@ -73,6 +79,9 @@ void BM_BigInt_small_string_ctor(benchmark::State& state) {
 template <typename I>
 static void make_BigInt_large_string_ctor() {
     I a(largea), b(largeb), m(largem);
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    benchmark::DoNotOptimize(m);
 }
 
 template <typename I>
@@ -82,8 +91,11 @@ void BM_BigInt_large_string_ctor(benchmark::State& state) {
 }
 
 template <typename I>
-static void add_BigInt(const I& a, const I& b) {
-    __attribute__((unused)) I c = a + b;
+static void add_BigInt(I& a, I& b) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    I c = a + b;
+    benchmark::DoNotOptimize(c);
 }
 
 template <typename I>
@@ -95,8 +107,11 @@ static void BM_BigInt_Add(benchmark::State& state) {
 }
 
 template <typename I>
-static void addeq_BigInt(I a, const I& b) {
+static void addeq_BigInt(I a, I& b) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
     a += b;
+    benchmark::DoNotOptimize(a);
 }
 
 // technically AddEq + copy ctor
@@ -110,8 +125,11 @@ static void BM_BigInt_AddEq(benchmark::State& state) {
 }
 
 template <typename I>
-static void sub_BigInt(const I& a, const I& b) {
-    __attribute__((unused)) I c = a - b;
+static void sub_BigInt(I& a, I& b) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    I c = a - b;
+    benchmark::DoNotOptimize(c);
 }
 
 template <typename I>
@@ -123,8 +141,11 @@ static void BM_BigInt_Sub(benchmark::State& state) {
 }
 
 template <typename I>
-static void subeq_BigInt(I a, const I& b) {
+static void subeq_BigInt(I a, I& b) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
     a -= b;
+    benchmark::DoNotOptimize(a);
 }
 
 template <typename I>
@@ -136,8 +157,11 @@ static void BM_BigInt_SubEq(benchmark::State& state) {
 }
 
 template <typename I>
-static void mult_BigInt(const I& a, const I& b) {
-    __attribute__((unused)) I c1 = a * b;
+static void mult_BigInt(I& a, I& b) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    I c1 = a * b;
+    benchmark::DoNotOptimize(c1);
 }
 
 template <typename I>
@@ -149,8 +173,11 @@ static void BM_BigInt_Mult(benchmark::State& state) {
 }
 
 template <typename I>
-static void multeq_BigInt(I a, const I& b) {
+static void multeq_BigInt(I a, I& b) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
     a *= b;
+    benchmark::DoNotOptimize(a);
 }
 
 template <typename I>
@@ -162,8 +189,11 @@ static void BM_BigInt_MultEq(benchmark::State& state) {
 }
 
 template <typename I>
-static void div_BigInt(const I& a, const I& b) {
-    __attribute__((unused)) I c1 = a / b;
+static void div_BigInt(I& a, I& b) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    I c1 = a / b;
+    benchmark::DoNotOptimize(c1);
 }
 
 template <typename I>
@@ -175,8 +205,11 @@ static void BM_BigInt_DividedBy(benchmark::State& state) {
 }
 
 template <typename I>
-static void diveq_BigInt(I a, const I& b) {
+static void diveq_BigInt(I a, I& b) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
     a /= b;
+    benchmark::DoNotOptimize(a);
 }
 
 template <typename I>
@@ -188,8 +221,10 @@ static void BM_BigInt_DividedByEq(benchmark::State& state) {
 }
 
 template <typename I>
-static void exp_BigInt(const I& a, uint32_t b) {
-    __attribute__((unused)) I c1 = a.Exp(b);
+static void exp_BigInt(I& a, uint32_t b) {
+    benchmark::DoNotOptimize(a);
+    I c1 = a.Exp(b);
+    benchmark::DoNotOptimize(c1);
 }
 
 template <typename I>
@@ -201,7 +236,9 @@ static void BM_BigInt_Exp(benchmark::State& state) {
 
 template <typename I>
 static void expeq_BigInt(I a, uint32_t b) {
+    benchmark::DoNotOptimize(a);
     a.ExpEq(b);
+    benchmark::DoNotOptimize(a);
 }
 
 template <typename I>
@@ -212,8 +249,12 @@ static void BM_BigInt_ExpEq(benchmark::State& state) {
 }
 
 template <typename I>
-static void multround_BigInt(const I& a, const I& b, const I& m) {
-    __attribute__((unused)) I c1 = a.MultiplyAndRound(b, m);
+static void multround_BigInt(I& a, I& b, I& m) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    benchmark::DoNotOptimize(m);
+    I c1 = a.MultiplyAndRound(b, m);
+    benchmark::DoNotOptimize(c1);
 }
 
 template <typename I>
@@ -226,8 +267,12 @@ static void BM_BigInt_MultiplyAndRound(benchmark::State& state) {
 }
 
 template <typename I>
-static void multroundeq_BigInt(I a, const I& b, const I& m) {
+static void multroundeq_BigInt(I a, I& b, I& m) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    benchmark::DoNotOptimize(m);
     a.MultiplyAndRoundEq(b, m);
+    benchmark::DoNotOptimize(a);
 }
 
 template <typename I>
@@ -240,8 +285,10 @@ static void BM_BigInt_MultiplyAndRoundEq(benchmark::State& state) {
 }
 
 template <typename I>
-static void lshift_BigInt(const I& a, uint16_t b) {
-    __attribute__((unused)) I c1 = a.LShift(b);
+static void lshift_BigInt(I& a, uint16_t b) {
+    benchmark::DoNotOptimize(a);
+    I c1 = a.LShift(b);
+    benchmark::DoNotOptimize(c1);
 }
 
 template <typename I>
@@ -253,7 +300,9 @@ static void BM_BigInt_LShift(benchmark::State& state) {
 
 template <typename I>
 static void lshifteq_BigInt(I a, uint16_t b) {
+    benchmark::DoNotOptimize(a);
     a.LShiftEq(b);
+    benchmark::DoNotOptimize(a);
 }
 
 template <typename I>
@@ -264,8 +313,10 @@ static void BM_BigInt_LShiftEq(benchmark::State& state) {
 }
 
 template <typename I>
-static void rshift_BigInt(const I& a, uint16_t b) {
-    __attribute__((unused)) I c1 = a.RShift(b);
+static void rshift_BigInt(I& a, uint16_t b) {
+    benchmark::DoNotOptimize(a);
+    I c1 = a.RShift(b);
+    benchmark::DoNotOptimize(c1);
 }
 
 template <typename I>
@@ -277,7 +328,9 @@ static void BM_BigInt_RShift(benchmark::State& state) {
 
 template <typename I>
 static void rshifteq_BigInt(I a, uint16_t b) {
+    benchmark::DoNotOptimize(a);
     a.RShiftEq(b);
+    benchmark::DoNotOptimize(a);
 }
 
 template <typename I>
@@ -288,8 +341,11 @@ static void BM_BigInt_RShiftEq(benchmark::State& state) {
 }
 
 template <typename I>
-static void mod_BigInt(const I& a, const I& b) {
-    __attribute__((unused)) I c1 = a.Mod(b);
+static void mod_BigInt(I& a, I& b) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    I c1 = a.Mod(b);
+    benchmark::DoNotOptimize(c1);
 }
 
 template <typename I>
@@ -301,8 +357,11 @@ static void BM_BigInt_Mod(benchmark::State& state) {
 }
 
 template <typename I>
-static void modeq_BigInt(I a, const I& b) {
+static void modeq_BigInt(I a, I& b) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
     a.ModEq(b);
+    benchmark::DoNotOptimize(a);
 }
 
 template <typename I>
@@ -314,8 +373,12 @@ static void BM_BigInt_ModEq(benchmark::State& state) {
 }
 
 template <typename I>
-static void modadd_BigInt(const I& a, const I& b, const I& m) {
-    __attribute__((unused)) I c1 = a.ModAdd(b, m);
+static void modadd_BigInt(I& a, I& b, I& m) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    benchmark::DoNotOptimize(m);
+    I c1 = a.ModAdd(b, m);
+    benchmark::DoNotOptimize(c1);
 }
 
 template <typename I>
@@ -328,8 +391,12 @@ static void BM_BigInt_ModAdd(benchmark::State& state) {
 }
 
 template <typename I>
-static void modaddeq_BigInt(I a, const I& b, const I& m) {
+static void modaddeq_BigInt(I a, I& b, I& m) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    benchmark::DoNotOptimize(m);
     a.ModAddEq(b, m);
+    benchmark::DoNotOptimize(a);
 }
 
 template <typename I>
@@ -342,8 +409,12 @@ static void BM_BigInt_ModAddEq(benchmark::State& state) {
 }
 
 template <typename I>
-static void modsub_BigInt(const I& a, const I& b, const I& m) {
-    __attribute__((unused)) I c1 = a.ModSub(b, m);
+static void modsub_BigInt(I& a, I& b, I& m) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    benchmark::DoNotOptimize(m);
+    I c1 = a.ModSub(b, m);
+    benchmark::DoNotOptimize(c1);
 }
 
 template <typename I>
@@ -356,8 +427,12 @@ static void BM_BigInt_ModSub(benchmark::State& state) {
 }
 
 template <typename I>
-static void modsubeq_BigInt(I a, const I& b, const I& m) {
+static void modsubeq_BigInt(I a, I& b, I& m) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    benchmark::DoNotOptimize(m);
     a.ModSubEq(b, m);
+    benchmark::DoNotOptimize(a);
 }
 
 template <typename I>
@@ -370,8 +445,12 @@ static void BM_BigInt_ModSubEq(benchmark::State& state) {
 }
 
 template <typename I>
-static void modaddfast_BigInt(const I& a, const I& b, const I& m) {
-    __attribute__((unused)) I c1 = a.ModAddFast(b, m);
+static void modaddfast_BigInt(I& a, I& b, I& m) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    benchmark::DoNotOptimize(m);
+    I c1 = a.ModAddFast(b, m);
+    benchmark::DoNotOptimize(c1);
 }
 
 template <typename I>
@@ -384,8 +463,12 @@ static void BM_BigInt_ModAddFast(benchmark::State& state) {
 }
 
 template <typename I>
-static void modaddfasteq_BigInt(I a, const I& b, const I& m) {
+static void modaddfasteq_BigInt(I a, I& b, I& m) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    benchmark::DoNotOptimize(m);
     a.ModAddFastEq(b, m);
+    benchmark::DoNotOptimize(a);
 }
 
 template <typename I>
@@ -398,8 +481,12 @@ static void BM_BigInt_ModAddFastEq(benchmark::State& state) {
 }
 
 template <typename I>
-static void modmult_BigInt(const I& a, const I& b, const I& m) {
-    __attribute__((unused)) I c1 = a.ModMul(b, m);
+static void modmult_BigInt(I& a, I& b, I& m) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    benchmark::DoNotOptimize(m);
+    I c1 = a.ModMul(b, m);
+    benchmark::DoNotOptimize(c1);
 }
 
 template <typename I>
@@ -412,8 +499,12 @@ static void BM_BigInt_ModMult(benchmark::State& state) {
 }
 
 template <typename I>
-static void modmulteq_BigInt(I a, const I& b, const I& m) {
+static void modmulteq_BigInt(I a, I& b, I& m) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    benchmark::DoNotOptimize(m);
     a.ModMulEq(b, m);
+    benchmark::DoNotOptimize(a);
 }
 
 template <typename I>
@@ -426,8 +517,12 @@ static void BM_BigInt_ModMultEq(benchmark::State& state) {
 }
 
 template <typename I>
-static void modexp_BigInt(const I& a, const I& b, const I& m) {
-    __attribute__((unused)) I c1 = a.ModExp(b, m);
+static void modexp_BigInt(I& a, I& b, I& m) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    benchmark::DoNotOptimize(m);
+    I c1 = a.ModExp(b, m);
+    benchmark::DoNotOptimize(c1);
 }
 
 template <typename I>
@@ -440,8 +535,12 @@ static void BM_BigInt_ModExp(benchmark::State& state) {
 }
 
 template <typename I>
-static void modexpeq_BigInt(I a, const I& b, const I& m) {
+static void modexpeq_BigInt(I a, I& b, I& m) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    benchmark::DoNotOptimize(m);
     a.ModExpEq(b, m);
+    benchmark::DoNotOptimize(a);
 }
 
 template <typename I>
@@ -454,8 +553,11 @@ static void BM_BigInt_ModExpEq(benchmark::State& state) {
 }
 
 template <typename I>
-static void modinv_BigInt(const I& a, const I& b) {
-    __attribute__((unused)) I c1 = a.ModInverse(b);
+static void modinv_BigInt(I& a, I& b) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
+    I c1 = a.ModInverse(b);
+    benchmark::DoNotOptimize(c1);
 }
 
 template <typename I>
@@ -467,8 +569,11 @@ static void BM_BigInt_ModInverse(benchmark::State& state) {
 }
 
 template <typename I>
-static void modinveq_BigInt(I a, const I& b) {
+static void modinveq_BigInt(I a, I& b) {
+    benchmark::DoNotOptimize(a);
+    benchmark::DoNotOptimize(b);
     a.ModInverseEq(b);
+    benchmark::DoNotOptimize(a);
 }
 
 template <typename I>
