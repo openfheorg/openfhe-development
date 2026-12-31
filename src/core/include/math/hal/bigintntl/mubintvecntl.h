@@ -283,7 +283,7 @@ class myVecP : public NTL::Vec<myT>,
     myVecP& ModEq(const myT& b);
 
     /**
-     * Reduces every entry modulo the vector's own modulus.
+     * Reduces every entry modulo the vector's own modulus. Throws if the modulus is not set.
      *
      * @return is the reduced vector.
      */

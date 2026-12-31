@@ -312,6 +312,8 @@ NativeVectorT<IntegerType>& NativeVectorT<IntegerType>::ModEq(const IntegerType&
 template <class IntegerType>
 NativeVectorT<IntegerType>& NativeVectorT<IntegerType>::ModReduceEq() {
     const auto mv{m_modulus.m_value};
+    if (mv == 0)
+        OPENFHE_THROW("ModReduceEq() using zero modulus");
     const size_t size{m_data.size()};
     using DInt = typename IntegerType::DNativeInt;
     if constexpr (sizeof(DInt) > sizeof(BasicInt)) {

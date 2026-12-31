@@ -283,7 +283,7 @@ class BigVectorFixedT final : public lbcrypto::BigVectorInterface<BigVectorFixed
     BigVectorFixedT& ModEq(const IntegerType& modulus);
 
     /**
-     * Reduces every entry modulo the vector's own modulus.
+     * Reduces every entry modulo the vector's own modulus. Throws if the modulus is not set.
      *
      * @return is the reduced vector.
      */

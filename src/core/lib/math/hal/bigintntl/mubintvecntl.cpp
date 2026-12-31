@@ -421,6 +421,7 @@ myVecP<myT>& myVecP<myT>::ModEq(const myT& modulus) {
 
 template <class myT>
 myVecP<myT>& myVecP<myT>::ModReduceEq() {
+    ModulusCheck("myVecP::ModReduceEq");
     for (size_t i = 0; i < this->GetLength(); ++i)
         this->operator[](i).ModEq(m_modulus);
     return *this;
