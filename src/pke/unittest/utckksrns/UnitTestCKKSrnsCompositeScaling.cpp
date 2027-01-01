@@ -44,7 +44,9 @@
 #include "UnitTestCryptoContext.h"
 #include "UnitTestMetadataTest.h"
 #include "UnitTestUtils.h"
+#include "gen-cryptocontext.h"
 #include "gtest/gtest.h"
+#include "scheme/ckksrns/gen-cryptocontext-ckksrns.h"
 
 using namespace lbcrypto;
 
@@ -2030,4 +2032,38 @@ TEST_P(UTCKKSRNSCS, CKKSRNS) {
 }
 
 INSTANTIATE_TEST_SUITE_P(UnitTests, UTCKKSRNSCS, ::testing::ValuesIn(testCases), testName);
+
+// with composite scaling a level is a number of RNS limbs, and a plaintext level is a multiple of the composite degree
+TEST(UTCKKSRNSCS_LEVELS, PlaintextLevel) {
+    CCParams<CryptoContextCKKSRNS> parameters;
+    parameters.SetSecurityLevel(HEStd_NotSet);
+    parameters.SetRingDim(RING_DIM);
+    parameters.SetMultiplicativeDepth(2);
+    parameters.SetScalingTechnique(COMPOSITESCALINGAUTO);
+    parameters.SetScalingModSize(90);
+    parameters.SetFirstModSize(96);
+    auto cc = GenCryptoContext(parameters);
+    cc->Enable(PKE);
+    const auto cryptoParams = std::dynamic_pointer_cast<CryptoParametersRNS>(cc->GetCryptoParameters());
+    ASSERT_EQ(cryptoParams->GetCompositeDegree(), 2u);
+    const uint32_t numLimbs = cryptoParams->GetElementParams()->GetParams().size();
+    ASSERT_EQ(numLimbs, 6u);
+
+    auto keyPair = cc->KeyGen();
+    const std::vector<double> values(RING_DIM_HALF, 1.5);
+    for (uint32_t level = 0; level < numLimbs; ++level) {
+        SCOPED_TRACE(::testing::Message() << "level " << level);
+        if (level % 2 != 0) {
+            EXPECT_THROW(cc->MakeCKKSPackedPlaintext(values, 1, level), OpenFHEException);
+            continue;
+        }
+        auto ciphertext = cc->Encrypt(keyPair.publicKey, cc->MakeCKKSPackedPlaintext(values, 1, level));
+        EXPECT_EQ(ciphertext->GetElements()[0].GetNumOfElements(), numLimbs - level);
+        Plaintext result;
+        cc->Decrypt(keyPair.secretKey, ciphertext, &result);
+        result->SetLength(1);
+        EXPECT_NEAR(result->GetRealPackedValue()[0], 1.5, 1e-8);
+    }
+    CryptoContextFactory<DCRTPoly>::ReleaseAllContexts();
+}
 #endif

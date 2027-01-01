@@ -69,6 +69,51 @@ in OpenFHE.
 For leveled computations, the code allows for the user to run the
 static estimation using 64-bit CKKS and the actual computation in 128-bit CKKS.
 
+# Modulus Sizes and Precision
+The flooding noise is added to the coefficients of the decrypted polynomial, and
+decoding a plaintext of $n$ slots multiplies its standard deviation by $\sqrt{2n}$,
+which is $\sqrt{N}$ for a fully packed plaintext, where $N$ is the ring dimension.
+For a scaling modulus of $p$ bits, the error of a decrypted value has a standard
+deviation of about $2^{-b}$ with
+$$b = p - \log_2 \sigma - \tfrac{1}{2} \log_2 (2n), \qquad \log_2 \sigma = \tfrac{s}{2} + \log_2 \sqrt{12\tau} + \mathsf{noiseEstimate},$$
+i.e., $b$ bits of precision remain. Here $\mathsf{noiseEstimate}$ is the value that
+`GetLogError` returns in the $\mathsf{EXEC}\textunderscore\mathsf{NOISE}\textunderscore\mathsf{ESTIMATION}$
+run: the base-2 logarithm of the standard deviation of the error in a coefficient of the
+decrypted polynomial, minus $\tfrac{1}{2}$.
+
+With NATIVE_SIZE=64, both execution modes use the scaling modulus size and the first
+modulus size set by the user, so the two cryptocontexts have the same moduli, and the
+same ring dimension when it is derived from the security level. Earlier versions replaced
+both sizes with 59 and 60 bits in the $\mathsf{EXEC}\textunderscore\mathsf{EVALUATION}$
+mode; set these sizes explicitly to keep that precision. In the
+$\mathsf{EXEC}\textunderscore\mathsf{EVALUATION}$ mode, the generation of the cryptocontext
+throws an exception if $b < 3$ for a plaintext with as many slots as the batch size, and
+decryption throws an exception if $b < 3$ for the number of slots of the ciphertext, which
+may differ from the batch size. The first modulus has to hold the scaled result: for a
+result at the last level, a 59-bit scaling modulus under a 60-bit first modulus wraps
+around as soon as the slot values average 1 or more in magnitude, while 50 and 60 bits
+leave 9 more bits for the magnitude at the cost of 9 bits of precision. Composite
+scaling provides scaling moduli above 60 bits.
+
+With NATIVE_SIZE=128, the $\mathsf{EXEC}\textunderscore\mathsf{EVALUATION}$ mode replaces
+both sizes: the scaling modulus size is set to
+$\mathsf{desiredPrecision} + \log_2 \sigma + \tfrac{1}{2} \log_2 N$ and the first modulus
+is 11 bits larger. These sizes depend on the ring dimension, so the ring dimension has
+to be set explicitly, to the ring dimension of the
+$\mathsf{EXEC}\textunderscore\mathsf{NOISE}\textunderscore\mathsf{ESTIMATION}$ run.
+
+In every decryption noise mode, decoding also estimates the precision from the decrypted
+values and throws an exception if less than 3 bits remain. The flooding noise is limited
+to a standard deviation of $2^{59}$.
+
+In threshold decryption every party adds flooding noise with standard deviation $\sigma$
+to its decryption share. The result of $k$ parties therefore carries noise with standard
+deviation $\sqrt{k}\sigma$ and has $\tfrac{1}{2} \log_2 k$ fewer bits of precision. The
+number of parties is not a parameter of the CKKS cryptocontext, so the check at the
+generation of the cryptocontext does not include this term. With NATIVE_SIZE=64, the
+fusion of the decryption shares includes it and throws an exception if less than 3 bits
+of precision remain for the $k$ shares.
+
 # Ciphertexts with a Pending Rescale
 The flooding noise $z$ is added to the decrypted polynomial before decoding, and
 its standard deviation $\sigma$ is calibrated for a result that is decoded by

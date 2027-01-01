@@ -63,6 +63,7 @@ DCRTPoly DecryptToCoefficients(DCRTPoly b, ConstCiphertext<DCRTPoly>& ciphertext
     PKECKKSRNS::RescaleDecryptionInPlace(b, *cryptoParams, levels);
     if (cryptoParams->GetDecryptionNoiseMode() == NOISE_FLOODING_DECRYPT &&
         cryptoParams->GetExecutionMode() == EXEC_EVALUATION) {
+        cryptoParams->CheckFloodingPrecision(ciphertext->GetSlots());
         auto dgg = cryptoParams->GetFloodingDiscreteGaussianGenerator();
         b += DCRTPoly(dgg, b.GetParams(), Format::COEFFICIENT);
     }

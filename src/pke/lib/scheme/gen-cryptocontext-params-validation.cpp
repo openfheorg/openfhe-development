@@ -88,14 +88,17 @@ void validateParametersForCryptocontext(const Params& parameters) {
                               " and less than " + std::to_string(MAX_MODULUS_SIZE));
             }
         }
-        if (30 != parameters.GetStatisticalSecurity()) {
-            if (NOISE_FLOODING_MULTIPARTY != parameters.GetMultipartyMode()) {
-                OPENFHE_THROW("statisticalSecurity is allowed for multipartyMode == NOISE_FLOODING_MULTIPARTY only");
+        if (NOISE_FLOODING_DECRYPT == parameters.GetDecryptionNoiseMode()) {
+            if (0 == parameters.GetNumAdversarialQueries()) {
+                OPENFHE_THROW("numAdversarialQueries should be > 0 for decryptionNoiseMode == NOISE_FLOODING_DECRYPT");
             }
-        }
-        if (1 != parameters.GetNumAdversarialQueries()) {
-            if (NOISE_FLOODING_MULTIPARTY != parameters.GetMultipartyMode()) {
-                OPENFHE_THROW("numAdversarialQueries is allowed for multipartyMode == NOISE_FLOODING_MULTIPARTY only");
+        } else {
+            if (30 != parameters.GetStatisticalSecurity()) {
+                OPENFHE_THROW("statisticalSecurity is allowed for decryptionNoiseMode == NOISE_FLOODING_DECRYPT only");
+            }
+            if (1 != parameters.GetNumAdversarialQueries()) {
+                OPENFHE_THROW(
+                        "numAdversarialQueries is allowed for decryptionNoiseMode == NOISE_FLOODING_DECRYPT only");
             }
         }
         if (parameters.GetExecutionMode() == EXEC_NOISE_ESTIMATION && parameters.GetCKKSDataType() == COMPLEX) {
@@ -110,6 +113,12 @@ void validateParametersForCryptocontext(const Params& parameters) {
                 OPENFHE_THROW(
                         "Noise estimate must be set for the combination of NOISE_FLOODING_DECRYPT and EXEC_EVALUATION modes.");
             }
+#if NATIVEINT == 128
+            if (0 == parameters.GetRingDim()) {
+                OPENFHE_THROW(
+                        "ringDim must be set for the combination of NOISE_FLOODING_DECRYPT and EXEC_EVALUATION modes in 128-bit CKKS.");
+            }
+#endif
         }
     } else if (isBFVRNS(scheme)) {
         if (0 == parameters.GetPlaintextModulus()) {
