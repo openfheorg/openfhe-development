@@ -146,10 +146,11 @@ DCRTPolyImpl<VecType>::DCRTPolyImpl(const DggType& dgg, const std::shared_ptr<DC
     : m_params{dcrtParams}, m_format{format} {
     const uint32_t rdim = m_params->GetRingDimension();
     const auto dggValues = dgg.GenerateIntVector(rdim);
+    const uint32_t sampleBits = dgg.SampleBits(dggValues);
     m_vectors.reserve(m_params->GetParams().size());
     for (auto& p : m_params->GetParams()) {
         NativeVector ildv(rdim, p->GetModulus(), lbcrypto::UninitializedTag{});
-        if (dgg.GetStd() > p->GetModulus().ConvertToDouble()) {
+        if (p->GetModulus().GetMSB() <= sampleBits) {
             auto modulus = (p->GetModulus()).template ConvertToInt<int64_t>();
             for (uint32_t j = 0; j < rdim; ++j) {
                 NativeInteger::SignedNativeInt k = (dggValues[j] % modulus);

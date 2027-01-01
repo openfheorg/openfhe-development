@@ -143,6 +143,8 @@ constexpr uint32_t FMODSIZE = 60;
 constexpr uint32_t COMPOSITE_SMODSIZE = 59;
 constexpr uint32_t COMPOSITE_FMODSIZE = 60;
 constexpr uint32_t COMPOSITE_REGWORDSIZE = 32;
+// flooding noise of standard deviation 2^28.8, just below the limbs of 29 and 30 bits
+constexpr double NOISE_ESTIMATE_NEAR_LIMB = 12;
 #endif
 // noise estimates (log2) of the test circuits, measured in EXEC_NOISE_ESTIMATION mode with the parameters above
 constexpr double NOISE_ESTIMATE_FLEX_AUTO_EXT = 2;
@@ -198,6 +200,7 @@ static std::vector<TEST_CASE_UTCKKSRNS_NOISE_FLOODING> testCases = {
 #if NATIVEINT == 64
     // composite scaling: every rescale drops compositeDegree = 2 towers
     { FLOODING_VARIANCE, "05", {CKKSRNS_SCHEME, RDIM, MULT_DEPTH, COMPOSITE_SMODSIZE, DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          COMPOSITE_FMODSIZE, HEStd_NotSet, HYBRID, COMPOSITESCALINGMANUAL, NUM_LRG_DIGS, DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           NOISE_FLOODING_DECRYPT, EXEC_EVALUATION, NOISE_ESTIMATE, COMPOSITE_REGWORDSIZE, 2}},
+    { FLOODING_VARIANCE, "06", {CKKSRNS_SCHEME, RDIM, MULT_DEPTH, COMPOSITE_SMODSIZE, DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          COMPOSITE_FMODSIZE, HEStd_NotSet, HYBRID, COMPOSITESCALINGMANUAL, NUM_LRG_DIGS, DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           NOISE_FLOODING_DECRYPT, EXEC_EVALUATION, NOISE_ESTIMATE_NEAR_LIMB, COMPOSITE_REGWORDSIZE, 2}},
 #endif
     // threshold decryption of a ciphertext with a pending rescale, repeated to measure the flooding noise
     { MULTIPARTY_FLOODING_VARIANCE, "01", {CKKSRNS_SCHEME, RDIM, 1,          SMODSIZE,     DFLT,  DFLT,    UNIFORM_TERNARY, DFLT,          FMODSIZE,  HEStd_NotSet, HYBRID, FIXEDAUTO,       DFLT,         DFLT,  DFLT,   DFLT,      DFLT, DFLT,     DFLT,    DFLT,    DFLT,           NOISE_FLOODING_DECRYPT, EXEC_EVALUATION, MP_NOISE_ESTIMATE}},
